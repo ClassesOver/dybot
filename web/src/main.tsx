@@ -73,6 +73,38 @@ function McpCatalog() {
   </PageContainer>
 }
 
+type RunArtifact = { id: string; name: string; size: number; sha256: string }
+
+function RunArtifacts({ runId }: { runId: string }) {
+  const [items, setItems] = useState<RunArtifact[]>()
+  const [error, setError] = useState<string>()
+  const [refresh, setRefresh] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    request<RunArtifact[]>('/runs/' + encodeURIComponent(runId) + '/artifacts', { signal: controller.signal })
+      .then(rows => {
+        if (!controller.signal.aborted) {
+          setItems(rows)
+          setError(undefined)
+        }
+      })
+      .catch((error: Error) => { if (!controller.signal.aborted) setError(error.message) })
+    return () => controller.abort()
+  }, [refresh, runId])
+  return <Card size="small" title="运行制品" style={{ marginTop: 16 }}
+    extra={<Button type="link" onClick={() => setRefresh(value => value + 1)}>刷新</Button>}>
+    {error && <Alert type="error" message={error} showIcon />}
+    <Table rowKey="id" size="small" pagination={false} dataSource={items}
+      loading={items === undefined && !error} locale={{ emptyText: '暂无制品' }} columns={[
+        { title: '文件名', dataIndex: 'name', render: (name, row) =>
+          <a href={'/api/artifacts/' + encodeURIComponent(row.id)} download>{name}</a> },
+        { title: '大小', dataIndex: 'size', render: size => `${size} B` },
+        { title: 'SHA-256', dataIndex: 'sha256', render: sha256 =>
+          <Typography.Text code title={sha256}>{sha256.slice(0, 16)}…</Typography.Text> },
+      ]} />
+  </Card>
+}
+
 function Workbench({ session, logout }: { session: Session; logout: () => void }) {
   const { message } = App.useApp()
   const [environments, setEnvironments] = useState<Environment[]>([])
@@ -199,6 +231,7 @@ function Workbench({ session, logout }: { session: Session; logout: () => void }
           {run.result?.uid !== undefined && <Descriptions.Item label="Odoo 用户 ID">{run.result.uid}</Descriptions.Item>}
           {run.result?.code && <Descriptions.Item label="诊断代码">{run.result.code}</Descriptions.Item>}
         </Descriptions>}
+        {run && !active && <RunArtifacts key={run.id} runId={run.id} />}
       </Card>
     </PageContainer>}
   </ProLayout>

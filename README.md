@@ -48,3 +48,15 @@ uv run --locked python -m dybot.admin set-mcp-binding check-a disabled 1
 ```
 
 绑定建立后，可用 `/mcp?binding_id=check-a` 将该连接限定到验收 A。设置绑定状态时传入当前修订，避免覆盖并发变更。第三方 MCP 服务转发与完整业务模块的状态见[验收记录](docs/acceptance.md)。
+
+## 运行制品
+
+中心运维进程可将一个文件附加到已有运行。命令输出该制品的 MCP URI。
+
+```sh
+uv run --locked python -m dybot.admin publish-run-artifact RUN_ID ./report.xml
+```
+
+运行结果页提供制品清单。MCP 客户端可调用 `run_artifact_list` 获取条目，再用 `resources/read` 读取返回的 `dybot://artifacts/<id>`。两种入口都检查运行所属环境的当前权限。绑定连接还检查制品所属环境是否与绑定一致。
+
+当前制品按 SHA-256 在数据库内去重，元数据和内容一起提交和备份。单件上限为 8 MiB。同一运行下，以相同文件名和内容重试可返回原条目。文件名相同且内容变更时，发布返回冲突。

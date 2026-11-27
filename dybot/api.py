@@ -4,7 +4,7 @@ import secrets
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from pathlib import Path
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, quote
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from mcp.server.fastmcp import FastMCP
@@ -14,6 +14,7 @@ from starlette.datastructures import Headers
 from starlette.responses import FileResponse, JSONResponse
 from starlette.staticfiles import StaticFiles
 
+from dybot.artifacts import ArtifactIntegrityError, ArtifactService
 from dybot.catalog import Catalog
 from dybot.store import RequestConflict, Store
 
@@ -46,6 +47,7 @@ class RevokeRequest(BaseModel):
 def create_app(store=None):
     store = store if store is not None else Store(os.environ["DYBOT_DATABASE_URL"])
     catalog = Catalog(store.engine)
+    artifacts = ArtifactService(store.engine)
     mcp = FastMCP("dybot", host="0.0.0.0", stateless_http=True, json_response=True)
     mcp_app = mcp.streamable_http_app()
 
@@ -121,6 +123,38 @@ def create_app(store=None):
             raise HTTPException(404, "Run not found")
         return run
 
+    @app.get("/api/runs/{run_id}/artifacts")
+    def list_run_artifacts(run_id: str, res: Response, credential=Depends(web_user)):
+        items = artifacts.list(credential.username, run_id)
+        if items is None:
+            raise HTTPException(404, "Run not found")
+        res.headers["Cache-Control"] = "private, no-store"
+        return items
+
+    @app.get("/api/artifacts/{artifact_id}")
+    def download_artifact(artifact_id: str, credential=Depends(web_user)):
+        try:
+            item = artifacts.read(credential.username, artifact_id)
+        except ArtifactIntegrityError:
+            raise HTTPException(409, "Artifact failed integrity verification")
+        if item is None:
+            raise HTTPException(404, "Artifact not found")
+        metadata, content = item
+        filename = quote(metadata["name"], safe="")
+        return Response(content, media_type="application/octet-stream", headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{filename}",
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        })
+
+    @mcp.resource("dybot://artifacts/{artifact_id}", mime_type="application/octet-stream")
+    def artifact_resource(artifact_id: str) -> bytes:
+        binding = mcp_binding.get()
+        item = artifacts.read(mcp_user.get(), artifact_id, binding[1] if binding else None)
+        if item is None:
+            raise ValueError("Artifact not found")
+        return item[1]
+
     @app.get("/api/mcp/catalog")
     def web_catalog(credential=Depends(web_user)):
         return catalog.list(credential.username, show_disabled=True)
@@ -130,6 +164,15 @@ def create_app(store=None):
         binding = mcp_binding.get()
         return json.dumps(catalog.list(mcp_user.get(), binding[0] if binding else None),
                           ensure_ascii=False)
+
+    @mcp.tool()
+    def run_artifact_list(run_id: str) -> list[dict]:
+        """List immutable artifacts for an authorized run."""
+        binding = mcp_binding.get()
+        items = artifacts.list(mcp_user.get(), run_id, binding[1] if binding else None)
+        if items is None:
+            raise ValueError("Run not found")
+        return items
 
     @mcp.tool()
     def environment_list() -> list[dict]:

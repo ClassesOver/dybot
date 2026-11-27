@@ -1,6 +1,9 @@
 import argparse
 import os
 from getpass import getpass
+from pathlib import Path
+
+from dybot.artifacts import MAX_ARTIFACT_BYTES, ArtifactService
 
 from dybot.catalog import Catalog
 from dybot.store import Store
@@ -29,6 +32,9 @@ def main():
     move = commands.add_parser("move-mcp-service")
     move.add_argument("service_id")
     move.add_argument("category_id")
+    artifact = commands.add_parser("publish-run-artifact")
+    artifact.add_argument("run_id")
+    artifact.add_argument("file", type=Path)
     args = parser.parse_args()
     store = Store(os.environ["DYBOT_DATABASE_URL"])
 
@@ -53,8 +59,17 @@ def main():
         )
         if not updated:
             parser.error("Binding not found or revision conflict")
-    else:
+    elif args.command == "move-mcp-service":
         Catalog(store.engine).move_service(args.service_id, args.category_id)
+    else:
+        try:
+            with args.file.open("rb") as source:
+                item = ArtifactService(store.engine).publish(
+                    args.run_id, args.file.name, source.read(MAX_ARTIFACT_BYTES + 1),
+                )
+        except (ValueError, OSError) as exc:
+            parser.error(str(exc))
+        print(item["uri"])
 
 
 if __name__ == "__main__":

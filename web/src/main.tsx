@@ -1,0 +1,207 @@
+import { useEffect, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { PageContainer, ProLayout } from '@ant-design/pro-components'
+import { Alert, App, Button, Card, ConfigProvider, Descriptions, Form, Input, Select, Space, Spin, Tag, Typography } from 'antd'
+import zhCN from 'antd/locale/zh_CN'
+import 'antd/dist/reset.css'
+
+type Session = { username: string; csrf_token: string }
+type Environment = { id: string; name: string }
+type Run = {
+  id: string
+  username: string
+  status: string
+  result: { code?: string; uid?: number } | null
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch('/api' + path, init)
+  if (!response.ok) {
+    const errors: Record<number, string> = {
+      401: '请核对用户名和密码，或重新登录。',
+      403: '本次操作未获授权。',
+      404: '记录不存在或当前账号无权访问。',
+      409: '请求编号冲突，请重新提交。',
+    }
+    throw new Error(errors[response.status] ?? '请求失败，请稍后重试。')
+  }
+  if (response.status === 204) return undefined as T
+  return response.json() as Promise<T>
+}
+
+function Workbench({ session, logout }: { session: Session; logout: () => void }) {
+  const { message } = App.useApp()
+  const [environments, setEnvironments] = useState<Environment[]>([])
+  const [selection, setSelection] = useState<string>()
+  const [run, setRun] = useState<Run>()
+  const [page, setPage] = useState('/environments')
+  const [token, setToken] = useState<string>()
+  const [starting, setStarting] = useState(false)
+  const write = (body?: unknown): RequestInit => ({
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+
+  useEffect(() => {
+    let cancelled = false
+    request<Environment[]>('/environments').then(rows => {
+      if (cancelled) return
+      setEnvironments(rows)
+      setSelection(rows[0]?.id)
+    }).catch((error: Error) => { if (!cancelled) void message.error(error.message) })
+    return () => { cancelled = true }
+  }, [message])
+
+  const runId = run?.id
+  const active = run?.status === 'queued' || run?.status === 'running'
+  useEffect(() => {
+    if (!runId || !active) return
+    const controller = new AbortController()
+    const refresh = async () => {
+      try {
+        const next = await request<Run>('/runs/' + runId, { signal: controller.signal })
+        if (!controller.signal.aborted) setRun(next)
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          controller.abort()
+          void message.error((error as Error).message)
+        }
+      }
+    }
+    const interval = window.setInterval(() => {
+      if (controller.signal.aborted) window.clearInterval(interval)
+      else void refresh()
+    }, 1500)
+    return () => {
+      controller.abort()
+      window.clearInterval(interval)
+    }
+  }, [active, message, runId])
+
+  async function startCheck() {
+    if (!selection) return
+    setStarting(true)
+    try {
+      setRun(await request<Run>('/environments/' + encodeURIComponent(selection) + '/check',
+        write({ request_id: crypto.randomUUID() })))
+    } catch (error) {
+      void message.error((error as Error).message)
+    } finally {
+      setStarting(false)
+    }
+  }
+
+  const labels: Record<string, string> = {
+    queued: '排队中', running: '检查中', succeeded: '通过', failed: '失败', not_executed: '未执行',
+  }
+  const navigation = [
+    { path: '/approvals', name: '审批流程编排', disabled: true },
+    { path: '/testbot', name: '业务测试与验收', disabled: true },
+    { path: '/plugins', name: '插件研发与发布', disabled: true },
+    { path: '/environments', name: '环境管理' },
+    { path: '/tokens', name: '个人访问令牌' },
+  ]
+
+  return <ProLayout title="dybot" logo={false} layout="mix"
+    route={{ routes: navigation }} location={{ pathname: page }}
+    menuItemRender={(item, element) => item.disabled
+      ? <span title="待接入">{element}</span>
+      : <a href={item.path} onClick={event => {
+        event.preventDefault()
+        if (item.path !== page) setToken(undefined)
+        setPage(item.path ?? '/environments')
+      }}>{element}</a>}
+    actionsRender={() => [
+      <Typography.Text key="account">{session.username}</Typography.Text>,
+      <Button key="logout" type="text" onClick={logout}>退出</Button>,
+    ]}>
+    {page === '/tokens' ? <PageContainer title="个人访问令牌">
+      <Card>
+        <Space direction="vertical" size="middle">
+          <Button type="primary" onClick={async () => {
+            try { setToken((await request<{ token: string }>('/tokens', write())).token) }
+            catch (error) { void message.error((error as Error).message) }
+          }}>签发令牌</Button>
+          {token && <Alert type="info" message="请保存令牌。离开后无法再次查看明文。"
+            description={<Typography.Text copyable>{token}</Typography.Text>} />}
+          <Form<{ token: string }> layout="inline" onFinish={async ({ token: value }) => {
+            try {
+              await request('/tokens/revoke', write({ token: value.trim() }))
+              if (value.trim() === token) setToken(undefined)
+              void message.success('撤销请求已处理')
+            } catch (error) { void message.error((error as Error).message) }
+          }}>
+            <Form.Item name="token" rules={[{ required: true }]}><Input.Password placeholder="待撤销令牌" /></Form.Item>
+            <Button htmlType="submit">撤销令牌</Button>
+          </Form>
+        </Space>
+      </Card>
+    </PageContainer> : <PageContainer title="环境管理">
+      <Card title="Odoo 连接检查">
+        <Space wrap>
+          <Select aria-label="Odoo 环境" placeholder="请选择环境" style={{ minWidth: 220 }}
+            value={selection} onChange={setSelection} fieldNames={{ label: 'name', value: 'id' }}
+            options={environments} disabled={active || starting} />
+          <Button type="primary" loading={starting} disabled={!selection || active} onClick={startCheck}>检查所选环境</Button>
+        </Space>
+        {run && <Descriptions title="运行结果" column={1} style={{ marginTop: 24 }}>
+          <Descriptions.Item label="运行 ID"><Typography.Text copyable>{run.id}</Typography.Text></Descriptions.Item>
+          <Descriptions.Item label="发起人">{run.username}</Descriptions.Item>
+          <Descriptions.Item label="状态"><Tag color={run.status === 'succeeded' ? 'green' : run.status === 'failed' ? 'red' : 'default'}>
+            {labels[run.status] ?? run.status}
+          </Tag></Descriptions.Item>
+          {run.result?.uid !== undefined && <Descriptions.Item label="Odoo 用户 ID">{run.result.uid}</Descriptions.Item>}
+          {run.result?.code && <Descriptions.Item label="诊断代码">{run.result.code}</Descriptions.Item>}
+        </Descriptions>}
+      </Card>
+    </PageContainer>}
+  </ProLayout>
+}
+
+function Dybot() {
+  const [session, setSession] = useState<Session | null>()
+  const [error, setError] = useState<string>()
+  const [loading, setLoading] = useState(false)
+  const { message } = App.useApp()
+  useEffect(() => { request<Session>('/session').then(setSession).catch(() => setSession(null)) }, [])
+  if (session === undefined) return <Spin fullscreen />
+  if (session) return <Workbench session={session} logout={async () => {
+    try {
+      await request('/session', { method: 'DELETE', headers: { 'X-CSRF-Token': session.csrf_token } })
+      setSession(null)
+    } catch (error) { void message.error((error as Error).message) }
+  }} />
+
+  return <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#f3f5f8' }}>
+    <Card title="登录 dybot" style={{ width: 'min(400px, calc(100% - 32px))' }}>
+      {error && <Alert type="error" message={error} style={{ marginBottom: 16 }} />}
+      <Form layout="vertical" onFinish={async (values: { username: string; password: string }) => {
+        setLoading(true)
+        setError(undefined)
+        try {
+          setSession(await request<Session>('/session', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values),
+          }))
+        } catch (error) { setError((error as Error).message) }
+        finally { setLoading(false) }
+      }}>
+        <Form.Item name="username" label="用户名" rules={[{ required: true }]}>
+          <Input autoComplete="username" />
+        </Form.Item>
+        <Form.Item name="password" label="密码" rules={[{ required: true }]}>
+          <Input.Password autoComplete="current-password" />
+        </Form.Item>
+        <Button type="primary" htmlType="submit" loading={loading} block>登录</Button>
+      </Form>
+    </Card>
+  </main>
+}
+
+createRoot(document.getElementById('root')!).render(
+  <ConfigProvider locale={zhCN} theme={{
+    token: { colorPrimary: '#2459a9', borderRadius: 6, fontFamily: 'Inter, system-ui, sans-serif' },
+  }}>
+    <App><Dybot /></App>
+  </ConfigProvider>,
+)

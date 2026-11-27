@@ -1,2 +1,8 @@
 /dy_superpowers/
 /dyoffice-group-reflection/
+/.venv/
+__pycache__/
+.pytest_cache/
+*.db
+/web/node_modules/
+/web/dist/

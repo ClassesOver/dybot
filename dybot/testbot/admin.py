@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 from dybot.store import Store
-from dybot.testbot.batches import Batches, Completion, cases_schema
+from dybot.testbot.batches import Batches, Completion, ODOO_CHECK, ODOO_CHECK_REVISION, cases_schema
 
 MAX_INPUT_BYTES = 8 * 1024 * 1024
 
@@ -26,6 +26,7 @@ def main():
     for name in ("script_id", "revision", "sha256"):
         register.add_argument(name)
     register.add_argument("case_plan", type=Path)
+    commands.add_parser("register-odoo-check")
     complete = commands.add_parser("complete")
     complete.add_argument("run_id")
     complete.add_argument("outcome", type=Path)
@@ -35,6 +36,9 @@ def main():
         if args.action == "register":
             cases = cases_schema.validate_json(read_document(args.case_plan))
             batches.register_script(args.script_id, args.revision, args.sha256, cases)
+        elif args.action == "register-odoo-check":
+            batches.register_odoo_check()
+            print(f"{ODOO_CHECK} {ODOO_CHECK_REVISION}")
         else:
             completion = Completion.model_validate_json(read_document(args.outcome))
             print(json.dumps(batches.complete(args.run_id, completion), ensure_ascii=False))

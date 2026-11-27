@@ -1,19 +1,20 @@
 """Register frozen test plans and archive results from a trusted executor."""
 
+from dataclasses import dataclass
 from hashlib import sha256
 from time import time
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
-from sqlalchemy import ForeignKey, ForeignKeyConstraint, String, UniqueConstraint, select, update
+from sqlalchemy import ForeignKey, ForeignKeyConstraint, String, UniqueConstraint, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Mapped, Session, mapped_column
 from sqlalchemy.types import JSON
 
 from dybot.artifacts import ArtifactService
-from dybot.store import Base, EnvironmentGrant, Run
-from dybot.testbot.reports import CasePlan, Evidence, RunInput, RunOutcome, canonical, evaluate_batch, render_html, render_junit
+from dybot.store import Base, Environment, EnvironmentGrant, Run, User
+from dybot.testbot.reports import AssertionPlan, CasePlan, Evidence, RunInput, RunOutcome, canonical, evaluate_batch, render_html, render_junit
 
 
 class Target(BaseModel):
@@ -52,6 +53,7 @@ class Script(Base):
     revision: Mapped[str] = mapped_column(String(80), primary_key=True)
     digest: Mapped[str] = mapped_column(String(64))
     cases: Mapped[list] = mapped_column(JSON)
+    executor: Mapped[str] = mapped_column(server_default="manual")
 
 
 class BatchRun(Base):
@@ -69,6 +71,18 @@ class BatchConflict(ValueError):
 
 
 cases_schema = TypeAdapter(tuple[CasePlan, ...])
+ODOO_CHECK = "odoo-readonly-check"
+ODOO_CHECK_REVISION = "r1"
+CHECK_CASE = "odoo-session"
+CHECK_ASSERTION = "own-user-record"
+CHECK_LEASE_SECONDS = 90
+
+
+@dataclass(frozen=True)
+class CheckClaim:
+    run_id: str
+    lease: str
+    environment: Environment | None
 
 
 def fingerprint(data):
@@ -81,7 +95,21 @@ class Batches:
         self.artifacts = ArtifactService(engine)
         self.insert = {"postgresql": postgres_insert, "sqlite": sqlite_insert}[engine.dialect.name]
 
+    def register_odoo_check(self):
+        cases = (CasePlan(id=CHECK_CASE, revision=1, assertions=(
+            AssertionPlan(id=CHECK_ASSERTION, expected=True),
+        )),)
+        digest = fingerprint({
+            "executor": ODOO_CHECK,
+            "revision": ODOO_CHECK_REVISION,
+            "cases": cases_schema.dump_python(cases, mode="json"),
+        })
+        self._register_script(ODOO_CHECK, ODOO_CHECK_REVISION, digest, cases, ODOO_CHECK)
+
     def register_script(self, identifier, revision, digest, cases):
+        self._register_script(identifier, revision, digest, cases, "manual")
+
+    def _register_script(self, identifier, revision, digest, cases, executor):
         Target(environment_id="_", script_id=identifier, revision=revision)
         if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
             raise ValueError("Expected a lowercase SHA-256 digest")
@@ -91,10 +119,13 @@ class Batches:
         RunInput(environment_id="_", run_id="_", script_revision=revision, cases=cases, outcome="not_executed")
         serialized = cases_schema.dump_python(cases, mode="json")
         with Session(self.engine) as db, db.begin():
-            db.execute(self.insert(Script).values(id=identifier, revision=revision, digest=digest, cases=serialized)
-                       .on_conflict_do_nothing(index_elements=[Script.id, Script.revision]))
+            db.execute(self.insert(Script).values(
+                id=identifier, revision=revision, digest=digest, cases=serialized, executor=executor,
+            ).on_conflict_do_nothing(index_elements=[Script.id, Script.revision]))
             existing = db.get(Script, (identifier, revision))
-            if (existing.digest, canonical(existing.cases)) != (digest, canonical(serialized)):
+            if (existing.digest, existing.executor, canonical(existing.cases)) != (
+                digest, executor, canonical(serialized),
+            ):
                 raise BatchConflict("Script revision already has a different snapshot")
 
     def start(self, username, targets, request_id, bound_environment=None):
@@ -113,9 +144,12 @@ class Batches:
             )))
             if grants != environments:
                 return None
+            scripts = {}
             for target in ordered:
-                if db.get(Script, (target.script_id, target.revision)) is None:
+                script = db.get(Script, (target.script_id, target.revision))
+                if script is None:
                     return None
+                scripts[target] = script
             inserted = db.scalar(self.insert(Batch).values(
                 id=identifier, username=username, request_id=request_id, request_digest=digest,
             ).on_conflict_do_nothing(index_elements=[Batch.username, Batch.request_id]).returning(Batch.id))
@@ -127,8 +161,9 @@ class Batches:
                 return self._get(db, username, batch.id, bound_environment)
             for target in ordered:
                 run_id = uuid4().hex
+                status = "test_queued" if scripts[target].executor == ODOO_CHECK else "awaiting_results"
                 db.add(Run(id=run_id, environment_id=target.environment_id, username=username,
-                           request_id=uuid4().hex, status="awaiting_results", created_at=int(time())))
+                           request_id=uuid4().hex, status=status, created_at=int(time())))
                 db.flush()
                 db.add(BatchRun(run_id=run_id, batch_id=identifier, script_id=target.script_id,
                                 revision=target.revision))
@@ -158,29 +193,74 @@ class Batches:
         return {"id": batch_id, "runs": runs,
                 "all_passed": all(run["result"] and run["result"]["result"] == "passed" for run in runs)}
 
+    def claim_odoo_check(self):
+        now = int(time())
+        lease = uuid4().hex
+        eligible = or_(Run.status == "test_queued",
+                       (Run.status == "test_running") & (Run.lease_until <= now))
+        with Session(self.engine) as db, db.begin():
+            candidate = (
+                select(Run.id).join(BatchRun, BatchRun.run_id == Run.id)
+                .join(Script, (Script.id == BatchRun.script_id) & (Script.revision == BatchRun.revision))
+                .where(eligible, Script.executor == ODOO_CHECK)
+                .order_by(Run.created_at, Run.id).limit(1)
+                .with_for_update(of=Run, skip_locked=True).scalar_subquery()
+            )
+            run = db.scalars(update(Run).where(Run.id == candidate, eligible).values(
+                status="test_running", lease_token=lease, lease_until=now + CHECK_LEASE_SECONDS,
+            ).returning(Run)).one_or_none()
+            if run is None:
+                return None
+            user = db.get(User, run.username)
+            grant = db.get(EnvironmentGrant, (run.username, run.environment_id))
+            environment = db.get(Environment, run.environment_id) if user.active and grant else None
+            if environment is not None:
+                db.expunge(environment)
+            return CheckClaim(run.id, lease, environment)
+
+    def complete_odoo_check(self, claim: CheckClaim, completion: Completion):
+        with Session(self.engine) as db, db.begin():
+            run = db.scalars(update(Run).where(
+                Run.id == claim.run_id, Run.status == "test_running",
+                Run.lease_token == claim.lease, Run.lease_until > int(time()),
+            ).values(status="finished", lease_token=None, lease_until=None)
+                .returning(Run)).one_or_none()
+            if run is None:
+                return None
+            link = db.get(BatchRun, run.id)
+            script = db.get(Script, (link.script_id, link.revision))
+            if script.executor != ODOO_CHECK:
+                raise BatchConflict("Run uses a different executor")
+            return self._archive(db, run, link, script, completion)
+
     def complete(self, run_id, completion: Completion):
         digest = fingerprint(completion.model_dump(mode="json"))
         with Session(self.engine) as db, db.begin():
-            claimed = db.scalar(update(BatchRun).where(
-                BatchRun.run_id == run_id, BatchRun.completion_digest.is_(None),
-            ).values(completion_digest=digest).returning(BatchRun.run_id))
             link = db.get(BatchRun, run_id)
             if link is None:
                 raise ValueError("Test run not found")
-            run = db.get(Run, run_id)
-            if claimed is None:
+            script = db.get(Script, (link.script_id, link.revision))
+            if script.executor != "manual":
+                raise BatchConflict("This run requires completion by its Runner")
+            run = db.scalars(update(Run).where(
+                Run.id == run_id, Run.status == "awaiting_results",
+            ).values(status="finished").returning(Run)).one_or_none()
+            if run is None:
+                db.refresh(link)
                 if link.completion_digest != digest:
                     raise BatchConflict("Run already finalized with a different result")
-                return run.public()
-            script = db.get(Script, (link.script_id, link.revision))
-            outcome = RunInput(
-                environment_id=run.environment_id, run_id=run_id, script_revision=script.revision,
-                cases=cases_schema.validate_python(script.cases), reports_archived=True,
-                **completion.model_dump(),
-            )
-            batch = evaluate_batch([outcome])
-            self.artifacts.publish_in_session(db, run_id, "report.html", render_html(batch).encode())
-            self.artifacts.publish_in_session(db, run_id, "report.junit.xml", render_junit(batch).encode())
-            run.status = "finished"
-            run.result = batch.runs[0].model_dump(mode="json")
-            return run.public()
+                return db.get(Run, run_id).public()
+            return self._archive(db, run, link, script, completion)
+
+    def _archive(self, db, run, link, script, completion):
+        outcome = RunInput(
+            environment_id=run.environment_id, run_id=run.id, script_revision=script.revision,
+            cases=cases_schema.validate_python(script.cases), reports_archived=True,
+            **completion.model_dump(),
+        )
+        batch = evaluate_batch([outcome])
+        self.artifacts.publish_in_session(db, run.id, "report.html", render_html(batch).encode())
+        self.artifacts.publish_in_session(db, run.id, "report.junit.xml", render_junit(batch).encode())
+        link.completion_digest = fingerprint(completion.model_dump(mode="json"))
+        run.result = batch.runs[0].model_dump(mode="json")
+        return run.public()

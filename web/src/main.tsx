@@ -190,7 +190,9 @@ function Testbot({ session, environments }: { session: Session; environments: En
             { title: '脚本', dataIndex: 'script_id' },
             { title: '修订', dataIndex: 'revision' },
             { title: '运行编号', dataIndex: 'id' },
-            { title: '结果', render: (_, run) => run.result?.result ?? '等待导入执行结果' },
+            { title: '结果', render: (_, run) => run.result?.result ?? ({
+              test_queued: '等待 Runner', test_running: 'Runner 执行中', awaiting_results: '等待导入执行结果',
+            } as Record<string, string>)[run.status] ?? run.status },
             { title: '操作', render: (_, run) =>
               <Button type="link" disabled={!run.result} onClick={() => setSelected(run.id)}>查看报告</Button> },
           ]} />

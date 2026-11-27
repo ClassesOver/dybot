@@ -7,6 +7,10 @@ import xmlrpc.client
 from urllib.parse import urlsplit
 
 from dybot.store import Store
+from dybot.testbot.batches import Batches, CHECK_ASSERTION, CHECK_CASE, Completion
+from dybot.testbot.reports import Evidence
+
+RPC_ERRORS = (OSError, ValueError, xmlrpc.client.Error, http.client.HTTPException)
 
 
 class CheckError(Exception):
@@ -59,10 +63,33 @@ def run_once(store, probe=check_odoo):
         result = probe(environment)
     except CheckError as exc:
         store.finish_check(run_id, lease, "failed", {"code": str(exc)})
-    except (OSError, ValueError, xmlrpc.client.Error, http.client.HTTPException):
+    except RPC_ERRORS:
         store.finish_check(run_id, lease, "failed", {"code": "odoo_rpc_failed"})
     else:
         store.finish_check(run_id, lease, "succeeded", result)
+    return True
+
+
+def run_test_once(store, probe=check_odoo):
+    batches = Batches(store.engine)
+    claim = batches.claim_odoo_check()
+    if claim is None:
+        return False
+    if claim.environment is None:
+        completion = Completion(outcome="not_executed", diagnostic="authorization_revoked")
+    else:
+        try:
+            uid = probe(claim.environment)["uid"]
+        except CheckError as exc:
+            completion = Completion(outcome="execution_error", diagnostic=str(exc))
+        except RPC_ERRORS:
+            completion = Completion(outcome="execution_error", diagnostic="odoo_rpc_failed")
+        else:
+            completion = Completion(outcome="completed", cleanup_ok=True, evidence=(Evidence(
+                case_id=CHECK_CASE, assertion_id=CHECK_ASSERTION, actual=True,
+                source="verified_rpc", reference=f"res.users:{uid}",
+            ),))
+    batches.complete_odoo_check(claim, completion)
     return True
 
 
@@ -72,10 +99,13 @@ def main():
     args = parser.parse_args()
     store = Store(os.environ["DYBOT_DATABASE_URL"])
     if args.once:
-        run_once(store)
+        if not run_once(store):
+            run_test_once(store)
         return
     while True:
-        if not run_once(store):
+        checked = run_once(store)
+        tested = run_test_once(store)
+        if not checked and not tested:
             time.sleep(2)
 
 

@@ -78,3 +78,14 @@ uv run --locked python -m dybot.testbot.admin complete RUN_ID outcome.json
 ```
 
 导入时用冻结的预期与独立取证结果比对，HTML、JUnit 和终态在同一事务提交。自动执行 Runner、脚本隔离和跨环境现场验证见[验收记录](docs/acceptance.md)。
+
+### 由 Runner 执行只读 Odoo 检查
+
+在部署端登记内置修订后，在「业务测试与验收」里选择获授权的环境，提交脚本 `odoo-readonly-check`、修订 `r1`。
+
+```sh
+uv run --locked python -m dybot.testbot.admin register-odoo-check
+uv run --locked python -m dybot.runner
+```
+
+Runner 使用该环境配置的 HTTPS Odoo RPC 入口及只读账号。检查仅验证登录身份可以读到自己的用户记录，结果自动归档为 HTML 和 JUnit。已有脚本修订继续使用可信导入流程。只有显式登记的内置修订进入自动执行队列。

@@ -37,3 +37,14 @@ npm --prefix web run build
 ```
 
 测试默认使用临时 SQLite 数据库和模拟 Odoo 响应。设置 `DYBOT_TEST_DATABASE_URL` 可在一个空的 PostgreSQL 测试库中运行相同的迁移与接口用例。
+
+## MCP 分类目录与绑定
+
+工作台的「设置 → MCP 管理」展示当前账号可查看的环境绑定。MCP 客户端可读取 `dybot://mcp/catalog`。内置的 Odoo 环境检查服务可由部署运维人员登记绑定。
+
+```sh
+uv run --locked python -m dybot.admin bind-mcp check-a environment-check acceptance-a
+uv run --locked python -m dybot.admin set-mcp-binding check-a disabled 1
+```
+
+绑定建立后，可用 `/mcp?binding_id=check-a` 将该连接限定到验收 A。设置绑定状态时传入当前修订，避免覆盖并发变更。第三方 MCP 服务转发与完整业务模块的状态见[验收记录](docs/acceptance.md)。

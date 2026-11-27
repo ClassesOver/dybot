@@ -2,6 +2,7 @@ import argparse
 import os
 from getpass import getpass
 
+from dybot.catalog import Catalog
 from dybot.store import Store
 
 
@@ -18,6 +19,16 @@ def main():
     grant = commands.add_parser("grant-environment")
     grant.add_argument("username")
     grant.add_argument("environment_id")
+    bind = commands.add_parser("bind-mcp")
+    for name in ("id", "service_id", "environment_id"):
+        bind.add_argument(name)
+    state = commands.add_parser("set-mcp-binding")
+    state.add_argument("id")
+    state.add_argument("state", choices=("enabled", "disabled"))
+    state.add_argument("expected_revision", type=int)
+    move = commands.add_parser("move-mcp-service")
+    move.add_argument("service_id")
+    move.add_argument("category_id")
     args = parser.parse_args()
     store = Store(os.environ["DYBOT_DATABASE_URL"])
 
@@ -32,8 +43,18 @@ def main():
     elif args.command == "add-environment":
         store.add_environment(args.id, args.name, args.url, args.database,
                               args.login, args.password_ref)
-    else:
+    elif args.command == "grant-environment":
         store.grant_environment(args.username, args.environment_id)
+    elif args.command == "bind-mcp":
+        Catalog(store.engine).bind(args.id, args.service_id, args.environment_id)
+    elif args.command == "set-mcp-binding":
+        updated = Catalog(store.engine).set_binding_enabled(
+            args.id, args.state == "enabled", args.expected_revision,
+        )
+        if not updated:
+            parser.error("Binding not found or revision conflict")
+    else:
+        Catalog(store.engine).move_service(args.service_id, args.category_id)
 
 
 if __name__ == "__main__":

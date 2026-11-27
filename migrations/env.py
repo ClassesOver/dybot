@@ -3,7 +3,7 @@ import os
 from alembic import context
 from sqlalchemy import create_engine, pool
 
-from dybot.store import Base
+from dybot.catalog import Base
 
 url = os.environ["DYBOT_DATABASE_URL"]
 

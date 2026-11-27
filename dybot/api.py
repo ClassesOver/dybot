@@ -1,8 +1,10 @@
+import json
 import os
 import secrets
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from pathlib import Path
+from urllib.parse import parse_qs
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from mcp.server.fastmcp import FastMCP
@@ -12,10 +14,12 @@ from starlette.datastructures import Headers
 from starlette.responses import FileResponse, JSONResponse
 from starlette.staticfiles import StaticFiles
 
+from dybot.catalog import Catalog
 from dybot.store import RequestConflict, Store
 
 COOKIE = "dybot_session"
 mcp_user: ContextVar[str] = ContextVar("mcp_user")
+mcp_binding: ContextVar[tuple[str, str] | None] = ContextVar("mcp_binding", default=None)
 
 
 class Login(BaseModel):
@@ -41,6 +45,7 @@ class RevokeRequest(BaseModel):
 
 def create_app(store=None):
     store = store if store is not None else Store(os.environ["DYBOT_DATABASE_URL"])
+    catalog = Catalog(store.engine)
     mcp = FastMCP("dybot", host="0.0.0.0", stateless_http=True, json_response=True)
     mcp_app = mcp.streamable_http_app()
 
@@ -116,14 +121,29 @@ def create_app(store=None):
             raise HTTPException(404, "Run not found")
         return run
 
+    @app.get("/api/mcp/catalog")
+    def web_catalog(credential=Depends(web_user)):
+        return catalog.list(credential.username, show_disabled=True)
+
+    @mcp.resource("dybot://mcp/catalog", mime_type="application/json")
+    def mcp_catalog() -> str:
+        binding = mcp_binding.get()
+        return json.dumps(catalog.list(mcp_user.get(), binding[0] if binding else None),
+                          ensure_ascii=False)
+
     @mcp.tool()
     def environment_list() -> list[dict]:
         """List environments the current account may access."""
-        return store.environments(mcp_user.get())
+        binding = mcp_binding.get()
+        rows = store.environments(mcp_user.get())
+        return [row for row in rows if row["id"] == binding[1]] if binding else rows
 
     @mcp.tool()
     def environment_check_start(environment_id: str, request_id: str) -> RunResult:
         """Queue an idempotent read-only Odoo connection check."""
+        binding = mcp_binding.get()
+        if binding and environment_id != binding[1]:
+            raise ValueError("Environment does not match connection binding")
         CheckRequest(request_id=request_id)
         try:
             run = store.start_check(mcp_user.get(), environment_id, request_id)
@@ -136,8 +156,9 @@ def create_app(store=None):
     @mcp.tool()
     def run_get(run_id: str) -> RunResult:
         """Read a run in an authorized environment."""
+        binding = mcp_binding.get()
         run = store.get_run(mcp_user.get(), run_id)
-        if run is None:
+        if run is None or (binding and run["environment_id"] != binding[1]):
             raise ValueError("Run not found")
         return RunResult.model_validate(run)
 
@@ -154,13 +175,29 @@ def create_app(store=None):
             await JSONResponse({"detail": "Bearer token required"}, 401,
                                headers={"WWW-Authenticate": "Bearer"})(scope, receive, send)
             return
-        if scope.get("query_string"):
-            await JSONResponse({"detail": "Binding-specific MCP is unavailable"}, 400)(scope, receive, send)
-            return
+        binding = None
+        query = scope.get("query_string", b"")
+        if query:
+            try:
+                parameters = parse_qs(query.decode("ascii"), strict_parsing=True,
+                                      keep_blank_values=True, max_num_fields=1)
+                (identifier,) = parameters["binding_id"]
+                if not 1 <= len(identifier) <= 80:
+                    raise ValueError("Invalid binding ID")
+            except (UnicodeError, ValueError, KeyError):
+                await JSONResponse({"detail": "Invalid MCP binding query"}, 400)(scope, receive, send)
+                return
+            environment_id = await run_in_threadpool(catalog.resolve, credential.username, identifier)
+            if environment_id is None:
+                await JSONResponse({"detail": "Binding not found"}, 404)(scope, receive, send)
+                return
+            binding = identifier, environment_id
         context = mcp_user.set(credential.username)
+        binding_context = mcp_binding.set(binding)
         try:
             await mcp_app(scope, receive, send)
         finally:
+            mcp_binding.reset(binding_context)
             mcp_user.reset(context)
 
     class AuthenticatedMCP:

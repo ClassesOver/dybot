@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { PageContainer, ProLayout } from '@ant-design/pro-components'
-import { Alert, App, Button, Card, ConfigProvider, Descriptions, Form, Input, Select, Space, Spin, Tag, Typography } from 'antd'
+import { Alert, App, Button, Card, ConfigProvider, Descriptions, Form, Input, Select, Space, Spin, Table, Tag, Typography } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import 'antd/dist/reset.css'
 
@@ -27,6 +27,50 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
+}
+
+type Binding = {
+  id: string
+  environment_name: string
+  enabled: boolean
+  revision: number
+}
+
+type Category = {
+  id: string
+  name: string
+  services: { id: string; name: string; source: string; bindings: Binding[] }[]
+}
+
+function McpCatalog() {
+  const [categories, setCategories] = useState<Category[]>()
+  const [error, setError] = useState<string>()
+  useEffect(() => {
+    const controller = new AbortController()
+    request<Category[]>('/mcp/catalog', { signal: controller.signal })
+      .then(setCategories)
+      .catch((error: Error) => { if (!controller.signal.aborted) setError(error.message) })
+    return () => controller.abort()
+  }, [])
+  const rows = categories?.flatMap(category => category.services.flatMap(service =>
+    service.bindings.map(binding => ({
+      ...binding, category: category.name, service: service.name, source: service.source,
+    })),
+  ))
+  return <PageContainer title="MCP 管理">
+    {error && <Alert type="error" message={error} showIcon />}
+    <Table rowKey="id" size="middle" loading={!categories && !error} dataSource={rows}
+      locale={{ emptyText: '当前账号没有可查看的环境绑定' }} columns={[
+        { title: '服务分类', dataIndex: 'category' },
+        { title: '服务名称', dataIndex: 'service' },
+        { title: '来源', dataIndex: 'source', render: value => value === 'builtin' ? '平台内置' : value },
+        { title: '环境', dataIndex: 'environment_name' },
+        { title: '绑定编号', dataIndex: 'id' },
+        { title: '修订', dataIndex: 'revision', render: value => `r${value}` },
+        { title: '状态', dataIndex: 'enabled', render: enabled =>
+          <Tag color={enabled ? 'green' : 'default'}>{enabled ? '已启用' : '已停用'}</Tag> },
+      ]} />
+  </PageContainer>
 }
 
 function Workbench({ session, logout }: { session: Session; logout: () => void }) {
@@ -101,6 +145,7 @@ function Workbench({ session, logout }: { session: Session; logout: () => void }
     { path: '/plugins', name: '插件研发与发布', disabled: true },
     { path: '/environments', name: '环境管理' },
     { path: '/tokens', name: '个人访问令牌' },
+    { path: '/settings', name: '设置', children: [{ path: '/settings/mcp', name: 'MCP 管理' }] },
   ]
 
   return <ProLayout title="dybot" logo={false} layout="mix"
@@ -116,7 +161,7 @@ function Workbench({ session, logout }: { session: Session; logout: () => void }
       <Typography.Text key="account">{session.username}</Typography.Text>,
       <Button key="logout" type="text" onClick={logout}>退出</Button>,
     ]}>
-    {page === '/tokens' ? <PageContainer title="个人访问令牌">
+    {page === '/settings/mcp' ? <McpCatalog /> : page === '/tokens' ? <PageContainer title="个人访问令牌">
       <Card>
         <Space direction="vertical" size="middle">
           <Button type="primary" onClick={async () => {

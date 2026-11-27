@@ -17,6 +17,7 @@ from starlette.staticfiles import StaticFiles
 from dybot.artifacts import ArtifactIntegrityError, ArtifactService
 from dybot.catalog import Catalog
 from dybot.store import RequestConflict, Store
+from dybot.testbot.batches import BatchRequest, Batches, Target
 
 COOKIE = "dybot_session"
 mcp_user: ContextVar[str] = ContextVar("mcp_user")
@@ -48,6 +49,7 @@ def create_app(store=None):
     store = store if store is not None else Store(os.environ["DYBOT_DATABASE_URL"])
     catalog = Catalog(store.engine)
     artifacts = ArtifactService(store.engine)
+    batches = Batches(store.engine)
     mcp = FastMCP("dybot", host="0.0.0.0", stateless_http=True, json_response=True)
     mcp_app = mcp.streamable_http_app()
 
@@ -154,6 +156,41 @@ def create_app(store=None):
         if item is None:
             raise ValueError("Artifact not found")
         return item[1]
+
+    @app.post("/api/test-batches", status_code=202)
+    def start_test_batch(data: BatchRequest, credential=Depends(web_write)):
+        try:
+            batch = batches.start(credential.username, data.targets, data.request_id)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc))
+        if batch is None:
+            raise HTTPException(404, "Batch target not found")
+        return batch
+
+    @app.get("/api/test-batches/{batch_id}")
+    def get_test_batch(batch_id: str, credential=Depends(web_user)):
+        batch = batches.get(credential.username, batch_id)
+        if batch is None:
+            raise HTTPException(404, "Batch not found")
+        return batch
+
+    @mcp.tool()
+    def test_batch_start(targets: list[Target], request_id: str) -> dict:
+        """Submit immutable script revisions in authorized environments."""
+        binding = mcp_binding.get()
+        batch = batches.start(mcp_user.get(), targets, request_id, binding[1] if binding else None)
+        if batch is None:
+            raise ValueError("Batch target not found")
+        return batch
+
+    @mcp.tool()
+    def test_batch_get(batch_id: str) -> dict:
+        """Read a batch if its full environment scope is authorized."""
+        binding = mcp_binding.get()
+        batch = batches.get(mcp_user.get(), batch_id, binding[1] if binding else None)
+        if batch is None:
+            raise ValueError("Batch not found")
+        return batch
 
     @app.get("/api/mcp/catalog")
     def web_catalog(credential=Depends(web_user)):

@@ -5,6 +5,7 @@ from sqlalchemy import create_engine, pool
 
 from dybot import artifacts, catalog  # Register models from each area.
 from dybot.store import Base
+from dybot.testbot import batches  # Register Testbot models.
 
 url = os.environ["DYBOT_DATABASE_URL"]
 

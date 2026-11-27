@@ -105,6 +105,102 @@ function RunArtifacts({ runId }: { runId: string }) {
   </Card>
 }
 
+type TestRun = Omit<Run, 'result'> & {
+  environment_id: string
+  script_id: string
+  revision: string
+  result: { result: string; diagnostic: string } | null
+}
+type TestBatch = { id: string; all_passed: boolean; runs: TestRun[] }
+type TestTarget = { environment_id: string; script_id: string; revision: string }
+
+function Testbot({ session, environments }: { session: Session; environments: Environment[] }) {
+  const { message } = App.useApp()
+  const [batch, setBatch] = useState<TestBatch>()
+  const [selected, setSelected] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState<{ targets: TestTarget[]; request_id: string }>()
+  async function start(targets: TestTarget[]) {
+    const payload = pending && JSON.stringify(pending.targets) === JSON.stringify(targets)
+      ? pending : { targets, request_id: crypto.randomUUID() }
+    setPending(payload)
+    setBusy(true)
+    try {
+      setBatch(await request<TestBatch>('/test-batches', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token },
+        body: JSON.stringify(payload),
+      }))
+      setSelected(undefined)
+      setPending(undefined)
+    } catch (error) { void message.error((error as Error).message) }
+    finally { setBusy(false) }
+  }
+  async function find(id: string) {
+    setBusy(true)
+    try {
+      setBatch(await request<TestBatch>('/test-batches/' + encodeURIComponent(id.trim())))
+      setSelected(undefined)
+    } catch (error) { void message.error((error as Error).message) }
+    finally { setBusy(false) }
+  }
+
+  return <PageContainer title="业务测试与验收">
+    <Space direction="vertical" style={{ width: '100%' }}>
+      <Card title="提交测试批次">
+        <Form layout="inline" initialValues={{ targets: [{}] }}
+          onFinish={({ targets }: { targets: TestTarget[] }) => void start(targets)}>
+          <Form.List name="targets">
+            {(fields, { add, remove }) => <>
+              {fields.map(({ key, name }) => <Space key={key} wrap style={{ marginBottom: 8 }}>
+                <Form.Item name={[name, 'environment_id']} label="环境" rules={[{ required: true }]}>
+                  <Select style={{ minWidth: 120 }} fieldNames={{ value: 'id', label: 'name' }} options={environments} />
+                </Form.Item>
+                <Form.Item name={[name, 'script_id']} label="脚本编号" rules={[{ required: true }]}>
+                  <Input maxLength={80} />
+                </Form.Item>
+                <Form.Item name={[name, 'revision']} label="修订" rules={[{ required: true }]}>
+                  <Input maxLength={80} />
+                </Form.Item>
+                {fields.length > 1 && <Button type="link" onClick={() => remove(name)}>移除</Button>}
+              </Space>)}
+              <Button disabled={fields.length >= 32} onClick={() => add()}>添加环境运行</Button>
+            </>}
+          </Form.List>
+          <Button type="primary" htmlType="submit" loading={busy} style={{ marginLeft: 8 }}>提交批次</Button>
+        </Form>
+      </Card>
+      <Card title="查询测试批次">
+        <Form layout="inline" onFinish={({ id }: { id: string }) => void find(id)}>
+          <Form.Item name="id" label="批次编号" rules={[{ required: true, whitespace: true }]}>
+            <Input />
+          </Form.Item>
+          <Button htmlType="submit" loading={busy}>查询</Button>
+        </Form>
+        {batch && <>
+          <Space wrap style={{ marginBlock: 16 }}>
+            <Typography.Text copyable>{batch.id}</Typography.Text>
+            <Tag color={batch.all_passed ? 'green' : 'default'}>
+              {batch.all_passed ? '全部通过' : batch.runs.some(run => !run.result) ? '等待结果' : '未全部通过'}
+            </Tag>
+            <Button type="link" onClick={() => void find(batch.id)}>刷新批次</Button>
+          </Space>
+          <Table rowKey="id" size="middle" pagination={false} dataSource={batch.runs} columns={[
+            { title: '环境', dataIndex: 'environment_id' },
+            { title: '脚本', dataIndex: 'script_id' },
+            { title: '修订', dataIndex: 'revision' },
+            { title: '运行编号', dataIndex: 'id' },
+            { title: '结果', render: (_, run) => run.result?.result ?? '等待导入执行结果' },
+            { title: '操作', render: (_, run) =>
+              <Button type="link" disabled={!run.result} onClick={() => setSelected(run.id)}>查看报告</Button> },
+          ]} />
+          {selected && <RunArtifacts key={selected} runId={selected} />}
+        </>}
+      </Card>
+    </Space>
+  </PageContainer>
+}
+
 function Workbench({ session, logout }: { session: Session; logout: () => void }) {
   const { message } = App.useApp()
   const [environments, setEnvironments] = useState<Environment[]>([])
@@ -173,7 +269,7 @@ function Workbench({ session, logout }: { session: Session; logout: () => void }
   }
   const navigation = [
     { path: '/approvals', name: '审批流程编排', disabled: true },
-    { path: '/testbot', name: '业务测试与验收', disabled: true },
+    { path: '/testbot', name: '业务测试与验收' },
     { path: '/plugins', name: '插件研发与发布', disabled: true },
     { path: '/environments', name: '环境管理' },
     { path: '/tokens', name: '个人访问令牌' },
@@ -193,7 +289,7 @@ function Workbench({ session, logout }: { session: Session; logout: () => void }
       <Typography.Text key="account">{session.username}</Typography.Text>,
       <Button key="logout" type="text" onClick={logout}>退出</Button>,
     ]}>
-    {page === '/settings/mcp' ? <McpCatalog /> : page === '/tokens' ? <PageContainer title="个人访问令牌">
+    {page === '/testbot' ? <Testbot session={session} environments={environments} /> : page === '/settings/mcp' ? <McpCatalog /> : page === '/tokens' ? <PageContainer title="个人访问令牌">
       <Card>
         <Space direction="vertical" size="middle">
           <Button type="primary" onClick={async () => {

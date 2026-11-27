@@ -2,7 +2,7 @@
 
 dybot 是面向多套 Odoo 12 环境的工作台。三个业务入口为「审批流程编排」「业务测试与验收」「插件研发与发布」。
 
-当前开发版本提供本地登录、个人 MCP 令牌、环境授权和持久化只读连接检查。Web 与 Streamable HTTP MCP 共用运行记录。业务入口在导航中标为待接入。多环境业务联调和 A01 至 A16 的投产验收见[实施计划](docs/superpowers/plans/2026-11-27-dybot.md)。
+当前开发版本提供本地登录、个人 MCP 令牌、环境授权和持久化只读连接检查。Web 与 Streamable HTTP MCP 共用运行记录。业务测试入口支持提交与查询批次，并下载已归档的报告。审批流程编排和插件研发与发布在导航中标为待接入。多环境业务联调和 A01 至 A16 的投产验收见[实施计划](docs/superpowers/plans/2026-11-27-dybot.md)。
 
 ## 启动开发环境
 
@@ -60,3 +60,21 @@ uv run --locked python -m dybot.admin publish-run-artifact RUN_ID ./report.xml
 运行结果页提供制品清单。MCP 客户端可调用 `run_artifact_list` 获取条目，再用 `resources/read` 读取返回的 `dybot://artifacts/<id>`。两种入口都检查运行所属环境的当前权限。绑定连接还检查制品所属环境是否与绑定一致。
 
 当前制品按 SHA-256 在数据库内去重，元数据和内容一起提交和备份。单件上限为 8 MiB。同一运行下，以相同文件名和内容重试可返回原条目。文件名相同且内容变更时，发布返回冲突。
+
+## 业务测试批次
+
+运维先在可信主机上登记脚本编号、修订、脚本 SHA-256 和冻结的用例计划。计划 JSON 是用例数组，例如 `[{"id":"quote","revision":1,"assertions":[{"id":"total","expected":200}]}]`。
+
+```sh
+uv run --locked python -m dybot.testbot.admin register sale r1 SCRIPT_SHA256 cases.json
+```
+
+在工作台的「业务测试与验收」选择目标环境并填写脚本编号和修订，也可以通过 MCP 调用 `test_batch_start`。同一账号用相同请求 ID 和目标重试会得到原批次。查询批次需要拥有其涉及的全部环境权限。单次运行报告沿用该环境的访问权限。
+
+当前由可信执行主机导入结果。结果 JSON 可包含 `outcome`、`cleanup_ok`、`diagnostic` 和 `evidence`。例如 `{"outcome":"completed","cleanup_ok":true,"evidence":[{"case_id":"quote","assertion_id":"total","actual":200,"source":"verified_rpc","reference":"order-1"}]}`。
+
+```sh
+uv run --locked python -m dybot.testbot.admin complete RUN_ID outcome.json
+```
+
+导入时用冻结的预期与独立取证结果比对，HTML、JUnit 和终态在同一事务提交。自动执行 Runner、脚本隔离和跨环境现场验证见[验收记录](docs/acceptance.md)。

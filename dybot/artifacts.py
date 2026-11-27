@@ -48,6 +48,10 @@ class ArtifactService:
         self.engine = engine
 
     def publish(self, run_id: str, name: str, content: bytes) -> dict:
+        with Session(self.engine) as db, db.begin():
+            return self.publish_in_session(db, run_id, name, content)
+
+    def publish_in_session(self, db: Session, run_id: str, name: str, content: bytes) -> dict:
         if (not name or name in (".", "..") or len(name.encode("utf-8")) > 240
                 or any(char in "/\\" or not char.isprintable() for char in name)):
             raise ValueError("Artifact name must be a printable filename")
@@ -55,22 +59,21 @@ class ArtifactService:
             raise ValueError("Run artifacts are limited to 8 MiB each")
         sha256 = hashlib.sha256(content).hexdigest()
         insert = {"postgresql": postgres_insert, "sqlite": sqlite_insert}[self.engine.dialect.name]
-        with Session(self.engine) as db, db.begin():
-            if db.get(Run, run_id) is None:
-                raise ValueError("Run not found")
-            db.execute(insert(Blob).values(sha256=sha256, content=content)
-                       .on_conflict_do_nothing(index_elements=[Blob.sha256]))
-            if db.get(Blob, sha256).content != content:
-                raise ArtifactIntegrityError("Stored content does not match the artifact digest")
-            db.execute(insert(Artifact).values(
-                id=uuid4().hex, run_id=run_id, name=name, sha256=sha256, size=len(content),
-            ).on_conflict_do_nothing(index_elements=[Artifact.run_id, Artifact.name]))
-            item = db.scalars(select(Artifact).where(
-                Artifact.run_id == run_id, Artifact.name == name,
-            )).one()
-            if item.sha256 != sha256:
-                raise ArtifactConflict("A different artifact already uses this name in the run")
-            return item.public()
+        if db.get(Run, run_id) is None:
+            raise ValueError("Run not found")
+        db.execute(insert(Blob).values(sha256=sha256, content=content)
+                   .on_conflict_do_nothing(index_elements=[Blob.sha256]))
+        if db.get(Blob, sha256).content != content:
+            raise ArtifactIntegrityError("Stored content does not match the artifact digest")
+        db.execute(insert(Artifact).values(
+            id=uuid4().hex, run_id=run_id, name=name, sha256=sha256, size=len(content),
+        ).on_conflict_do_nothing(index_elements=[Artifact.run_id, Artifact.name]))
+        item = db.scalars(select(Artifact).where(
+            Artifact.run_id == run_id, Artifact.name == name,
+        )).one()
+        if item.sha256 != sha256:
+            raise ArtifactConflict("A different artifact already uses this name in the run")
+        return item.public()
 
     def list(self, username, run_id, environment_id=None):
         with Session(self.engine) as db:

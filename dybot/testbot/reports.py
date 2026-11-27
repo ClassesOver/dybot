@@ -37,12 +37,15 @@ class Evidence(Snapshot):
     reference: str = Field(min_length=1)
 
 
+RunOutcome = Literal["completed", "execution_error", "cancelled", "timed_out", "not_executed"]
+
+
 class RunInput(Snapshot):
     environment_id: str = Field(min_length=1)
     run_id: str = Field(min_length=1)
     script_revision: str = Field(min_length=1)
     cases: tuple[CasePlan, ...]
-    outcome: Literal["completed", "execution_error", "cancelled", "timed_out", "not_executed"]
+    outcome: RunOutcome
     diagnostic: str = ""
     cleanup_ok: bool = False
     reports_archived: bool = False

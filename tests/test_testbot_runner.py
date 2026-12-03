@@ -8,8 +8,8 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from dybot.artifacts import ArtifactService
-from dybot.runner import run_test_once
-from dybot.store import Run, Store
+from dybot.runtime.runner import run_test_once
+from dybot.runtime.store import Run, Store
 from dybot.testbot.batches import Batches, Completion, ODOO_CHECK, ODOO_CHECK_REVISION, Target
 
 

@@ -1,8 +1,12 @@
 /dy_superpowers/
 /dyoffice-group-reflection/
+/.env
+/.env.*
+!/.env.example
 /.venv/
 __pycache__/
 .pytest_cache/
 *.db
 /web/node_modules/
 /web/dist/
+/web/canvas-build/

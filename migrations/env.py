@@ -3,9 +3,15 @@ import os
 from alembic import context
 from sqlalchemy import create_engine, pool
 
-from dybot import artifacts, catalog  # Register models from each area.
-from dybot.store import Base
-from dybot.testbot import batches  # Register Testbot models.
+from dybot import artifacts
+from dybot.plugin_management.project_data import project_memory, research_answers, research_templates, research_workbooks
+from dybot.plugin_management.tracing import remote_trace
+from dybot.plugin_management.workspace import backup as workspace_backup, restore as workspace_restore
+from dybot.tools import catalog
+from dybot.plugin_management import deployments, drafts as plugin_drafts, releases
+from dybot.wkfbot import drafts
+from dybot.runtime.store import Base
+from dybot.testbot import batches, cases, replica_records  # Register Testbot models.
 
 url = os.environ["DYBOT_DATABASE_URL"]
 

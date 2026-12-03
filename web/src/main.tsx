@@ -1,339 +1,354 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { PageContainer, ProLayout } from '@ant-design/pro-components'
-import { Alert, App, Button, Card, ConfigProvider, Descriptions, Form, Input, Select, Space, Spin, Table, Tag, Typography } from 'antd'
+import {
+  Alert, App, Avatar, Button, Card, ConfigProvider, Drawer, Empty, Form, Input, Layout,
+  Skeleton, Spin, Statistic, Tooltip, Typography,
+} from 'antd'
+import {
+  ApartmentOutlined, ApiOutlined, CheckCircleOutlined, DatabaseOutlined,
+  ExperimentOutlined, LogoutOutlined, SafetyCertificateOutlined,
+} from '@ant-design/icons'
 import zhCN from 'antd/locale/zh_CN'
 import 'antd/dist/reset.css'
+import { request, type Environment, type Run, type Session } from './client'
+import { EnvironmentsManagement } from './envs-management'
+import { requestWorkbenchNavigation } from './navigation'
+import { AppSidebar, BrandMark, getPageMeta, pages, SidebarToggleIcon, type PageKey } from './sidebar'
+import { StatusPill } from './workbench-ui'
+import './bot-workbench.css'
+import './workbench.css'
+import './testbot.css'
 
-type Session = { username: string; csrf_token: string }
-type Environment = { id: string; name: string }
-type Run = {
+const Approvals = lazy(() => import('./wkfbot').then(module => ({ default: module.Approvals })))
+const Testbot = lazy(() => import('./testbot').then(module => ({ default: module.Testbot })))
+const McpCatalog = lazy(() => import('./mcp-catalog').then(module => ({ default: module.McpCatalog })))
+
+type BatchSummary = {
   id: string
-  username: string
-  status: string
-  result: { code?: string; uid?: number } | null
+  created_at: number
+  submitted_by: string
+  conclusion: 'passed' | 'pending' | 'reconciling' | 'not_passed' | 'cancelled'
+  counts: { runs: number; passed: number; failed: number; unverified: number; pending: number; reconciling: number }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch('/api' + path, init)
-  if (!response.ok) {
-    const errors: Record<number, string> = {
-      401: '请核对用户名和密码，或重新登录。',
-      403: '本次操作未获授权。',
-      404: '记录不存在或当前账号无权访问。',
-      409: '请求编号冲突，请重新提交。',
-    }
-    throw new Error(errors[response.status] ?? '请求失败，请稍后重试。')
+const SIDEBAR_COLLAPSED_KEY = 'dybot:sidebar-collapsed'
+
+function readInitialCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1'
+  } catch {
+    return false
   }
-  if (response.status === 204) return undefined as T
-  return response.json() as Promise<T>
 }
 
-type Binding = {
-  id: string
-  environment_name: string
-  enabled: boolean
-  revision: number
+function getInitialPage(): PageKey {
+  const raw = window.location.pathname
+  const path = raw.length > 1 ? raw.replace(/\/+$/, '') : raw
+  if (path === '/' || !pages.some(page => page.key === path)) return '/home'
+  return path as PageKey
 }
 
-type Category = {
-  id: string
-  name: string
-  services: { id: string; name: string; source: string; bindings: Binding[] }[]
+function getGreeting(): string {
+  const hour = new Date().getHours()
+  if (hour < 6) return '夜深了'
+  if (hour < 12) return '早上好'
+  if (hour < 14) return '中午好'
+  if (hour < 18) return '下午好'
+  return '晚上好'
 }
 
-function McpCatalog() {
-  const [categories, setCategories] = useState<Category[]>()
+function Overview({ environments, onNavigate, session }: {
+  environments: Environment[]; onNavigate: (page: PageKey, batchId?: string) => void; session: Session
+}) {
+  const [batches, setBatches] = useState<BatchSummary[]>()
   const [error, setError] = useState<string>()
+
   useEffect(() => {
     const controller = new AbortController()
-    request<Category[]>('/mcp/catalog', { signal: controller.signal })
-      .then(setCategories)
-      .catch((error: Error) => { if (!controller.signal.aborted) setError(error.message) })
+    request<BatchSummary[]>('/test-batches?limit=8', { signal: controller.signal })
+      .then(rows => { if (!controller.signal.aborted) setBatches(rows) })
+      .catch((reason: Error) => { if (!controller.signal.aborted) setError(reason.message) })
     return () => controller.abort()
   }, [])
-  const rows = categories?.flatMap(category => category.services.flatMap(service =>
-    service.bindings.map(binding => ({
-      ...binding, category: category.name, service: service.name, source: service.source,
-    })),
-  ))
-  return <PageContainer title="MCP 管理">
-    {error && <Alert type="error" message={error} showIcon />}
-    <Table rowKey="id" size="middle" loading={!categories && !error} dataSource={rows}
-      locale={{ emptyText: '当前账号没有可查看的环境绑定' }} columns={[
-        { title: '服务分类', dataIndex: 'category' },
-        { title: '服务名称', dataIndex: 'service' },
-        { title: '来源', dataIndex: 'source', render: value => value === 'builtin' ? '平台内置' : value },
-        { title: '环境', dataIndex: 'environment_name' },
-        { title: '绑定编号', dataIndex: 'id' },
-        { title: '修订', dataIndex: 'revision', render: value => `r${value}` },
-        { title: '状态', dataIndex: 'enabled', render: enabled =>
-          <Tag color={enabled ? 'green' : 'default'}>{enabled ? '已启用' : '已停用'}</Tag> },
-      ]} />
-  </PageContainer>
+
+  const completed = batches?.filter(batch => !['pending', 'reconciling'].includes(batch.conclusion)) ?? []
+  const passing = completed.filter(batch => batch.conclusion === 'passed').length
+  const passRate = completed.length ? Math.round(passing / completed.length * 100) : undefined
+
+  return <div className="overview-page">
+    <section className="overview-welcome">
+      <div>
+        <Typography.Text className="eyebrow">DYBOT · ODOO 12 OPERATIONS</Typography.Text>
+        <Typography.Title level={2}>{getGreeting()}，{session.username}</Typography.Title>
+        <Typography.Paragraph>从这里管理业务测试与运行环境。</Typography.Paragraph>
+      </div>
+      <div className="welcome-art" aria-hidden="true"><span /><span /><span /><span /></div>
+    </section>
+
+    <div className="overview-section-heading">
+      <div><Typography.Title level={4}>运行概况</Typography.Title><Typography.Text type="secondary">近期业务测试批次</Typography.Text></div>
+      <Button type="link" onClick={() => onNavigate('/testbot')}>打开测试中心 <span aria-hidden>→</span></Button>
+    </div>
+
+    {error && <Alert type="warning" showIcon message="近期批次暂时无法读取" description={error} style={{ marginBottom: 16 }} />}
+    <div className="overview-metrics">
+      <Card className="metric-card"><Statistic title="已授权环境" value={environments.length} suffix="个" prefix={<DatabaseOutlined />} /></Card>
+      <Card className="metric-card"><Statistic title="近期测试批次" value={batches?.length ?? 0} suffix="批" prefix={<ExperimentOutlined />} /></Card>
+      <Card className="metric-card"><Statistic title="批次通过率" value={passRate ?? '—'} suffix={passRate === undefined ? '' : '%'} prefix={<CheckCircleOutlined />} /></Card>
+    </div>
+
+    <div className="overview-content-grid">
+      <Card className="overview-card" title="最近的测试批次" extra={<Button type="link" onClick={() => onNavigate('/testbot')}>查看全部</Button>}>
+        {batches === undefined ? <Skeleton active paragraph={{ rows: 4 }} /> : batches.length === 0
+          ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="还没有测试批次" />
+          : <div className="recent-batches">{batches.slice(0, 6).map(batch => <button className="recent-batch" key={batch.id} onClick={() => onNavigate('/testbot', batch.id)}>
+            <span className="recent-batch-icon"><ExperimentOutlined /></span>
+            <span className="recent-batch-copy"><strong>测试批次</strong><small>{new Date(batch.created_at * 1000).toLocaleString('zh-CN')} · {batch.submitted_by}</small></span>
+            <StatusPill tone={batch.conclusion === 'passed' ? 'passed' : batch.conclusion === 'pending' ? 'running' : batch.conclusion === 'reconciling' ? 'warn' : batch.conclusion === 'cancelled' ? 'neutral' : 'failed'}>
+              {({ passed: '全部通过', pending: '执行中', reconciling: '待核对', not_passed: '未全部通过', cancelled: '已取消' })[batch.conclusion]}
+            </StatusPill>
+          </button>)}</div>}
+      </Card>
+
+      <Card className="overview-card quick-actions-card" title="快捷入口">
+        <button className="quick-action" onClick={() => onNavigate('/testbot')}><span className="quick-action-icon green"><SafetyCertificateOutlined /></span><span><strong>测试中心</strong><small>管理用例、工作流和运行记录</small></span><span className="quick-arrow">→</span></button>
+        <button className="quick-action" onClick={() => onNavigate('/environments')}><span className="quick-action-icon blue"><DatabaseOutlined /></span><span><strong>环境管理</strong><small>管理 Odoo 连接、访问授权与连通性检查</small></span><span className="quick-arrow">→</span></button>
+        <button className="quick-action" onClick={() => onNavigate('/settings/mcp')}><span className="quick-action-icon purple"><ApiOutlined /></span><span><strong>MCP 管理</strong><small>查看已注册 MCP 服务、工具清单与接入配置</small></span><span className="quick-arrow">→</span></button>
+      </Card>
+    </div>
+  </div>
 }
 
-type RunArtifact = { id: string; name: string; size: number; sha256: string }
-
-function RunArtifacts({ runId }: { runId: string }) {
-  const [items, setItems] = useState<RunArtifact[]>()
-  const [error, setError] = useState<string>()
-  const [refresh, setRefresh] = useState(0)
-  useEffect(() => {
-    const controller = new AbortController()
-    request<RunArtifact[]>('/runs/' + encodeURIComponent(runId) + '/artifacts', { signal: controller.signal })
-      .then(rows => {
-        if (!controller.signal.aborted) {
-          setItems(rows)
-          setError(undefined)
-        }
-      })
-      .catch((error: Error) => { if (!controller.signal.aborted) setError(error.message) })
-    return () => controller.abort()
-  }, [refresh, runId])
-  return <Card size="small" title="运行制品" style={{ marginTop: 16 }}
-    extra={<Button type="link" onClick={() => setRefresh(value => value + 1)}>刷新</Button>}>
-    {error && <Alert type="error" message={error} showIcon />}
-    <Table rowKey="id" size="small" pagination={false} dataSource={items}
-      loading={items === undefined && !error} locale={{ emptyText: '暂无制品' }} columns={[
-        { title: '文件名', dataIndex: 'name', render: (name, row) =>
-          <a href={'/api/artifacts/' + encodeURIComponent(row.id)} download>{name}</a> },
-        { title: '大小', dataIndex: 'size', render: size => `${size} B` },
-        { title: 'SHA-256', dataIndex: 'sha256', render: sha256 =>
-          <Typography.Text code title={sha256}>{sha256.slice(0, 16)}…</Typography.Text> },
-      ]} />
-  </Card>
-}
-
-type TestRun = Omit<Run, 'result'> & {
-  environment_id: string
-  script_id: string
-  revision: string
-  result: { result: string; diagnostic: string } | null
-}
-type TestBatch = { id: string; all_passed: boolean; runs: TestRun[] }
-type TestTarget = { environment_id: string; script_id: string; revision: string }
-
-function Testbot({ session, environments }: { session: Session; environments: Environment[] }) {
+function EnvironmentsPage({ session, environments, onChanged, run, setRun }: {
+  session: Session; environments: Environment[]; onChanged: () => void
+  run?: Run; setRun: (run?: Run) => void
+}) {
+  const [starting, setStarting] = useState(false)
   const { message } = App.useApp()
-  const [batch, setBatch] = useState<TestBatch>()
-  const [selected, setSelected] = useState<string>()
-  const [busy, setBusy] = useState(false)
-  const [pending, setPending] = useState<{ targets: TestTarget[]; request_id: string }>()
-  async function start(targets: TestTarget[]) {
-    const payload = pending && JSON.stringify(pending.targets) === JSON.stringify(targets)
-      ? pending : { targets, request_id: crypto.randomUUID() }
-    setPending(payload)
-    setBusy(true)
+  const active = run?.status === 'queued' || run?.status === 'running'
+  async function startCheck(environmentId: string) {
+    setStarting(true)
     try {
-      setBatch(await request<TestBatch>('/test-batches', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token },
-        body: JSON.stringify(payload),
+      setRun(await request<Run>('/environments/' + encodeURIComponent(environmentId) + '/check', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token },
+        body: JSON.stringify({ request_id: crypto.randomUUID() }),
       }))
-      setSelected(undefined)
-      setPending(undefined)
-    } catch (error) { void message.error((error as Error).message) }
-    finally { setBusy(false) }
-  }
-  async function find(id: string) {
-    setBusy(true)
-    try {
-      setBatch(await request<TestBatch>('/test-batches/' + encodeURIComponent(id.trim())))
-      setSelected(undefined)
-    } catch (error) { void message.error((error as Error).message) }
-    finally { setBusy(false) }
+    } catch (reason) { void message.error((reason as Error).message) }
+    finally { setStarting(false) }
   }
 
-  return <PageContainer title="业务测试与验收">
-    <Space direction="vertical" style={{ width: '100%' }}>
-      <Card title="提交测试批次">
-        <Form layout="inline" initialValues={{ targets: [{}] }}
-          onFinish={({ targets }: { targets: TestTarget[] }) => void start(targets)}>
-          <Form.List name="targets">
-            {(fields, { add, remove }) => <>
-              {fields.map(({ key, name }) => <Space key={key} wrap style={{ marginBottom: 8 }}>
-                <Form.Item name={[name, 'environment_id']} label="环境" rules={[{ required: true }]}>
-                  <Select style={{ minWidth: 120 }} fieldNames={{ value: 'id', label: 'name' }} options={environments} />
-                </Form.Item>
-                <Form.Item name={[name, 'script_id']} label="脚本编号" rules={[{ required: true }]}>
-                  <Input maxLength={80} />
-                </Form.Item>
-                <Form.Item name={[name, 'revision']} label="修订" rules={[{ required: true }]}>
-                  <Input maxLength={80} />
-                </Form.Item>
-                {fields.length > 1 && <Button type="link" onClick={() => remove(name)}>移除</Button>}
-              </Space>)}
-              <Button disabled={fields.length >= 32} onClick={() => add()}>添加环境运行</Button>
-            </>}
-          </Form.List>
-          <Button type="primary" htmlType="submit" loading={busy} style={{ marginLeft: 8 }}>提交批次</Button>
-        </Form>
-      </Card>
-      <Card title="查询测试批次">
-        <Form layout="inline" onFinish={({ id }: { id: string }) => void find(id)}>
-          <Form.Item name="id" label="批次编号" rules={[{ required: true, whitespace: true }]}>
-            <Input />
-          </Form.Item>
-          <Button htmlType="submit" loading={busy}>查询</Button>
-        </Form>
-        {batch && <>
-          <Space wrap style={{ marginBlock: 16 }}>
-            <Typography.Text copyable>{batch.id}</Typography.Text>
-            <Tag color={batch.all_passed ? 'green' : 'default'}>
-              {batch.all_passed ? '全部通过' : batch.runs.some(run => !run.result) ? '等待结果' : '未全部通过'}
-            </Tag>
-            <Button type="link" onClick={() => void find(batch.id)}>刷新批次</Button>
-          </Space>
-          <Table rowKey="id" size="middle" pagination={false} dataSource={batch.runs} columns={[
-            { title: '环境', dataIndex: 'environment_id' },
-            { title: '脚本', dataIndex: 'script_id' },
-            { title: '修订', dataIndex: 'revision' },
-            { title: '运行编号', dataIndex: 'id' },
-            { title: '结果', render: (_, run) => run.result?.result ?? ({
-              test_queued: '等待 Runner', test_running: 'Runner 执行中', awaiting_results: '等待导入执行结果',
-            } as Record<string, string>)[run.status] ?? run.status },
-            { title: '操作', render: (_, run) =>
-              <Button type="link" disabled={!run.result} onClick={() => setSelected(run.id)}>查看报告</Button> },
-          ]} />
-          {selected && <RunArtifacts key={selected} runId={selected} />}
-        </>}
-      </Card>
-    </Space>
-  </PageContainer>
+  return (
+    <EnvironmentsManagement
+      session={session}
+      environments={environments}
+      onChanged={onChanged}
+      checking={active || starting}
+      onCheck={startCheck}
+      run={run}
+      onDismissRun={() => setRun(undefined)}
+    />
+  )
 }
 
 function Workbench({ session, logout }: { session: Session; logout: () => void }) {
-  const { message } = App.useApp()
   const [environments, setEnvironments] = useState<Environment[]>([])
-  const [selection, setSelection] = useState<string>()
-  const [run, setRun] = useState<Run>()
-  const [page, setPage] = useState('/environments')
-  const [token, setToken] = useState<string>()
-  const [starting, setStarting] = useState(false)
-  const write = (body?: unknown): RequestInit => ({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
+  const [checkRun, setCheckRun] = useState<Run>()
+  const [page, setPage] = useState<PageKey>(getInitialPage)
+  const [collapsed, setCollapsed] = useState<boolean>(readInitialCollapsed)
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string>()
+  const [environmentVersion, setEnvironmentVersion] = useState(0)
+  const [serviceHealthy, setServiceHealthy] = useState<boolean>()
+  const { group: currentGroup, item: current } = getPageMeta(page)
+  const pageNeedsEnvironments = ['/home', '/approvals', '/testbot', '/environments'].includes(page)
+  const previousLocation = useRef(window.location.pathname + window.location.search)
 
   useEffect(() => {
-    let cancelled = false
-    request<Environment[]>('/environments').then(rows => {
-      if (cancelled) return
-      setEnvironments(rows)
-      setSelection(rows[0]?.id)
-    }).catch((error: Error) => { if (!cancelled) void message.error(error.message) })
-    return () => { cancelled = true }
-  }, [message])
+    const controller = new AbortController()
+    setLoading(true)
+    request<Environment[]>('/environments', { signal: controller.signal })
+      .then(rows => { if (!controller.signal.aborted) { setEnvironments(rows); setError(undefined) } })
+      .catch((reason: Error) => { if (!controller.signal.aborted) setError(reason.message) })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    request<{ status: string }>('/health', { signal: controller.signal })
+      .then(result => { if (!controller.signal.aborted) setServiceHealthy(result.status === 'ok') })
+      .catch(() => { if (!controller.signal.aborted) setServiceHealthy(false) })
+    return () => controller.abort()
+  }, [environmentVersion])
 
-  const runId = run?.id
-  const active = run?.status === 'queued' || run?.status === 'running'
+  const checkRunId = checkRun?.id
+  const checking = checkRun?.status === 'queued' || checkRun?.status === 'running'
   useEffect(() => {
-    if (!runId || !active) return
+    if (!checkRunId || !checking) return
     const controller = new AbortController()
     const refresh = async () => {
       try {
-        const next = await request<Run>('/runs/' + runId, { signal: controller.signal })
-        if (!controller.signal.aborted) setRun(next)
-      } catch (error) {
-        if (!controller.signal.aborted) {
-          controller.abort()
-          void message.error((error as Error).message)
-        }
+        const next = await request<Run>('/runs/' + encodeURIComponent(checkRunId), { signal: controller.signal })
+        if (!controller.signal.aborted) setCheckRun(next)
+      } catch { /* Keep polling through transient network errors. */ }
+    }
+    void refresh()
+    const interval = window.setInterval(() => { void refresh() }, 3000)
+    return () => { controller.abort(); window.clearInterval(interval) }
+  }, [checkRunId, checking])
+
+  useEffect(() => {
+    const onPopState = () => {
+      if (!requestWorkbenchNavigation()) {
+        window.history.pushState(window.history.state, '', previousLocation.current)
+        return
       }
+      previousLocation.current = window.location.pathname + window.location.search
+      setPage(getInitialPage())
     }
-    const interval = window.setInterval(() => {
-      if (controller.signal.aborted) window.clearInterval(interval)
-      else void refresh()
-    }, 1500)
-    return () => {
-      controller.abort()
-      window.clearInterval(interval)
-    }
-  }, [active, message, runId])
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
 
-  async function startCheck() {
-    if (!selection) return
-    setStarting(true)
-    try {
-      setRun(await request<Run>('/environments/' + encodeURIComponent(selection) + '/check',
-        write({ request_id: crypto.randomUUID() })))
-    } catch (error) {
-      void message.error((error as Error).message)
-    } finally {
-      setStarting(false)
-    }
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 720px)')
+    const onChange = () => { if (!media.matches) setMobileOpen(false) }
+    media.addEventListener('change', onChange)
+    return () => media.removeEventListener('change', onChange)
+  }, [])
+
+  function toggleCollapsed() {
+    setCollapsed(value => {
+      const next = !value
+      try { window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? '1' : '0') } catch { /* ignore storage errors */ }
+      return next
+    })
   }
 
-  const labels: Record<string, string> = {
-    queued: '排队中', running: '检查中', succeeded: '通过', failed: '失败', not_executed: '未执行',
+  function navigate(next: PageKey, batchId?: string) {
+    if (!requestWorkbenchNavigation()) return
+    const location = next + (batchId ? `?batch=${encodeURIComponent(batchId)}` : '')
+    if (window.location.pathname + window.location.search !== location) window.history.pushState({}, '', location)
+    previousLocation.current = location
+    setPage(next)
   }
-  const navigation = [
-    { path: '/approvals', name: '审批流程编排', disabled: true },
-    { path: '/testbot', name: '业务测试与验收' },
-    { path: '/plugins', name: '插件研发与发布', disabled: true },
-    { path: '/environments', name: '环境管理' },
-    { path: '/tokens', name: '个人访问令牌' },
-    { path: '/settings', name: '设置', children: [{ path: '/settings/mcp', name: 'MCP 管理' }] },
-  ]
 
-  return <ProLayout title="dybot" logo={false} layout="mix"
-    route={{ routes: navigation }} location={{ pathname: page }}
-    menuItemRender={(item, element) => item.disabled
-      ? <span title="待接入">{element}</span>
-      : <a href={item.path} onClick={event => {
-        event.preventDefault()
-        if (item.path !== page) setToken(undefined)
-        setPage(item.path ?? '/environments')
-      }}>{element}</a>}
-    actionsRender={() => [
-      <Typography.Text key="account">{session.username}</Typography.Text>,
-      <Button key="logout" type="text" onClick={logout}>退出</Button>,
-    ]}>
-    {page === '/testbot' ? <Testbot session={session} environments={environments} /> : page === '/settings/mcp' ? <McpCatalog /> : page === '/tokens' ? <PageContainer title="个人访问令牌">
-      <Card>
-        <Space direction="vertical" size="middle">
-          <Button type="primary" onClick={async () => {
-            try { setToken((await request<{ token: string }>('/tokens', write())).token) }
-            catch (error) { void message.error((error as Error).message) }
-          }}>签发令牌</Button>
-          {token && <Alert type="info" message="请保存令牌。离开后无法再次查看明文。"
-            description={<Typography.Text copyable>{token}</Typography.Text>} />}
-          <Form<{ token: string }> layout="inline" onFinish={async ({ token: value }) => {
-            try {
-              await request('/tokens/revoke', write({ token: value.trim() }))
-              if (value.trim() === token) setToken(undefined)
-              void message.success('撤销请求已处理')
-            } catch (error) { void message.error((error as Error).message) }
-          }}>
-            <Form.Item name="token" rules={[{ required: true }]}><Input.Password placeholder="待撤销令牌" /></Form.Item>
-            <Button htmlType="submit">撤销令牌</Button>
-          </Form>
-        </Space>
-      </Card>
-    </PageContainer> : <PageContainer title="环境管理">
-      <Card title="Odoo 连接检查">
-        <Space wrap>
-          <Select aria-label="Odoo 环境" placeholder="请选择环境" style={{ minWidth: 220 }}
-            value={selection} onChange={setSelection} fieldNames={{ label: 'name', value: 'id' }}
-            options={environments} disabled={active || starting} />
-          <Button type="primary" loading={starting} disabled={!selection || active} onClick={startCheck}>检查所选环境</Button>
-        </Space>
-        {run && <Descriptions title="运行结果" column={1} style={{ marginTop: 24 }}>
-          <Descriptions.Item label="运行 ID"><Typography.Text copyable>{run.id}</Typography.Text></Descriptions.Item>
-          <Descriptions.Item label="发起人">{run.username}</Descriptions.Item>
-          <Descriptions.Item label="状态"><Tag color={run.status === 'succeeded' ? 'green' : run.status === 'failed' ? 'red' : 'default'}>
-            {labels[run.status] ?? run.status}
-          </Tag></Descriptions.Item>
-          {run.result?.uid !== undefined && <Descriptions.Item label="Odoo 用户 ID">{run.result.uid}</Descriptions.Item>}
-          {run.result?.code && <Descriptions.Item label="诊断代码">{run.result.code}</Descriptions.Item>}
-        </Descriptions>}
-        {run && !active && <RunArtifacts key={run.id} runId={run.id} />}
-      </Card>
-    </PageContainer>}
-  </ProLayout>
+  function choosePage(next: PageKey) {
+    navigate(next)
+    setMobileOpen(false)
+  }
+
+  function handleLogout() {
+    if (!requestWorkbenchNavigation()) return
+    logout()
+  }
+
+  return <Layout className="app-layout">
+    <Drawer rootClassName="mobile-nav-drawer" placement="left" width={268} open={mobileOpen}
+      onClose={() => setMobileOpen(false)} title={null} closeIcon={null}>
+      <AppSidebar
+        variant="mobile"
+        page={page}
+        collapsed={false}
+        serviceHealthy={serviceHealthy}
+        environmentCount={environments.length}
+        onNavigate={choosePage}
+        onCloseMobile={() => setMobileOpen(false)}
+      />
+    </Drawer>
+    <aside className={`app-sider${collapsed ? ' is-collapsed' : ''}`} aria-label="主侧边栏">
+      <AppSidebar
+        variant="desktop"
+        page={page}
+        collapsed={collapsed}
+        serviceHealthy={serviceHealthy}
+        environmentCount={environments.length}
+        onNavigate={navigate}
+        onToggleCollapse={toggleCollapsed}
+      />
+    </aside>
+    <Layout className="app-main-layout">
+      <Layout.Header className="app-topbar">
+        <div className="topbar-leading">
+          <button
+            type="button"
+            className="topbar-nav-btn mobile-menu-trigger"
+            aria-label="打开导航"
+            onClick={() => setMobileOpen(true)}
+          >
+            <SidebarToggleIcon collapsed={true} />
+          </button>
+          {collapsed && (
+            <>
+              <Tooltip title="展开侧边栏" placement="bottom" mouseEnterDelay={0.18}>
+                <button
+                  type="button"
+                  className="topbar-nav-btn desktop-expand-trigger"
+                  aria-label="展开导航"
+                  onClick={toggleCollapsed}
+                >
+                  <SidebarToggleIcon collapsed={true} />
+                </button>
+              </Tooltip>
+              <span className="topbar-divider desktop-expand-trigger" aria-hidden="true" />
+            </>
+          )}
+          <div className="topbar-context">
+            <span className="topbar-section">{currentGroup.label}</span>
+            <span className="topbar-separator">/</span>
+            <strong>{current.label}</strong>
+          </div>
+        </div>
+        <div className="topbar-account">
+          <div className="account-chip">
+            <Avatar size={26}>{session.username.slice(0, 1).toUpperCase()}</Avatar>
+            <span className="account-name">{session.username}</span>
+          </div>
+          <Button className="topbar-logout" type="text" aria-label="退出" icon={<LogoutOutlined />} onClick={() => void handleLogout()}>退出</Button>
+        </div>
+      </Layout.Header>
+      <Layout.Content className={['/testbot', '/environments', '/settings/mcp'].includes(page) ? 'app-content app-content-flush' : 'app-content'}>
+        {error && pageNeedsEnvironments && <Alert showIcon type="error" message="环境列表加载失败" description={error} action={<Button onClick={() => setEnvironmentVersion(value => value + 1)}>重试</Button>} style={{ marginBottom: 20 }} />}
+        {loading && pageNeedsEnvironments ? <div className="page-loading"><Spin size="large" /></div>
+          : page === '/home' ? <Overview environments={environments} onNavigate={navigate} session={session} />
+            : page === '/approvals' ? <Suspense fallback={<div className="page-loading"><Spin size="large" /></div>}><Approvals session={session} environments={environments} /></Suspense>
+              : page === '/testbot' ? <Suspense fallback={<div className="page-loading"><Spin size="large" /></div>}><Testbot session={session} environments={environments} request={request} /></Suspense>
+                : page === '/settings/mcp' ? <Suspense fallback={<div className="page-loading"><Spin size="large" /></div>}><McpCatalog /></Suspense>
+                  : <EnvironmentsPage session={session} environments={environments} onChanged={() => setEnvironmentVersion(value => value + 1)} run={checkRun} setRun={setCheckRun} />}
+      </Layout.Content>
+    </Layout>
+  </Layout>
 }
+
+const botPages = {
+  wkf: { title: '审批流程' },
+  testbot: { title: '测试中心' },
+}
+type Bot = keyof typeof botPages
+
+function BotWorkbench({ session, logout }: { session: Session; logout: () => void }) {
+  const [environments, setEnvironments] = useState<Environment[]>()
+  const [error, setError] = useState<string>()
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    request<Environment[]>('/environments', { signal: controller.signal })
+      .then(rows => { if (!controller.signal.aborted) setEnvironments(rows) })
+      .catch((reason: Error) => { if (!controller.signal.aborted) setError(reason.message) })
+    return () => controller.abort()
+  }, [attempt])
+  function handleLogout() {
+    if (!requestWorkbenchNavigation()) return
+    logout()
+  }
+  return <div className="bot-workbench">
+    <header className="bot-header"><Typography.Title level={1}><ApartmentOutlined /> {botPages.wkf.title}</Typography.Title>
+      <nav className="bot-nav" aria-label="切换工作台">{(Object.keys(botPages) as Bot[]).map(name => <a key={name} href={'/' + name} aria-current={name === 'wkf' ? 'page' : undefined}>{botPages[name].title}</a>)}</nav>
+      <div className="bot-account"><Typography.Text ellipsis title={session.username}>{session.username}</Typography.Text><Button type="text" onClick={handleLogout}>退出</Button></div>
+    </header>
+    <main className="bot-main">{error ? <Alert type="error" showIcon message={error} action={<Button onClick={() => { setError(undefined); setAttempt(value => value + 1) }}>重试</Button>} />
+      : environments ? <Suspense fallback={<Spin />}><Approvals session={session} environments={environments} /></Suspense> : <Spin />}</main>
+  </div>
+}
+
+const isStandaloneWkf = /^\/(wkf|wkfbot)\/?$/.test(window.location.pathname)
+document.title = isStandaloneWkf ? botPages.wkf.title : 'dybot'
 
 function Dybot() {
   const [session, setSession] = useState<Session | null>()
@@ -342,42 +357,38 @@ function Dybot() {
   const { message } = App.useApp()
   useEffect(() => { request<Session>('/session').then(setSession).catch(() => setSession(null)) }, [])
   if (session === undefined) return <Spin fullscreen />
-  if (session) return <Workbench session={session} logout={async () => {
-    try {
-      await request('/session', { method: 'DELETE', headers: { 'X-CSRF-Token': session.csrf_token } })
-      setSession(null)
-    } catch (error) { void message.error((error as Error).message) }
-  }} />
-
-  return <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#f3f5f8' }}>
-    <Card title="登录 dybot" style={{ width: 'min(400px, calc(100% - 32px))' }}>
-      {error && <Alert type="error" message={error} style={{ marginBottom: 16 }} />}
-      <Form layout="vertical" onFinish={async (values: { username: string; password: string }) => {
-        setLoading(true)
-        setError(undefined)
-        try {
-          setSession(await request<Session>('/session', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values),
-          }))
-        } catch (error) { setError((error as Error).message) }
-        finally { setLoading(false) }
-      }}>
-        <Form.Item name="username" label="用户名" rules={[{ required: true }]}>
-          <Input autoComplete="username" />
-        </Form.Item>
-        <Form.Item name="password" label="密码" rules={[{ required: true }]}>
-          <Input.Password autoComplete="current-password" />
-        </Form.Item>
-        <Button type="primary" htmlType="submit" loading={loading} block>登录</Button>
-      </Form>
-    </Card>
-  </main>
+  if (session) {
+    const logout = async () => {
+      try {
+        await request('/session', { method: 'DELETE', headers: { 'X-CSRF-Token': session.csrf_token } })
+        setSession(null)
+      } catch (reason) { void message.error((reason as Error).message) }
+    }
+    return isStandaloneWkf ? <BotWorkbench session={session} logout={logout} /> : <Workbench session={session} logout={logout} />
+  }
+  return <main className="login-screen"><div className="login-decoration"><span /><span /><span /></div><Card className="login-card">
+    <div className="login-brand"><BrandMark size={38} /><span>dybot<small>ODOO OPERATIONS</small></span></div>
+    <Typography.Title level={3}>欢迎回来</Typography.Title><Typography.Paragraph type="secondary">登录工作台以继续管理业务流程。</Typography.Paragraph>
+    {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 20 }} />}
+    <Form layout="vertical" requiredMark={false} onFinish={async (values: { username: string; password: string }) => {
+      setLoading(true); setError(undefined)
+      try { setSession(await request<Session>('/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values) })) }
+      catch (reason) { setError((reason as Error).message) }
+      finally { setLoading(false) }
+    }}>
+      <Form.Item name="username" label="用户名" rules={[{ required: true, message: '请输入用户名' }]}><Input autoComplete="username" size="large" /></Form.Item>
+      <Form.Item name="password" label="密码" rules={[{ required: true, message: '请输入密码' }]}><Input.Password autoComplete="current-password" size="large" /></Form.Item>
+      <Button type="primary" htmlType="submit" loading={loading} size="large" block>登录工作台</Button>
+    </Form>
+  </Card></main>
 }
 
 createRoot(document.getElementById('root')!).render(
-  <ConfigProvider locale={zhCN} theme={{
-    token: { colorPrimary: '#2459a9', borderRadius: 6, fontFamily: 'Inter, system-ui, sans-serif' },
-  }}>
+  <ConfigProvider locale={zhCN} theme={{ token: {
+    colorPrimary: '#147a72', colorLink: '#147a72', colorSuccess: '#23856d', colorWarning: '#c48432', colorError: '#c55252',
+    colorText: '#243248', colorTextSecondary: '#748096', colorBgLayout: '#f4f6fa', borderRadius: 10,
+    fontFamily: 'var(--ui-font)', fontSize: 13, controlHeight: 38,
+  }, components: { Card: { headerFontSize: 15 }, Button: { fontWeight: 550 } } }}>
     <App><Dybot /></App>
   </ConfigProvider>,
 )

@@ -1,6 +1,7 @@
 """Evaluate frozen case expectations against evidence supplied by the trusted executor."""
 
 import json
+from decimal import Decimal
 from html import escape
 from typing import Literal
 from xml.etree import ElementTree as ET
@@ -33,11 +34,11 @@ class Evidence(Snapshot):
     case_id: str = Field(min_length=1)
     assertion_id: str = Field(min_length=1)
     actual: JsonValue
-    source: Literal["verified_rpc", "verified_browser"]
+    source: Literal["verified_rpc", "verified_browser", "verified_pytest"]
     reference: str = Field(min_length=1)
 
 
-RunOutcome = Literal["completed", "execution_error", "cancelled", "timed_out", "not_executed"]
+RunOutcome = Literal["completed", "execution_error", "cancelled", "timed_out", "not_executed", "zero_collection"]
 
 
 class RunInput(Snapshot):
@@ -101,7 +102,11 @@ def canonical(value):
 def evaluate_assertion(planned, observed):
     if observed is None:
         return AssertionResult(id=planned.id, expected=planned.expected, status="unverified")
-    status = "passed" if canonical(planned.expected) == canonical(observed.actual) else "failed"
+    if type(planned.expected) in (int, float) and type(observed.actual) in (int, float):
+        matches = Decimal(str(planned.expected)) == Decimal(str(observed.actual))
+    else:
+        matches = canonical(planned.expected) == canonical(observed.actual)
+    status = "passed" if matches else "failed"
     return AssertionResult(id=planned.id, expected=planned.expected, status=status,
                            actual=observed.actual, evidence=observed)
 
@@ -151,7 +156,7 @@ def evaluate_batch(runs: list[RunInput]) -> BatchResult:
                        runs=results)
 
 
-def render_html(batch: BatchResult) -> str:
+def render_html(batch: BatchResult, *, pytest_tests=None) -> str:
     parts = [
         '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>业务测试报告</title>',
         "<h1>业务测试报告</h1>",
@@ -169,6 +174,12 @@ def render_html(batch: BatchResult) -> str:
                          item.status, evidence)
                 parts.append("<tr>" + "".join(f"<td>{escape(cell)}</td>" for cell in cells) + "</tr>")
             parts.append("</tbody></table>")
+    if pytest_tests is not None:
+        parts.append("<h2>pytest</h2><table><thead><tr><th>测试项</th><th>状态</th><th>诊断</th></tr></thead><tbody>")
+        for test in pytest_tests:
+            cells = (test["name"], test["status"], test["diagnostic"])
+            parts.append("<tr>" + "".join(f"<td>{escape(cell)}</td>" for cell in cells) + "</tr>")
+        parts.append("</tbody></table>")
     return "\n".join([*parts, "</html>"])
 
 

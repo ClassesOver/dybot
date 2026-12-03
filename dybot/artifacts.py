@@ -8,9 +8,10 @@ from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from dybot.store import Base, EnvironmentGrant, Run
+from dybot.runtime.store import Base, EnvironmentGrant, Run, run_visible_to
 
 MAX_ARTIFACT_BYTES = 8 * 1024 * 1024
+MAX_ARTIFACT_TAIL_BYTES = 256 * 1024
 
 
 class ArtifactConflict(ValueError):
@@ -81,7 +82,7 @@ class ArtifactService:
                 select(Run.id, Artifact)
                 .join(EnvironmentGrant, EnvironmentGrant.environment_id == Run.environment_id)
                 .outerjoin(Artifact, Artifact.run_id == Run.id)
-                .where(Run.id == run_id, EnvironmentGrant.username == username)
+                .where(Run.id == run_id, EnvironmentGrant.username == username, run_visible_to(username))
                 .order_by(Artifact.name)
             )
             if environment_id is not None:
@@ -98,7 +99,7 @@ class ArtifactService:
                 .join(Run, Run.id == Artifact.run_id)
                 .join(EnvironmentGrant, EnvironmentGrant.environment_id == Run.environment_id)
                 .join(Blob, Blob.sha256 == Artifact.sha256)
-                .where(Artifact.id == artifact_id, EnvironmentGrant.username == username)
+                .where(Artifact.id == artifact_id, EnvironmentGrant.username == username, run_visible_to(username))
             )
             if environment_id is not None:
                 statement = statement.where(Run.environment_id == environment_id)
@@ -109,3 +110,12 @@ class ArtifactService:
             if len(content) != artifact.size or hashlib.sha256(content).hexdigest() != artifact.sha256:
                 raise ArtifactIntegrityError("Stored content does not match the artifact digest")
             return artifact.public(), content
+
+    def read_tail(self, username, artifact_id, environment_id=None, *, limit=MAX_ARTIFACT_TAIL_BYTES):
+        if not 1 <= limit <= MAX_ARTIFACT_TAIL_BYTES:
+            raise ValueError("Artifact tail limit must be between 1 and 256 KiB")
+        item = self.read(username, artifact_id, environment_id)
+        if item is None:
+            return None
+        metadata, content = item
+        return metadata, content[-limit:]

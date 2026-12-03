@@ -44,3 +44,29 @@ def test_batch_requires_verified_nonempty_plan_cleanup_and_archive():
     for change in ({"cases": (), "evidence": ()}, {"cleanup_ok": False},
                    {"reports_archived": False}, {"evidence": ()}):
         assert not evaluate_batch([successful.model_copy(update=change)]).all_passed
+
+
+def test_zero_collection_and_missing_archive_are_reported_as_environment_errors():
+    empty = RunInput(environment_id="a", run_id="empty", script_revision="r1", cases=(),
+                     outcome="completed", cleanup_ok=True, reports_archived=True)
+    unarchived = RunInput(environment_id="a", run_id="unarchived", script_revision="r1",
+                          cases=empty.cases, outcome="completed", cleanup_ok=True,
+                          reports_archived=False)
+    batch = evaluate_batch([empty, unarchived])
+    assert not batch.all_passed
+    assert [run.result for run in batch.runs] == ["zero_collection", "zero_collection"]
+    empty_html = render_html(batch)
+    assert "未全部通过" in empty_html and "zero_collection" in empty_html
+    empty_junit = ElementTree.fromstring(render_junit(batch))
+    assert len(empty_junit.findall("./testsuite/testcase/error[@message='zero_collection']")) == 2
+
+    plan = CasePlan(id="one", revision=1, assertions=(AssertionPlan(id="ok", expected=True),))
+    observed = Evidence(case_id="one", assertion_id="ok", actual=True,
+                        source="verified_browser", reference="artifact-1")
+    unarchived = unarchived.model_copy(update={"cases": (plan,), "evidence": (observed,)})
+    batch = evaluate_batch([unarchived])
+    assert not batch.all_passed and batch.runs[0].result == "archive_pending"
+    html = render_html(batch)
+    assert "未全部通过" in html and "archive_pending" in html
+    junit = ElementTree.fromstring(render_junit(batch))
+    assert junit.find("./testsuite[@name='a:unarchived']/testcase/error[@message='archive_pending']") is not None

@@ -12,9 +12,9 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from dybot.api import create_app
-from dybot.artifacts import ArtifactConflict, ArtifactService, Blob
-from dybot.catalog import Catalog
-from dybot.store import Store
+from dybot.artifacts import MAX_ARTIFACT_BYTES, ArtifactConflict, ArtifactService, Blob
+from dybot.tools.catalog import Catalog
+from dybot.runtime.store import Store
 
 
 def test_run_artifact_is_private_immutable_and_shared_with_mcp(tmp_path, monkeypatch):
@@ -60,10 +60,14 @@ def test_run_artifact_is_private_immutable_and_shared_with_mcp(tmp_path, monkeyp
         assert result.status_code == 200
 
     token, _ = store.issue("alice", "mcp")
+    bearer = {"Authorization": f"Bearer {token}"}
+    other_token, _ = store.issue("bob", "mcp")
     with TestClient(create_app(store), base_url="https://testserver") as web:
         path = f"/api/artifacts/{item['id']}"
         listing = f"/api/runs/{run_id}/artifacts"
         assert web.get(path).status_code == 401
+        assert web.get(path, headers=bearer).content == payload
+        assert web.get(path, headers={"Authorization": f"Bearer {other_token}"}).status_code == 404
         login(web, "bob")
         assert web.get(path).status_code == 404
         assert web.get(listing).status_code == 404
@@ -75,6 +79,7 @@ def test_run_artifact_is_private_immutable_and_shared_with_mcp(tmp_path, monkeyp
         assert download.headers["content-type"] == "application/octet-stream"
         assert download.headers["content-disposition"].startswith("attachment")
         assert download.headers["cache-control"] == "private, no-store"
+        assert web.get(path, headers={"Authorization": "Bearer invalid"}).status_code == 401
 
         def mcp_read(binding):
             return web.post(f"/mcp?binding_id=check-{binding}", headers={
@@ -99,9 +104,35 @@ def test_run_artifact_is_private_immutable_and_shared_with_mcp(tmp_path, monkeyp
             }).json()["result"]
 
         assert mcp_list("b")["isError"]
-        assert not mcp_list("a")["isError"]
+        bound_items = mcp_list("a")["structuredContent"]["result"]
+        bound_path = next(entry["download_path"] for entry in bound_items if entry["id"] == item["id"])
+        assert bound_path == path + "?binding_id=check-a"
+        assert web.get(bound_path, headers=bearer).content == payload
+        assert web.get(path, params={"binding_id": "check-b"}, headers=bearer).status_code == 404
+
+        large = bytes(range(256)) * (MAX_ARTIFACT_BYTES // 256)
+        large_item = artifacts.publish(run_id, "full.log", large)
+        tail_path = f"/api/artifacts/{large_item['id']}/tail"
+        assert web.get(tail_path, headers={"Authorization": "Bearer invalid"}).status_code == 401
+        tail = web.get(tail_path, params={"tail_bytes": 1024}, headers=bearer)
+        assert tail.content == large[-1024:]
+        assert tail.headers["x-artifact-size"] == str(MAX_ARTIFACT_BYTES)
+        assert tail.headers["x-artifact-tail-bytes"] == "1024"
+        assert web.get(tail_path, params={"tail_bytes": MAX_ARTIFACT_BYTES + 1}, headers=bearer).status_code == 422
+        large_path = next(entry["download_path"] for entry in mcp_list("a")["structuredContent"]["result"]
+                          if entry["id"] == large_item["id"])
+        with TestClient(create_app(store), base_url="https://testserver", headers=bearer) as client:
+            raw = client.get(large_path).raise_for_status()
+            assert len(raw.content) == large_item["size"] == MAX_ARTIFACT_BYTES
+            assert hashlib.sha256(raw.content).hexdigest() == large_item["sha256"]
 
         with Session(store.engine) as db, db.begin():
-            db.execute(update(Blob).values(content=b"corrupted"))
+            db.execute(update(Blob).where(Blob.sha256 == item["sha256"]).values(content=b"corrupted"))
         assert web.get(path).status_code == 409
+        assert web.get(bound_path, headers=bearer).status_code == 409
         assert "error" in mcp_read("a")
+        assert Catalog(store.engine).set_binding_enabled("check-a", False, 1)
+        assert web.get(large_path, headers=bearer).status_code == 404
+        assert web.get(large_path.split("?", 1)[0], headers=bearer).status_code == 200
+        store.revoke(token, "mcp", "alice")
+        assert web.get(path, headers=bearer).status_code == 401

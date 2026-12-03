@@ -1,0 +1,94 @@
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: dybot
+      POSTGRES_USER: dybot
+      POSTGRES_PASSWORD: ${DYBOT_DB_PASSWORD:?set DYBOT_DB_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dybot -d dybot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - dybot-pgdata:/var/lib/postgresql/data
+
+  migrate:
+    build:
+      context: .
+      target: api
+    environment:
+      DYBOT_DATABASE_URL: postgresql+psycopg://dybot:${DYBOT_DB_PASSWORD:?set DYBOT_DB_PASSWORD}@postgres:5432/dybot
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  api:
+    build:
+      context: .
+      target: api
+    restart: unless-stopped
+    environment:
+      DYBOT_DATABASE_URL: postgresql+psycopg://dybot:${DYBOT_DB_PASSWORD:?set DYBOT_DB_PASSWORD}@postgres:5432/dybot
+      DYBOT_ENCRYPTION_KEY: ${DYBOT_ENCRYPTION_KEY:?Set DYBOT_ENCRYPTION_KEY in the deployment environment}
+      DYBOT_TESTBOT_SCHEDULER_INTERVAL: ${DYBOT_TESTBOT_SCHEDULER_INTERVAL:-30}
+      DYBOT_TESTBOT_RETENTION_DAYS: ${DYBOT_TESTBOT_RETENTION_DAYS:-}
+      DYBOT_TESTBOT_RETENTION_MIN_BATCHES: ${DYBOT_TESTBOT_RETENTION_MIN_BATCHES:-20}
+      DYBOT_TESTBOT_RETENTION_INTERVAL: ${DYBOT_TESTBOT_RETENTION_INTERVAL:-86400}
+      DYBOT_WEBHOOK_ALLOW_PRIVATE_HOSTS: ${DYBOT_WEBHOOK_ALLOW_PRIVATE_HOSTS:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  runner:
+    build:
+      context: .
+      target: e2e-runner
+    restart: unless-stopped
+    environment:
+      DYBOT_DATABASE_URL: postgresql+psycopg://dybot:${DYBOT_DB_PASSWORD:?set DYBOT_DB_PASSWORD}@postgres:5432/dybot
+      DYBOT_ENCRYPTION_KEY: ${DYBOT_ENCRYPTION_KEY:?Set DYBOT_ENCRYPTION_KEY in the deployment environment}
+      DYBOT_TESTBOT_SCHEDULER_INTERVAL: ${DYBOT_TESTBOT_SCHEDULER_INTERVAL:-30}
+      DYBOT_RUNNER_ID: ${DYBOT_RUNNER_ID:-runner-01}
+      DYBOT_REPOSITORY_PYTEST_IMAGE: ${DYBOT_REPOSITORY_PYTEST_IMAGE:-}
+      SSL_CERT_FILE: ${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: ["python", "-m", "dybot.runtime.runner"]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  dybot-pgdata:

@@ -1,4 +1,4 @@
-ARG PYTHON_BASE=python:3.12-slim
+ARG PYTHON_BASE=docker.m.daocloud.io/library/python:3.12-slim
 FROM ghcr.io/astral-sh/uv:0.10.8 AS uv
 FROM ${PYTHON_BASE} AS api
 
@@ -34,6 +34,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/opt/dybot \
     UV_PYTHON_DOWNLOADS=never \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+    PLAYWRIGHT_DOWNLOAD_HOST=https://cdn.npmmirror.com/binaries/playwright \
     PATH="/opt/dybot/.venv/bin:$PATH"
 
 USER root
@@ -43,7 +44,6 @@ COPY --from=uv /uv /usr/local/bin/uv
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --group dev --extra testbot --no-install-project --no-cache \
     && python -m pytest --version \
-    && python -m playwright --version \
     && mkdir -p "$PLAYWRIGHT_BROWSERS_PATH" \
     && chmod 755 "$PLAYWRIGHT_BROWSERS_PATH" \
     && sed -i -E \
@@ -51,6 +51,10 @@ RUN uv sync --locked --group dev --extra testbot --no-install-project --no-cache
       -e 's#https?://deb.debian.org/debian#https://repo.huaweicloud.com/debian#g' \
       -e 's#https?://security.debian.org/debian-security#https://repo.huaweicloud.com/debian-security#g' \
       /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends libatomic1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && python -m playwright --version \
     && python -m playwright install --with-deps chromium
 
 COPY alembic.ini ./

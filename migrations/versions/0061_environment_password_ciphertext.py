@@ -3,7 +3,7 @@
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0061_environment_password_ciphertext"
+revision = "0061_env_password_ciphertext"
 down_revision = "0060_remove_testbot_runners"
 branch_labels = None
 depends_on = None

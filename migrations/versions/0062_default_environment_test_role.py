@@ -3,8 +3,8 @@
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0062_default_environment_test_role"
-down_revision = "0061_environment_password_ciphertext"
+revision = "0062_default_env_test_role"
+down_revision = "0061_env_password_ciphertext"
 branch_labels = None
 depends_on = None
 

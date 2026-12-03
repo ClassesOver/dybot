@@ -11,8 +11,11 @@ from sqlalchemy.orm import Session
 
 from dybot.api import create_app
 from dybot.artifacts import ArtifactService
-from dybot.runtime.store import EnvironmentGrant, Store, User, encrypt_environment_password
-from dybot.testbot.batches import Batches, ODOO_E2E_PYTEST, TestRunLogChunk, TestWebhookDelivery, WriteSlot
+from dybot.runtime.store import EnvironmentGrant, Run, Store, User, encrypt_environment_password
+from dybot.testbot.batches import (
+    Batch, BatchRun, Batches, ODOO_E2E_PYTEST, TestRepository as RepositoryRecord,
+    TestRunEvent as RunEvent, TestRunLogChunk, TestWebhookDelivery, TestWorkflow as WorkflowRecord, WriteSlot,
+)
 from dybot.testbot.notifications import notify_workflow_batch_if_needed, send_test_webhook
 from dybot.testbot.retention import prune_history
 from dybot.testbot.scheduler import TestbotScheduler
@@ -250,6 +253,47 @@ def test_p1_webhook_retry_audit_and_p2_scheduler_and_retention(tmp_path, monkeyp
     command.downgrade(cfg, "0057_mcp_token_environment")
     command.upgrade(cfg, "head")
     command.check(cfg)
+
+
+def test_webhook_recovery_uses_latest_finished_batch_in_submission_order(tmp_path, monkeypatch):
+    store, _ = _setup_store(tmp_path, monkeypatch)
+    with Session(store.engine) as db, db.begin():
+        db.add(RepositoryRecord(id="repo", environment_id="env-a", slug="nightly", name="Nightly"))
+        db.add(WorkflowRecord(
+            id="workflow", username="dev", repository_id="repo", request_id="workflow",
+            name="Nightly", targets=[], created_at=100, webhook_url="https://hooks.example.test/nightly",
+        ))
+        for batch_id, submitted_at, result in (
+            ("z-earlier-failure", 100_000, "failed"),
+            ("a-delayed-pass", 100_100, "passed"),
+            ("m-latest-failure", 100_200, "failed"),
+            ("b-recovery", 100_300, None),
+        ):
+            db.add(Batch(
+                id=batch_id, username="dev", request_id=batch_id, request_digest="digest", workflow_id="workflow",
+            ))
+            db.add(Run(
+                id=batch_id, username="dev", environment_id="env-a", request_id=batch_id, created_at=100,
+                status="finished" if result else "running", result={"result": result} if result else None,
+            ))
+            db.add(BatchRun(run_id=batch_id, batch_id=batch_id, script_id="script", revision="r1"))
+            db.add(RunEvent(run_id=batch_id, sequence=1, occurred_at_ms=submitted_at, kind="run_created"))
+
+    deliveries = []
+
+    def send(_url, body, _headers):
+        deliveries.append(body)
+        return 204
+
+    assert notify_workflow_batch_if_needed(store.engine, "a-delayed-pass", sender=send) is None
+    assert deliveries == []
+    with Session(store.engine) as db, db.begin():
+        run = db.get(Run, "b-recovery")
+        run.status = "finished"
+        run.result = {"result": "passed"}
+    assert notify_workflow_batch_if_needed(store.engine, "b-recovery", sender=send)["event"] == "workflow_recovered"
+    assert notify_workflow_batch_if_needed(store.engine, "b-recovery", sender=send) is None
+    assert len(deliveries) == 1
 
 
 def test_e2e_artifact_capture_sweeper_reconcile_ssrf_ratelimit_and_mcp_wf(tmp_path, monkeypatch):

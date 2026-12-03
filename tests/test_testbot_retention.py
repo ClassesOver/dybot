@@ -2,10 +2,11 @@ from hashlib import sha256
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import update
+from sqlalchemy import event, update
 from sqlalchemy.orm import Session
 
 from dybot.artifacts import ArtifactService, Blob
+from dybot.plugin_management.project_data.research_answers import ResearchAnswers
 from dybot.runtime.store import Run, Store
 from dybot.testbot.batches import Batch, Batches, Completion, Target
 from dybot.testbot.reports import AssertionPlan, CasePlan, Evidence
@@ -17,6 +18,11 @@ def test_history_pruning_previews_and_preserves_references_and_live_runs(tmp_pat
     monkeypatch.setenv("DYBOT_DATABASE_URL", url)
     command.upgrade(Config("alembic.ini"), "head")
     store = Store(url)
+
+    @event.listens_for(store.engine, "connect")
+    def enable_foreign_keys(connection, _):
+        connection.execute("PRAGMA foreign_keys=ON")
+
     store.add_user("alice", "alice-password")
     store.add_environment("a", "A", "https://odoo.example", "db-a", "reader", "ODOO_PASSWORD")
     store.grant_environment("alice", "a")
@@ -41,6 +47,12 @@ def test_history_pruning_previews_and_preserves_references_and_live_runs(tmp_pat
     shared_blob = b"shared retained artifact"
     old_reference, old_reference_run = start("old-reference")
     candidate, candidate_run = start("candidate", artifact=shared_blob)
+    answers = ResearchAnswers(store.engine)
+    answers.register_scope("retention", "project", "a")
+    answers.grant("retention", "alice", True)
+    research_blob = b"shared research attachment"
+    attachment = answers.upload("alice", "retention", "attachment.txt", research_blob)
+    artifacts.publish(candidate_run, "attachment.txt", research_blob)
     retained, retained_run = start("retained", artifact=shared_blob)
     _, newest_run = start("newest")
     child, child_run = start("child")
@@ -61,13 +73,14 @@ def test_history_pruning_previews_and_preserves_references_and_live_runs(tmp_pat
 
     result = prune_history(store.engine, keep_days=1, keep_min_batches=3, dry_run=False, now=100_000)
     assert result["deleted_batches"] == [candidate]
-    assert result["deleted_runs"] == 1 and result["deleted_artifacts"] == 3
+    assert result["deleted_runs"] == 1 and result["deleted_artifacts"] == 4
     assert batches.get("alice", candidate) is None
     assert batches.get("alice", retained) is not None
     assert batches.get("alice", old_reference) is not None
     assert batches.get("alice", live) is not None
     retained_log = next(item for item in artifacts.list("alice", retained_run) if item["name"] == "retained.log")
     assert artifacts.read("alice", retained_log["id"])[1] == shared_blob
+    assert answers.download("alice", "retention", attachment["id"])[1] == research_blob
     assert store.get_run("alice", live_run)["status"] == "awaiting_results"
     assert store.get_run("alice", candidate_run) is None
     with Session(store.engine) as db:

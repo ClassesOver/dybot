@@ -258,7 +258,9 @@ def test_p1_webhook_retry_audit_and_p2_scheduler_and_retention(tmp_path, monkeyp
 def test_webhook_recovery_uses_latest_finished_batch_in_submission_order(tmp_path, monkeypatch):
     store, _ = _setup_store(tmp_path, monkeypatch)
     with Session(store.engine) as db, db.begin():
-        db.add(RepositoryRecord(id="repo", environment_id="env-a", slug="nightly", name="Nightly"))
+        db.add(RepositoryRecord(
+            id="repo", environment_id="env-a", slug="nightly", name="Nightly", revision=1, active=True,
+        ))
         db.add(WorkflowRecord(
             id="workflow", username="dev", repository_id="repo", request_id="workflow",
             name="Nightly", targets=[], created_at=100, webhook_url="https://hooks.example.test/nightly",
@@ -277,7 +279,9 @@ def test_webhook_recovery_uses_latest_finished_batch_in_submission_order(tmp_pat
                 status="finished" if result else "running", result={"result": result} if result else None,
             ))
             db.add(BatchRun(run_id=batch_id, batch_id=batch_id, script_id="script", revision="r1"))
-            db.add(RunEvent(run_id=batch_id, sequence=1, occurred_at_ms=submitted_at, kind="run_created"))
+            db.add(RunEvent(
+                id=batch_id, run_id=batch_id, sequence=1, occurred_at_ms=submitted_at, kind="run_created", details={},
+            ))
 
     deliveries = []
 

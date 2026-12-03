@@ -7,6 +7,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from dybot.artifacts import Artifact, Blob
+from dybot.plugin_management.project_data.research_answers import ScopeArtifact
 from dybot.plugin_management.tracing.remote_trace import TraceSource
 from dybot.runtime.store import Run
 from dybot.testbot.batches import (
@@ -112,10 +113,15 @@ def prune_history(engine, *, keep_days=90, keep_min_batches=20, dry_run=True, no
         entries = {item["batch_id"]: item for item in candidates}
         for batch_id in sorted(batch_ids, key=lambda item: entries[item]["created_at"], reverse=True):
             db.execute(delete(Batch).where(Batch.id == batch_id))
-        for blob_hash in artifact_hashes:
-            still_used = db.scalar(select(Artifact.id).where(Artifact.sha256 == blob_hash).limit(1))
-            if still_used is None:
-                db.execute(delete(Blob).where(Blob.sha256 == blob_hash))
+        if artifact_hashes:
+            # Wait for concurrent foreign-key references before checking which blobs are unused.
+            db.scalars(select(Blob.sha256).where(Blob.sha256.in_(artifact_hashes))
+                       .order_by(Blob.sha256).with_for_update()).all()
+            db.execute(delete(Blob).where(
+                Blob.sha256.in_(artifact_hashes),
+                ~select(Artifact.id).where(Artifact.sha256 == Blob.sha256).exists(),
+                ~select(ScopeArtifact.id).where(ScopeArtifact.sha256 == Blob.sha256).exists(),
+            ))
 
         return {
             "dry_run": False,

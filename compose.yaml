@@ -65,6 +65,7 @@ services:
       DYBOT_ENCRYPTION_KEY: ${DYBOT_ENCRYPTION_KEY:?Set DYBOT_ENCRYPTION_KEY in the deployment environment}
       DYBOT_TESTBOT_SCHEDULER_INTERVAL: ${DYBOT_TESTBOT_SCHEDULER_INTERVAL:-30}
       DYBOT_RUNNER_ID: ${DYBOT_RUNNER_ID:-runner-01}
+      DYBOT_WEBHOOK_ALLOW_PRIVATE_HOSTS: ${DYBOT_WEBHOOK_ALLOW_PRIVATE_HOSTS:-}
       SSL_CERT_FILE: ${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}
     depends_on:
       migrate:

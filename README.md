@@ -435,10 +435,13 @@ codex mcp add dybot-testbot --url https://dybot.example.internal/mcp --bearer-to
 
 纯离线 pytest 工作流可由批次发起人或环境用例编辑者点击「取消运行」，也可调用 `test_workflow_cancel(workflow_id, batch_id)`。排队任务立即归档为「已取消」，在途任务先显示「取消中」，待 Runner 停止执行并确认清理后归档。租约到期仍无回执时，报告记录 `pytest_cancellation_unconfirmed`。已完成任务保留原结果。
 
-不关联 Odoo 用例的 `.py` 脚本进入离线 pytest 队列。在中心主机运行 pytest Runner 时，为它配置中心 `DYBOT_DATABASE_URL` 和 `DYBOT_REPOSITORY_PYTEST_IMAGE`。后者为预装 pytest 且已拉取到本机的 Linux 镜像摘要（`IMAGE@sha256:...`）。用 `DYBOT_RUNNER_ID` 登记运行时间线所显示的主机标识。
+不关联 Odoo 用例的 `.py` 脚本进入离线 pytest 队列。在能运行 Linux Docker 容器的主机上启动专用 pytest Runner，为它配置中心 `DYBOT_DATABASE_URL` 和 `DYBOT_REPOSITORY_PYTEST_IMAGE`。后者为预装 pytest 且已拉取到本机的 Linux 镜像摘要（`IMAGE@sha256:...`）。用 `DYBOT_RUNNER_ID` 登记运行时间线所显示的主机标识。
+
+通过 Compose 部署中心服务时，加载 `compose.pytest.yaml`，为同一台主机上的专用 Runner 开放本机数据库端口。把 Runner 的 `DYBOT_DATABASE_URL` 指向 `postgresql+psycopg://dybot:<数据库密码>@127.0.0.1:15432/dybot`，密码取自 Compose 的 `DYBOT_DB_PASSWORD`。可用 `DYBOT_PYTEST_DB_PORT` 覆盖端口，并同步修改连接串。将镜像摘要填入 `.env` 的 `DYBOT_REPOSITORY_PYTEST_IMAGE`。专用 Runner 会从 `.env` 读取内网 Webhook 白名单。
 
 ```sh
-uv run --locked python -m dybot.runtime.runner --repository-pytest
+docker compose -f compose.yaml -f compose.pytest.yaml up -d --build
+uv run --locked --env-file .env python -m dybot.runtime.runner --repository-pytest
 ```
 
 Runner 核对源码摘要，在断网、低权限、只读的容器内执行。工作台「用例与单测」和 MCP `test_report_get` 的 `result.pytest_tests` 展示具体用例与判定。运行制品提供日志、原生 `pytest.junit.xml` 和包含镜像及脚本摘要、退出码的 `pytest.receipt.json`。跳过的用例会使批次保持未通过。带 `cases` 的业务脚本沿用可信执行与独立取证流程。 [架构评估](docs/testbot-architecture-assessment.md)

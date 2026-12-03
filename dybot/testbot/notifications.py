@@ -17,11 +17,11 @@ from uuid import uuid4
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import func, select, update
+from sqlalchemy import BigInteger, cast, func, select, update
 from sqlalchemy.orm import Session
 
 from dybot.runtime.store import EnvironmentGrant, Run, User
-from dybot.testbot.batches import Batch, BatchRun, TestRepository, TestWebhookDelivery, TestWorkflow
+from dybot.testbot.batches import Batch, BatchRun, TestRepository, TestRunEvent, TestWebhookDelivery, TestWorkflow
 
 logger = logging.getLogger(__name__)
 WebhookKind = Literal["webhook", "wecom", "feishu", "dingtalk"]
@@ -254,19 +254,24 @@ def notify_workflow_batch_if_needed(engine, batch_id: str, *, sender=None, async
         elif conclusion == "not_passed":
             event = "workflow_failed"
         elif conclusion == "passed":
-            prev_batch_id = db.scalar(
+            submitted_at = func.coalesce(
+                func.min(TestRunEvent.occurred_at_ms), cast(func.min(Run.created_at), BigInteger) * 1000,
+            )
+            latest_finished_ids = db.scalars(
                 select(Batch.id)
                 .join(BatchRun, BatchRun.batch_id == Batch.id)
                 .join(Run, Run.id == BatchRun.run_id)
-                .where(Batch.workflow_id == workflow.id, Batch.id != batch.id)
+                .outerjoin(TestRunEvent, (TestRunEvent.run_id == Run.id) & (TestRunEvent.kind == "run_created"))
+                .where(Batch.workflow_id == workflow.id)
                 .group_by(Batch.id)
                 .having(func.sum(sa_not_finished(Run)) == 0)
-                .order_by(func.max(Run.created_at).desc(), Batch.id.desc())
-                .limit(1)
-            )
-            if prev_batch_id is not None:
+                .order_by(submitted_at.desc(), Batch.id.desc())
+                .limit(2)
+            ).all()
+            if len(latest_finished_ids) == 2 and latest_finished_ids[0] == batch.id:
                 prev_runs = db.scalars(
-                    select(Run).join(BatchRun, BatchRun.run_id == Run.id).where(BatchRun.batch_id == prev_batch_id)
+                    select(Run).join(BatchRun, BatchRun.run_id == Run.id)
+                    .where(BatchRun.batch_id == latest_finished_ids[1])
                 ).all()
                 prev_conclusion, _, _ = _batch_conclusion(prev_runs)
                 if prev_conclusion == "not_passed":

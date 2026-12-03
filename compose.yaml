@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: dybot
       POSTGRES_PASSWORD: ${DYBOT_DB_PASSWORD:?set DYBOT_DB_PASSWORD}
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U dybot -d dybot"]
+      test: [ "CMD-SHELL", "pg_isready -U dybot -d dybot" ]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -23,7 +23,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    command: ["python", "-m", "alembic", "upgrade", "head"]
+    command: [ "python", "-m", "alembic", "upgrade", "head" ]
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -46,18 +46,7 @@ services:
       migrate:
         condition: service_completed_successfully
     ports:
-      - "127.0.0.1:8000:8000"
-    healthcheck:
-      test:
-        [
-          "CMD",
-          "python",
-          "-c",
-          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)",
-        ]
-      interval: 5s
-      timeout: 5s
-      retries: 10
+      - "8127:8000"
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=64m
@@ -76,12 +65,11 @@ services:
       DYBOT_ENCRYPTION_KEY: ${DYBOT_ENCRYPTION_KEY:?Set DYBOT_ENCRYPTION_KEY in the deployment environment}
       DYBOT_TESTBOT_SCHEDULER_INTERVAL: ${DYBOT_TESTBOT_SCHEDULER_INTERVAL:-30}
       DYBOT_RUNNER_ID: ${DYBOT_RUNNER_ID:-runner-01}
-      DYBOT_REPOSITORY_PYTEST_IMAGE: ${DYBOT_REPOSITORY_PYTEST_IMAGE:-}
       SSL_CERT_FILE: ${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}
     depends_on:
       migrate:
         condition: service_completed_successfully
-    command: ["python", "-m", "dybot.runtime.runner"]
+    command: [ "python", "-m", "dybot.runtime.runner" ]
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=64m

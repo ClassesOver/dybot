@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 
 def scheduler_interval() -> float:
-    return float(os.getenv("DYBOT_TESTBOT_SCHEDULER_INTERVAL", "").strip() or 0)
+    return float(os.getenv("DYBOT_TESTBOT_SCHEDULER_INTERVAL", "").strip() or 30)
 
 
 class TestbotScheduler:
@@ -47,7 +47,7 @@ class TestbotScheduler:
         if interval <= 0:
             return None
         raw_days = os.getenv("DYBOT_TESTBOT_RETENTION_DAYS", "").strip()
-        keep_days = int(raw_days) if raw_days else None
+        keep_days = int(raw_days or "0") or None
         raw_min = os.getenv("DYBOT_TESTBOT_RETENTION_MIN_BATCHES", "20").strip()
         keep_min = int(raw_min) if raw_min else 20
         raw_ret_interval = os.getenv("DYBOT_TESTBOT_RETENTION_INTERVAL", "86400").strip()

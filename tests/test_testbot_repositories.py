@@ -125,11 +125,14 @@ def test_runner_scans_cancellations_once_and_respects_scheduler_owner(tmp_path, 
     monkeypatch.setenv("DYBOT_REPOSITORY_PYTEST_IMAGE", "pytest@sha256:" + "b" * 64)
     command.upgrade(Config("alembic.ini"), "head")
     for mode, interval, dispatches in [
-        ([], "0", 1), ([], "30", 0),
+        ([], "0", 1), ([], "30", 0), ([], None, 0), ([], "", 0),
         (["--repository-pytest"], "0", 0), (["--e2e-pytest"], "0", 0),
     ]:
         monkeypatch.setattr(sys, "argv", ["dybot.runtime.runner", "--once", *mode])
-        monkeypatch.setenv("DYBOT_TESTBOT_SCHEDULER_INTERVAL", interval)
+        if interval is None:
+            monkeypatch.delenv("DYBOT_TESTBOT_SCHEDULER_INTERVAL", raising=False)
+        else:
+            monkeypatch.setenv("DYBOT_TESTBOT_SCHEDULER_INTERVAL", interval)
         with patch.object(Batches, "expire_pytest_cancellations", return_value=False) as sweep, \
                 patch.object(Repositories, "dispatch_due_schedules", return_value=False) as dispatch:
             main()

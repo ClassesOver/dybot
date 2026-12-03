@@ -447,7 +447,7 @@ Runner 核对源码摘要，在断网、低权限、只读的容器内执行。�
 
 Testbot 内置面向 Odoo 的无公网依赖轻量 CI 内核，无需绑定外部 GitHub：
 
-1. **原生定时巡检（防重叠调度）**：在工作台「新建 / 编辑工作流」或 MCP `test_workflow_create` / `test_workflow_update` 中设置 `schedule_interval_seconds`（300–604800 秒，仅允许绑定自动化的只读检查或离线 pytest 脚本）。Compose 默认由 API 调度器每 30 秒检查并派发到期任务，Runner 负责执行。将 `DYBOT_TESTBOT_SCHEDULER_INTERVAL` 设为 0 时，派发由 Runner 接管。直接启动单个普通 Runner 时，保持该变量未设置即可自动派发。单独运行 `run-scheduler` 时，可仅在 Runner 进程设置正数间隔，让独立调度器负责派发。若该工作流仍有在途或待核对批次，调度器自动跳过本次窗口并推进 `next_run_at`，避免慢任务堆积重叠。
+1. **原生定时巡检（防重叠调度）**：在工作台「新建 / 编辑工作流」或 MCP `test_workflow_create` / `test_workflow_update` 中设置 `schedule_interval_seconds`（300–604800 秒，仅允许绑定自动化的只读检查或离线 pytest 脚本）。默认由 API 调度器每 30 秒检查并派发到期任务，Runner 负责执行。通过 Compose 启动时，将 `DYBOT_TESTBOT_SCHEDULER_INTERVAL` 设为 `0` 可让 Runner 接管派发。单独启动普通 Runner 时，可为该进程设置 `0` 来启用派发。使用 `run-scheduler` 独立调度时，为 API 进程设置 `0`，Runner 采用默认值。若该工作流仍有在途或待核对批次，调度器自动跳过本次窗口并推进 `next_run_at`，避免慢任务堆积重叠。
 2. **一键同步最新脚本修订**：仓库脚本推进到新修订后，可在工作台点击「同步最新脚本修订」或调用 MCP `test_workflow_sync_targets(workflow_id, {expected_revision})`，按乐观锁原子升级工作流目标版本。
 3. **平台无关的 CI 触发令牌（适配内网 Git `post-receive` / Gitea / GitLab / 发布脚本）**：环境用例编辑者可在工作台签发/轮换令牌，或通过 CLI 管理：
 

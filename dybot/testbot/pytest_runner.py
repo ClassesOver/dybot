@@ -77,7 +77,7 @@ def run_pytest_container(command, name, timeout, *, log=None, log_lock=None, sho
                 process.kill()
                 raise
             finally:
-                reader.join()
+                reader.join(timeout=5)
     except Exception as exc:
         cleanup = subprocess.run(
             ["docker", "rm", "-f", name], timeout=15,

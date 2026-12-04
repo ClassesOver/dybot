@@ -107,6 +107,7 @@ def redact(value: Any) -> Any:
         # 正文可混合 Markdown 与 JSON；先按结构处理完整片段，避免逗号截断敏感对象/数组。
         decoder = json.JSONDecoder()
         parts, end = [], 0
+        failed_probes = 0
         for start in re.finditer(r"[\[{]", value):
             if start.start() < end:
                 continue
@@ -114,8 +115,13 @@ def redact(value: Any) -> Any:
             if start.start() and (value[start.start() - 1].isalnum() or value[start.start() - 1] in '_-'):
                 continue
             try:
-                parsed, length = decoder.raw_decode(value[start.start():])
-            except (ValueError, RecursionError):
+                parsed, next_end = decoder.raw_decode(value, start.start())
+            except RecursionError:
+                break
+            except ValueError:
+                failed_probes += 1
+                if failed_probes >= 64:
+                    break
                 continue
             before = value[end:start.start()]
             secret_prefix = SECRET_PREFIX_PATTERN.search(before)
@@ -125,8 +131,8 @@ def redact(value: Any) -> Any:
                 parts.append(secret_prefix.group('prefix') + REDACTED)
             else:
                 parts.append(SECRET_VALUE_PATTERN.sub(replace, before))
-                parts.append(json.dumps(safe, ensure_ascii=False) if safe != parsed else value[start.start():start.start() + length])
-            end = start.start() + length
+                parts.append(json.dumps(safe, ensure_ascii=False) if safe != parsed else value[start.start():next_end])
+            end = next_end
         parts.append(SECRET_VALUE_PATTERN.sub(replace, value[end:]))
         return PRIVATE_VALUE_PATTERN.sub(r"\1[REDACTED]", "".join(parts))
     return value

@@ -17,6 +17,7 @@ from mcp.server.fastmcp.tools import Tool
 from mcp.server.fastmcp.utilities.func_metadata import ArgModelBase, FuncMetadata
 from sqlalchemy.orm import Session
 
+from cryptography.fernet import InvalidToken
 from dybot.runtime.store import Environment, decrypt_environment_password
 from dybot.artifacts import MAX_ARTIFACT_BYTES
 from dybot.plugin_management.project_data.research_answers import ResearchAnswers
@@ -295,10 +296,13 @@ def register_superpowers_routes(app, mcp, *, engine, trace, web_user, web_write=
             if name.startswith("dy_odoo_") or name == "dy_knowledge_community_gaps":
                 with Session(engine) as db:
                     environment = db.get(Environment, bound_environment())
-                    if environment is None:
-                        raise ValueError("Environment not found")
-                    password = (decrypt_environment_password(environment.password_ciphertext)
-                                if environment.password_ciphertext else "")
+                    if environment is None or not environment.active:
+                        raise ValueError("Environment not found or inactive")
+                    try:
+                        password = (decrypt_environment_password(environment.password_ciphertext)
+                                    if environment.password_ciphertext else "")
+                    except (RuntimeError, InvalidToken) as exc:
+                        raise ValueError("Environment credentials could not be decrypted") from exc
                 from dybot.superpowers.engine.odoo_jsonrpc import OdooSettings
 
                 settings = OdooSettings(environment.url, environment.database, environment.login, password,

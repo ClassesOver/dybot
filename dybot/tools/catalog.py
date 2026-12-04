@@ -287,19 +287,30 @@ class Catalog:
 
     def resolve(self, username, identifier):
         with Session(self.engine) as db:
-            binding = db.scalar(self._authorized_bindings(username).where(
-                Binding.id == identifier, Binding.enabled.is_(True),
-                Binding.service_id == "environment-check",
-            ))
+            binding = db.scalar(
+                self._authorized_bindings(username)
+                .join(User, User.username == EnvironmentGrant.username)
+                .join(Environment, Environment.id == Binding.environment_id)
+                .where(
+                    Binding.id == identifier, Binding.enabled.is_(True),
+                    Binding.service_id == "environment-check",
+                    User.active.is_(True), Environment.active.is_(True),
+                )
+            )
             return binding.environment_id if binding else None
 
     def resolve_upstream(self, username, identifier):
         with Session(self.engine) as db:
-            return db.execute(self._authorized_bindings(username).add_columns(Upstream).join(
-                Upstream, (Upstream.binding_id == Binding.id) & (Upstream.username == username),
-            ).join(User, User.username == Upstream.username).where(
-                Binding.id == identifier, Binding.enabled.is_(True), User.active.is_(True),
-            )).one_or_none()
+            return db.execute(
+                self._authorized_bindings(username).add_columns(Upstream).join(
+                    Upstream, (Upstream.binding_id == Binding.id) & (Upstream.username == username),
+                ).join(User, User.username == Upstream.username).join(
+                    Environment, Environment.id == Binding.environment_id,
+                ).where(
+                    Binding.id == identifier, Binding.enabled.is_(True),
+                    User.active.is_(True), Environment.active.is_(True),
+                )
+            ).one_or_none()
 
     def private_service_binding(self, username, service_id, environment_id):
         with Session(self.engine) as db:

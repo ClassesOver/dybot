@@ -1,0 +1,165 @@
+"""Relay MCP requests to a privately registered Streamable HTTP endpoint."""
+
+import os
+import json
+import logging
+from secrets import token_urlsafe
+from time import monotonic, time
+
+import httpx
+from starlette.requests import Request
+from starlette.responses import JSONResponse, StreamingResponse
+from starlette.concurrency import run_in_threadpool
+
+MAX_REQUEST_BYTES = 8 * 1024 * 1024
+REQUEST_HEADERS = ("accept", "content-type", "mcp-protocol-version", "last-event-id")
+RESPONSE_HEADERS = ("content-type", "mcp-protocol-version", "retry-after")
+logger = logging.getLogger(__name__)
+
+
+class MCPProxy:
+    def __init__(self, catalog, *, call_trace=None):
+        self.catalog = catalog
+        self.call_trace = call_trace
+        self.sessions = {}
+
+    def pinned_version(self, session_id, credential, binding_id):
+        session = self.sessions.get(session_id)
+        if session and session[0][:2] == (credential.digest, binding_id) and session[2] > time():
+            return session[0][4]
+        return None
+
+    async def record_rejection(self, binding, credential, scope, status_code, *, plugin_version=None):
+        request = Request(scope)
+        await self._record_call(binding, credential, plugin_version, request, None, None,
+                                status_code, monotonic())
+
+    async def relay(self, scope, receive, send, credential, binding, upstream, *, version=None):
+        started = monotonic()
+        request = Request(scope, receive)
+        session_id = request.headers.get("mcp-session-id")
+        owner = (credential.digest, binding.id, binding.revision, upstream.endpoint, version)
+        headers = {name: request.headers[name] for name in REQUEST_HEADERS if name in request.headers}
+        if session_id is not None:
+            session = self.sessions.get(session_id)
+            if session is None or session[0] != owner or session[2] <= time():
+                content = await self._read_body(request) if request.method == "POST" else b""
+                if content is None:
+                    await JSONResponse({"detail": "MCP request too large"}, 413)(scope, receive, send)
+                    return
+                rpc_method, tool_name = self._rpc_metadata(content)
+                previous_owner = session[0] if session is not None and session[0][:2] == owner[:2] else None
+                await self._record_call(
+                    binding, credential, previous_owner[4] if previous_owner else version,
+                    request, rpc_method, tool_name, 404, started,
+                    binding_revision=previous_owner[2] if previous_owner else binding.revision,
+                )
+                await JSONResponse({"detail": "MCP session not found"}, 404)(scope, receive, send)
+                return
+            headers["mcp-session-id"] = session[1]
+        token = os.getenv(upstream.token_ref)
+        if not token:
+            await JSONResponse({"detail": "Upstream credential unavailable"}, 503)(scope, receive, send)
+            return
+        headers["authorization"] = f"Bearer {token}"
+        content = bytearray()
+        if request.method == "POST":
+            body = await self._read_body(request)
+            if body is None:
+                await JSONResponse({"detail": "MCP request too large"}, 413)(scope, receive, send)
+                return
+            content.extend(body)
+        rpc_method, tool_name = self._rpc_metadata(content)
+        timeout = httpx.Timeout(15, read=None if request.method == "GET" else 90)
+        async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
+            outgoing = client.build_request(request.method, upstream.endpoint, headers=headers, content=bytes(content))
+            try:
+                response = await client.send(outgoing, stream=True)
+            except httpx.HTTPError:
+                await self._record_call(binding, credential, version, request, rpc_method, tool_name, 502, started)
+                self._record_trace(binding, credential, content, tool_name, 502, started)
+                await JSONResponse({"detail": "MCP upstream unavailable"}, 502)(scope, receive, send)
+                return
+            try:
+                result_headers = {name: response.headers[name] for name in RESPONSE_HEADERS if name in response.headers}
+                remote_id = response.headers.get("mcp-session-id")
+                if session_id is None and remote_id and response.is_success and request.method == "POST":
+                    now = time()
+                    expired_keys = [key for key, value in self.sessions.items() if value[2] <= now]
+                    for key in expired_keys:
+                        self.sessions.pop(key, None)
+                    while len(self.sessions) >= 4096:
+                        self.sessions.pop(next(iter(self.sessions)), None)
+                    session_id = token_urlsafe(32)
+                    session_expiry = now + 86400 if credential.expires_at is None else min(credential.expires_at, now + 86400)
+                    self.sessions[session_id] = (owner, remote_id, session_expiry)
+                    result_headers["mcp-session-id"] = session_id
+                elif session_id is not None and (response.status_code == 404
+                                                or (request.method == "DELETE" and response.is_success)):
+                    self.sessions.pop(session_id, None)
+
+                async def stream_response():
+                    try:
+                        async for chunk in response.aiter_bytes():
+                            yield chunk
+                    finally:
+                        await self._record_call(binding, credential, version, request, rpc_method,
+                                                tool_name, response.status_code, started)
+                        self._record_trace(binding, credential, content, tool_name,
+                                           response.status_code, started)
+
+                await StreamingResponse(stream_response(), status_code=response.status_code,
+                                        headers=result_headers)(scope, receive, send)
+            finally:
+                await response.aclose()
+
+    @staticmethod
+    def _rpc_metadata(content):
+        if not content:
+            return None, None
+        try:
+            payload = json.loads(content)
+        except (UnicodeError, ValueError):
+            return None, None
+        if not isinstance(payload, dict):
+            return None, None
+        method = payload.get("method")
+        params = payload.get("params")
+        tool = params.get("name") if method == "tools/call" and isinstance(params, dict) else None
+        return (method[:80] if isinstance(method, str) else None,
+                tool[:80] if isinstance(tool, str) else None)
+
+    async def _read_body(self, request):
+        content = bytearray()
+        async for chunk in request.stream():
+            if len(content) + len(chunk) > MAX_REQUEST_BYTES:
+                return None
+            content.extend(chunk)
+        return bytes(content)
+
+    async def _record_call(self, binding, credential, version, request, rpc_method, tool_name,
+                           status_code, started, binding_revision=None):
+        try:
+            await run_in_threadpool(
+                self.catalog.record_call,
+                binding=binding, username=credential.username, plugin_version=version,
+                http_method=request.method, rpc_method=rpc_method, tool_name=tool_name,
+                status_code=status_code, duration_ms=max(0, int((monotonic() - started) * 1000)),
+                binding_revision=binding_revision,
+            )
+        except Exception:
+            logger.exception("Could not persist MCP call metadata for binding %s", binding.id)
+
+    def _record_trace(self, binding, credential, content, tool_name, status_code, started):
+        if self.call_trace is None or tool_name is None:
+            return
+        trace_id = None
+        try:
+            payload = json.loads(content)
+            arguments = payload.get("params", {}).get("arguments", {})
+            if isinstance(arguments, dict) and isinstance(arguments.get("trace_id"), str):
+                trace_id = arguments["trace_id"]
+        except (UnicodeError, ValueError, AttributeError):
+            pass
+        self.call_trace(credential.username, binding.environment_id, tool_name, trace_id,
+                        status_code, max(0, int((monotonic() - started) * 1000)))

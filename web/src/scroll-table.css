@@ -1,0 +1,67 @@
+.scroll-table {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.scroll-table .ant-table-content,
+.scroll-table .ant-table-body {
+  overscroll-behavior: contain;
+}
+
+.scroll-table .ant-table-content {
+  max-height: min(480px, 50dvh);
+  /* Ant Design sets inline overflow-y: hidden for horizontal scrolling. */
+  overflow-y: auto !important;
+}
+
+.scroll-table .ant-table-content > table > .ant-table-thead {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+
+.management-page:has(> :is(.platform-table-panel, .file-browser-content, .trace-date-groups) > .scroll-table) {
+  flex: none;
+  height: calc(100dvh - var(--topbar-height, 56px));
+  min-height: 0;
+}
+
+.management-page > :is(.platform-table-panel, .file-browser-content, .trace-date-groups):has(> .scroll-table),
+.ant-drawer-body:has(> :is(.scroll-table:last-child, .trace-drawer-body)),
+.ant-drawer-body > .trace-drawer-body,
+.trace-drawer-body > .trace-events-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+:is(
+  .platform-table-panel > .scroll-table,
+  .file-browser-content > .scroll-table,
+  .trace-date-groups > .scroll-table,
+  .trace-events-panel > .scroll-table,
+  .ant-drawer-body > .scroll-table:last-child
+) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+
+  :is(.ant-spin-nested-loading, .ant-spin-container, .ant-table, .ant-table-container) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .ant-table-content {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .ant-table-pagination {
+    flex-shrink: 0;
+  }
+}

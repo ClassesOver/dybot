@@ -1,0 +1,3937 @@
+{
+  "module": "general-ledger",
+  "completion_rules_version": 1,
+  "title": "调研清单",
+  "questions": [
+    {
+      "question_id": "GL-1-001-1",
+      "check_order": "GL-1-001",
+      "research_id": "GL-1-001-1",
+      "ordinal": 1,
+      "row": 2,
+      "rows": [
+        2
+      ],
+      "config_item": "应用安装",
+      "config_path": "应用>已安装应用",
+      "question": "问：是否需要启用预算会计应用？",
+      "extraction_guide": "选择“需要/不需要”",
+      "reference_answer": "",
+      "attachment_names": [],
+      "attachment_requirement": "",
+      "attachment_policy": "none",
+      "reuse_question_id": null,
+      "attachment_instruction": ""
+    },
+    {
+      "question_id": "GL-1-002-1",
+      "check_order": "GL-1-002",
+      "research_id": "GL-1-002-1",
+      "ordinal": 2,
+      "row": 3,
+      "rows": [
+        3
+      ],
+      "config_item": "公司与会计准则",
+      "config_path": "设置>公司",
+      "question": "问：有几家公司上线总账？",
+      "extraction_guide": "选择“单公司/多公司”，\n多公司请提供公司清单明细，填写《公司清单》。",
+      "reference_answer": "",
+      "attachment_names": [
+        "001｜公司清单"
+      ],
+      "attachment_requirement": "多公司下必填",
+      "attachment_policy": "multiple_companies",
+      "reuse_question_id": null,
+      "attachment_instruction": "001｜公司清单"
+    },
+    {
+      "question_id": "GL-1-002-2",
+      "check_order": "GL-1-002",
+      "research_id": "GL-1-002-2",
+      "ordinal": 3,
+      "row": 4,
+      "rows": [
+        4
+      ],
+      "config_item": "公司与会计准则",
+      "config_path": "设置>公司",
+      "question": "问：上线公司的本位币、公司类型、医院性质、上下级关系是什么？",
+      "extraction_guide": "单公司可直接填写公司编码、名称、本位币、公司类型信息\n多公司可填写《公司清单》：按公司填写本位币、公司类型，是否有上级公司等",
+      "reference_answer": "",
+      "attachment_names": [
+        "001｜公司清单"
+      ],
+      "attachment_requirement": "多公司下必填",
+      "attachment_policy": "multiple_companies",
+      "reuse_question_id": null,
+      "attachment_instruction": "001｜公司清单"
+    },
+    {
+      "question_id": "GL-1-003-1",
+      "check_order": "GL-1-003",
+      "research_id": "GL-1-003-1",
+      "ordinal": 4,
+      "row": 5,
+      "rows": [
+        5
+      ],
+      "config_item": "员工与组织",
+      "config_path": "人事管理>人事主数据>员工\n设置>用户权限>用户；",
+      "question": "问：哪些员工需要使用总账？",
+      "extraction_guide": "具体明细填写《员工与用户清单》：列出需使用总账模块的相关员工信息，",
+      "reference_answer": "",
+      "attachment_names": [
+        "002｜员工与用户清单"
+      ],
+      "attachment_requirement": "必填",
+      "attachment_policy": "required",
+      "reuse_question_id": null,
+      "attachment_instruction": "002｜员工与用户清单"
+    },
+    {
+      "question_id": "GL-1-003-2",
+      "check_order": "GL-1-003",
+      "research_id": "GL-1-003-2",
+      "ordinal": 5,
+      "row": 6,
+      "rows": [
+        6
+      ],
+      "config_item": "员工与组织",
+      "config_path": "人事管理>人事主数据>员工\n设置>用户权限>用户；",
+      "question": "问：总账操作人员分别属于哪个组织，可以操作哪些公司？",
+      "extraction_guide": "具体明细填写《员工与用户清单》：按人员填写所属组织、默认公司和允许操作的公司等信息。",
+      "reference_answer": "",
+      "attachment_names": [
+        "002｜员工与用户清单"
+      ],
+      "attachment_requirement": "必填",
+      "attachment_policy": "required",
+      "reuse_question_id": null,
+      "attachment_instruction": "002｜员工与用户清单"
+    },
+    {
+      "question_id": "GL-1-004-1",
+      "check_order": "GL-1-004",
+      "research_id": "GL-1-004-1",
+      "ordinal": 6,
+      "row": 7,
+      "rows": [
+        7
+      ],
+      "config_item": "角色",
+      "config_path": "设置>用户权限>角色",
+      "question": "问：总账各岗位由谁负责，各自可以做什么？需要设置哪些总账角色？",
+      "extraction_guide": "具体明细填写《总账角色分工清单》：列明总账模块所需的角色名称、分配用户等相关信息，",
+      "reference_answer": "",
+      "attachment_names": [
+        "003｜角色分工清单"
+      ],
+      "attachment_requirement": "必填",
+      "attachment_policy": "required",
+      "reuse_question_id": null,
+      "attachment_instruction": "003｜总账角色分工清单"
+    },
+    {
+      "question_id": "GL-2-005-1",
+      "check_order": "GL-2-005",
+      "research_id": "GL-2-005-1",
+      "ordinal": 7,
+      "row": 8,
+      "rows": [
+        8
+      ],
+      "config_item": "科目结构",
+      "config_path": "总账管理>总账配置>会计科目>科目结构",
+      "question": "问：总账需要几套科目结构，若多套则说明分配公司情况？",
+      "extraction_guide": "单项可直接列明所需科目结构的编码、名称及分配使用公司，\n多项可填写《科目结构清单明细》。",
+      "reference_answer": "",
+      "attachment_names": [
+        "004｜科目结构清单明细"
+      ],
+      "attachment_requirement": "非必填",
+      "attachment_policy": "optional",
+      "reuse_question_id": null,
+      "attachment_instruction": "004｜科目结构清单明细"
+    },
+    {
+      "question_id": "GL-2-006-1",
+      "check_order": "GL-2-006",
+      "research_id": "GL-2-006-1",
+      "ordinal": 8,
+      "row": 9,
+      "rows": [
+        9
+      ],
+      "config_item": "科目类型",
+      "config_path": "总账管理>总账配置>会计科目>科目类型",
+      "question": "问：各公司科目需要使用哪些科目类型？",
+      "extraction_guide": "填写《科目类型清单明细》：列明科目类型的编码、名称及适用科目结构，",
+      "reference_answer": "",
+      "attachment_names": [
+        "005｜科目类型清单明细"
+      ],
+      "attachment_requirement": "必填",
+      "attachment_policy": "required",
+      "reuse_question_id": null,
+      "attachment_instruction": "005｜科目类型清单明细"
+    },
+    {
+      "question_id": "GL-2-007-1",
+      "check_order": "GL-2-007",
+      "research_id": "GL-2-007-1",
+      "ordinal": 9,
+      "row": 10,
+      "rows": [
+        10
+      ],
+      "config_item": "科目分配",
+      "config_path": "总账管理>总账配置>会计科目>科目分配",
+      "question": "问：各公司使用哪些科目，各科目有什么核算要求，提供科目表清单？",
+      "extraction_guide": "填写《科目清单》：按公司列明科目编码、名称、上下级、类型、借贷方向、核算类型，以及辅助核算、往来核算类别、是否现金相关属性，",
+      "reference_answer": "",
+      "attachment_names": [
+        "006｜科目清单"
+      ],
+      "attachment_requirement": "必填",
+      "attachment_policy": "required",
+      "reuse_question_id": null,
+      "attachment_instruction": "006｜科目清单"
+    },
+    {
+      "question_id": "GL-2-008-1",
+      "check_order": "GL-2-008",
+      "research_id": "GL-2-008-1",
+      "ordinal": 10,
+      "row": 11,
+      "rows": [
+        11
+      ],
+      "config_item": "科目往来核算",
+      "config_path": "设置>基础数据>往来单位分配",
+      "question": "问：历史需要初始化的凭证，往来类别核算需要使用哪些具体的单位或人员，分别供哪些公司使用？",
+      "extraction_guide": "填写“需要/不需要”；需要时填写《往来单位清单》：列明往来单位或人员的编码、名称、类别和分配公司等信息。",
+      "reference_answer": "",
+      "attachment_names": [
+        "007｜往来单位清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "007｜往来单位清单"
+    },
+    {
+      "question_id": "GL-2-009-1",
+      "check_order": "GL-2-009",
+      "research_id": "GL-2-009-1",
+      "ordinal": 11,
+      "row": 12,
+      "rows": [
+        12
+      ],
+      "config_item": "科目权限配置",
+      "config_path": "总账管理>总账配置>会计科目>科目权限配置",
+      "question": "问：是否需要限制某些用户使用指定科目？",
+      "extraction_guide": "填写“需要/不需要”；需要时填写《用户与科目授权清单》：列明公司、受控科目、允许使用的用户和授权范围。",
+      "reference_answer": "",
+      "attachment_names": [
+        "008｜用户与科目授权清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "008｜用户与科目授权清单"
+    },
+    {
+      "question_id": "GL-3-010-1",
+      "check_order": "GL-3-010",
+      "research_id": "GL-3-010-1",
+      "ordinal": 12,
+      "row": 13,
+      "rows": [
+        13
+      ],
+      "config_item": "会计年度",
+      "config_path": "总账管理>总账配置>会计日历>会计年度",
+      "question": "问：总账模块上线及历史补录需要初始化哪些会计年度？",
+      "extraction_guide": "提供需要进行凭证补录以及上线后初始化的年度范围，例如：2025—2030年，具体可填写《会计年度与分配公司清单》。",
+      "reference_answer": "",
+      "attachment_names": [
+        "009｜会计年度与分配公司清单"
+      ],
+      "attachment_requirement": "非必填",
+      "attachment_policy": "optional",
+      "reuse_question_id": null,
+      "attachment_instruction": "009｜会计年度与分配公司清单"
+    },
+    {
+      "question_id": "GL-3-010-2",
+      "check_order": "GL-3-010",
+      "research_id": "GL-3-010-2",
+      "ordinal": 13,
+      "row": 14,
+      "rows": [
+        14
+      ],
+      "config_item": "会计年度",
+      "config_path": "总账管理>总账配置>会计日历>会计年度",
+      "question": "问：哪些期间需开放？调整期怎么设置？",
+      "extraction_guide": "可按公司填写各月期间状态的要求；说明调整期设在年初或年末及具体日期，明细可填写《会计年度与分配公司清单》。",
+      "reference_answer": "",
+      "attachment_names": [
+        "009｜会计年度与分配公司清单"
+      ],
+      "attachment_requirement": "非必填",
+      "attachment_policy": "optional",
+      "reuse_question_id": null,
+      "attachment_instruction": "009｜会计年度与分配公司清单"
+    },
+    {
+      "question_id": "GL-4-011-1",
+      "check_order": "GL-4-011",
+      "research_id": "GL-4-011-1",
+      "ordinal": 14,
+      "row": 15,
+      "rows": [
+        15
+      ],
+      "config_item": "币种定义",
+      "config_path": "总账管理>总账配置>币种>币种定义\n设置>公司",
+      "question": "问：总账需要使用哪些币种，金额保留几位小数？",
+      "extraction_guide": "提供需要启用的币种、金额小数位数、币种符号及显示位置，可填写《币种及精度清单》。",
+      "reference_answer": "",
+      "attachment_names": [
+        "010｜币种及精度清单"
+      ],
+      "attachment_requirement": "非必填",
+      "attachment_policy": "optional",
+      "reuse_question_id": null,
+      "attachment_instruction": "010｜币种及精度清单"
+    },
+    {
+      "question_id": "GL-4-011-2",
+      "check_order": "GL-4-011",
+      "research_id": "GL-4-011-2",
+      "ordinal": 15,
+      "row": 16,
+      "rows": [
+        16
+      ],
+      "config_item": "币种定义",
+      "config_path": "总账管理>总账配置>币种>币种定义\n设置>公司",
+      "question": "问：是否需要进行外币业务核算，汇率按什么标准提供？",
+      "extraction_guide": "填写“需要/不需要”；需要时填写《外币与各日期汇率清单》：列明外币币种、汇率日期、汇率等信息，",
+      "reference_answer": "",
+      "attachment_names": [
+        "011｜外币与各日期汇率清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "011｜外币与各日期汇率清单"
+    },
+    {
+      "question_id": "GL-4-012-1",
+      "check_order": "GL-4-012",
+      "research_id": "GL-4-012-1",
+      "ordinal": 16,
+      "row": 17,
+      "rows": [
+        17
+      ],
+      "config_item": "外币重估规则",
+      "config_path": "总账管理>总账配置>币种>外币重估规则",
+      "question": "问：期末外币余额是否需要系统重估？",
+      "extraction_guide": "选择“需要/不需要”，需要时填写《外币重估清单》：列明适用公司、币种、需重估科目等信息，",
+      "reference_answer": "",
+      "attachment_names": [
+        "012｜外币重估清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "012｜外币重估清单"
+    },
+    {
+      "question_id": "GL-5-013-1",
+      "check_order": "GL-5-013",
+      "research_id": "GL-5-013-1",
+      "ordinal": 17,
+      "row": 18,
+      "rows": [
+        18
+      ],
+      "config_item": "辅助核算项",
+      "config_path": "总账管理>总账配置>辅助核算>辅助核算项",
+      "question": "问：凭证是否启用辅助核算，启用哪些维度？",
+      "extraction_guide": "填写“需要/不需要”；需要时填写《辅助项清单》：按公司列明辅助核算项编码、名称、上下级层次及其他信息。常用辅助核算维度有项目、成本中心、资金来源等",
+      "reference_answer": "",
+      "attachment_names": [
+        "013｜辅助项清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "013｜辅助项清单"
+    },
+    {
+      "question_id": "GL-5-014-1",
+      "check_order": "GL-5-014",
+      "research_id": "GL-5-014-1",
+      "ordinal": 18,
+      "row": 19,
+      "rows": [
+        19
+      ],
+      "config_item": "辅助核算方案",
+      "config_path": "总账管理>总账配置>辅助核算>辅助核算方案",
+      "question": "问：科目是否需要使用辅助核算方案，需要使用哪些辅助核算方案？",
+      "extraction_guide": "填写“需要/不需要”；需要时填写《辅助方案清单》：列明公司、科目、辅助方案名称、包含的维度及排列顺序、各维度的起始层级或根项。",
+      "reference_answer": "",
+      "attachment_names": [
+        "014｜辅助方案清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "014｜辅助方案清单"
+    },
+    {
+      "question_id": "GL-6-015-1",
+      "check_order": "GL-6-015",
+      "research_id": "GL-6-015-1",
+      "ordinal": 19,
+      "row": 20,
+      "rows": [
+        20
+      ],
+      "config_item": "凭证编码规则",
+      "config_path": "总账管理>总账配置>凭证>凭证编码",
+      "question": "问：各公司的凭证按什么规则编号？",
+      "extraction_guide": "选择“按照期间流水控制/按照凭证来源加期间流水控制”，多科目结构时填写《凭证编号规则》。",
+      "reference_answer": "",
+      "attachment_names": [
+        "015｜凭证编号规则"
+      ],
+      "attachment_requirement": "非必填",
+      "attachment_policy": "optional",
+      "reuse_question_id": null,
+      "attachment_instruction": "015｜凭证编号规则"
+    },
+    {
+      "question_id": "GL-6-015-2",
+      "check_order": "GL-6-015",
+      "research_id": "GL-6-015-2",
+      "ordinal": 20,
+      "row": 21,
+      "rows": [
+        21
+      ],
+      "config_item": "凭证编码规则",
+      "config_path": "总账管理>总账配置>凭证>凭证编码",
+      "question": "问：预算凭证与财务凭证使用相同编号，还是分别编号？",
+      "extraction_guide": "选择“财务和预算一套编号/财务和预算分别编号/预算不适用”，多科目结构时填写《凭证编号规则》。",
+      "reference_answer": "",
+      "attachment_names": [
+        "015｜凭证编号规则"
+      ],
+      "attachment_requirement": "非必填",
+      "attachment_policy": "optional",
+      "reuse_question_id": null,
+      "attachment_instruction": "015｜凭证编号规则"
+    },
+    {
+      "question_id": "GL-6-016-1",
+      "check_order": "GL-6-016",
+      "research_id": "GL-6-016-1",
+      "ordinal": 21,
+      "row": 22,
+      "rows": [
+        22
+      ],
+      "config_item": "凭证来源",
+      "config_path": "总账管理>总账配置>凭证>凭证来源",
+      "question": "问：各公司需要哪些凭证来源，默认使用哪个来源，各来源是否需要审批、签字，由谁制单、审核、签字、登账，以及凭证为0是否保存等控制，请提供清单明细？",
+      "extraction_guide": "填写《凭证来源清单》：按科目结构维度，列明所需的凭证来源编码、名称、对应业务及默认来源，来源对应各环节的责任人员，审核、签字、登账等环节是否必需及各类凭证管理控制明细信息",
+      "reference_answer": "",
+      "attachment_names": [
+        "016｜凭证来源清单"
+      ],
+      "attachment_requirement": "必填",
+      "attachment_policy": "required",
+      "reuse_question_id": null,
+      "attachment_instruction": "016｜凭证来源清单"
+    },
+    {
+      "question_id": "GL-6-016-2",
+      "check_order": "GL-6-016",
+      "research_id": "GL-6-016-2",
+      "ordinal": 22,
+      "row": 23,
+      "rows": [
+        23
+      ],
+      "config_item": "凭证来源",
+      "config_path": "总账管理>总账配置>凭证>凭证来源",
+      "question": "问：预算凭证来源沿用财务设置，还是单独设置，单独设置需提供流程控制、权限管理、凭证管理具体属性信息？",
+      "extraction_guide": "选择“沿用财务/单独设置/预算不适用”；单独设置时填写《凭证来源清单》：需列明预算来源、对应人员及流程控制，与财务不同的地方需注明。",
+      "reference_answer": "",
+      "attachment_names": [
+        "016｜凭证来源清单"
+      ],
+      "attachment_requirement": "单独设置时必填",
+      "attachment_policy": "separate_setup",
+      "reuse_question_id": null,
+      "attachment_instruction": "016｜凭证来源清单"
+    },
+    {
+      "question_id": "GL-6-017-1",
+      "check_order": "GL-6-017",
+      "research_id": "GL-6-017-1",
+      "ordinal": 23,
+      "row": 24,
+      "rows": [
+        24
+      ],
+      "config_item": "凭证类型",
+      "config_path": "总账管理>总账配置>凭证>凭证类型",
+      "question": "问：凭证需要使用哪些凭证类型？",
+      "extraction_guide": "列明凭证类型编码、名称。填写《凭证类型清单》。",
+      "reference_answer": "",
+      "attachment_names": [
+        "017｜凭证类型清单"
+      ],
+      "attachment_requirement": "必填",
+      "attachment_policy": "required",
+      "reuse_question_id": null,
+      "attachment_instruction": "017｜凭证类型清单"
+    },
+    {
+      "question_id": "GL-6-018-1",
+      "check_order": "GL-6-018",
+      "research_id": "GL-6-018-1",
+      "ordinal": 24,
+      "row": 25,
+      "rows": [
+        25
+      ],
+      "config_item": "凭证模板",
+      "config_path": "总账管理>总账配置>凭证>凭证模板",
+      "question": "问：是否有业务需要使用凭证模板？",
+      "extraction_guide": "填写“需要/不需要”；需要时提供填写《凭证模板清单》：列明公司、模板名称、适用业务、预设科目及辅助项等明细信息，",
+      "reference_answer": "",
+      "attachment_names": [
+        "018｜凭证模板清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "018｜凭证模板清单"
+    },
+    {
+      "question_id": "GL-6-018-2",
+      "check_order": "GL-6-018",
+      "research_id": "GL-6-018-2",
+      "ordinal": 25,
+      "row": 26,
+      "rows": [
+        26
+      ],
+      "config_item": "凭证模板",
+      "config_path": "总账管理>总账配置>凭证>凭证模板",
+      "question": "问：是否有预算业务需要使用凭证模板，如何对应财务模板？",
+      "extraction_guide": "填写“需要/不需要/预算不适用”；需要时填写《凭证模板清单》：列明预算模板、适用业务、科目辅助、明细或汇总方式及对应财务模板关联关系。",
+      "reference_answer": "",
+      "attachment_names": [
+        "018｜凭证模板清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "018｜凭证模板清单"
+    },
+    {
+      "question_id": "GL-7-019-1",
+      "check_order": "GL-7-019",
+      "research_id": "GL-7-019-1",
+      "ordinal": 26,
+      "row": 27,
+      "rows": [
+        27
+      ],
+      "config_item": "银行账户",
+      "config_path": "总账管理>总账配置>出纳>银行账户",
+      "question": "问：各公司需要在系统中维护哪些内部银行账户？",
+      "extraction_guide": "填写“需要/不需要”；需要时填写《内部银行账户清单》：列明账户名称及账号、所属公司、币种、开户银行、对应银行科目和辅助项、是否基本户。",
+      "reference_answer": "",
+      "attachment_names": [
+        "019｜内部银行账户清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "019｜内部银行账户清单"
+    },
+    {
+      "question_id": "GL-7-020-1",
+      "check_order": "GL-7-020",
+      "research_id": "GL-7-020-1",
+      "ordinal": 27,
+      "row": 28,
+      "rows": [
+        28
+      ],
+      "config_item": "银行对账模板",
+      "config_path": "总账管理>总账配置>出纳>银行对账模板定义",
+      "question": "问：各公司是否需要启用系统银行对账？",
+      "extraction_guide": "填写“需要/不需要”，需要时填写《银行对账模板清单》：提供文件格式、列名及对应内容、日期格式、金额和收付方向的识别规则，",
+      "reference_answer": "",
+      "attachment_names": [
+        "020｜银行对账模板清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "020｜银行对账模板清单"
+    },
+    {
+      "question_id": "GL-8-021-1",
+      "check_order": "GL-8-021",
+      "research_id": "GL-8-021-1",
+      "ordinal": 28,
+      "row": 29,
+      "rows": [
+        29
+      ],
+      "config_item": "报表项目",
+      "config_path": "总账管理>总账配置>报表>报表项目",
+      "question": "问：各公司需要哪些财务报表，是否需要配置报表项目？",
+      "extraction_guide": "填写“需要/不需要”；需要时填写《报表项目清单》：补充项目层级、取数科目范围、取数方向及零值显示要求。",
+      "reference_answer": "",
+      "attachment_names": [
+        "021｜报表项目清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "021｜报表项目清单"
+    },
+    {
+      "question_id": "GL-8-022-1",
+      "check_order": "GL-8-022",
+      "research_id": "GL-8-022-1",
+      "ordinal": 29,
+      "row": 30,
+      "rows": [
+        30
+      ],
+      "config_item": "ureport报表文件",
+      "config_path": "设置>开发者>报表>报表配置",
+      "question": "问：是否有UREPORT报表出具需求，哪些报表需要使用UREPORT模板，有什么查询和输出要求？",
+      "extraction_guide": "填写“需要/不需要”；需要时填写《报表清单》：按报表列明适用公司、生成方式、模板名称及版本、筛选条件，以及查询、导出和打印要求。",
+      "reference_answer": "",
+      "attachment_names": [
+        "022｜报表清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "022｜报表清单"
+    },
+    {
+      "question_id": "GL-8-023-1",
+      "check_order": "GL-8-023",
+      "research_id": "GL-8-023-1",
+      "ordinal": 30,
+      "row": 31,
+      "rows": [
+        31
+      ],
+      "config_item": "报表核算单元",
+      "config_path": "总账管理>总账配置>报表>报表核算单元",
+      "question": "问：是否有报表需要单独设置核算单元，如何划分请提供清单？",
+      "extraction_guide": "填写“需要/不需要”；需要时填写《报表核算单元清单》：列明公司、报表、核算单元名称及层级、包含的科室和变更生效日期。",
+      "reference_answer": "",
+      "attachment_names": [
+        "023｜报表核算单元清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "023｜报表核算单元清单"
+    },
+    {
+      "question_id": "GL-8-024-1",
+      "check_order": "GL-8-024",
+      "research_id": "GL-8-024-1",
+      "ordinal": 31,
+      "row": 32,
+      "rows": [
+        32
+      ],
+      "config_item": "报表上年数配置",
+      "config_path": "总账管理>总账配置>报表>报表上年数配置",
+      "question": "问：年度报表是否需要把部分上年数设为固定值？",
+      "extraction_guide": "填写“需要/不需要”；需要时填写《报表上年数配置清单》：按报表项目逐项填写公司、年度、科目结构、报表项目、固定上年数及财务确认依据，核对结构和年度适用公司，避免同一组合重复。",
+      "reference_answer": "",
+      "attachment_names": [
+        "024｜报表上年数配置清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "024｜报表上年数配置清单"
+    },
+    {
+      "question_id": "GL-8-025-1",
+      "check_order": "GL-8-025",
+      "research_id": "GL-8-025-1",
+      "ordinal": 32,
+      "row": 33,
+      "rows": [
+        33
+      ],
+      "config_item": "现金流量表项定义",
+      "config_path": "总账管理>总账配置>报表>现金流量表项定义",
+      "question": "问：是否需要出具现金流量表，需要哪些现金流项目？",
+      "extraction_guide": "选择“需要/不需要”；需要时填写《现金流量表项目清单》：列明公司、流入或流出项目、编码和层级。",
+      "reference_answer": "",
+      "attachment_names": [
+        "025｜现金流量表项目清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "025｜现金流量表项目清单"
+    },
+    {
+      "question_id": "GL-8-026-1",
+      "check_order": "GL-8-026",
+      "research_id": "GL-8-026-1",
+      "ordinal": 33,
+      "row": 34,
+      "rows": [
+        34
+      ],
+      "config_item": "现金流量表项科目映射",
+      "config_path": "总账管理>总账配置>报表>现金流量表项科目映射",
+      "question": "问：现金收付业务如何归入现金流量项目，具体请提供清单？",
+      "extraction_guide": "选择“需要/不需要”；需要时填写《现金流量映射清单》：按业务组合使用，列明科目、辅助条件、借贷方向和对应项目，说明退款、内部划转、非现金等特殊规则，",
+      "reference_answer": "",
+      "attachment_names": [
+        "026｜现金流量映射清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "026｜现金流量映射清单"
+    },
+    {
+      "question_id": "GL-9-027-1",
+      "check_order": "GL-9-027",
+      "research_id": "GL-9-027-1",
+      "ordinal": 34,
+      "row": 35,
+      "rows": [
+        35
+      ],
+      "config_item": "财务与预算科目映射",
+      "config_path": "总账管理>总账配置>预算会计设置>财务与预算科目映射",
+      "question": "问：是否需要需要平行记账，财务科目与预算科目如何对应？",
+      "extraction_guide": "填写“需要/不需要”；需要时填写《财务与预算科目映射表》：列明适用公司、财务科目、预算科目、辅助条件及对应关系。",
+      "reference_answer": "",
+      "attachment_names": [
+        "027｜财务与预算科目映射表"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "027｜财务与预算科目映射表"
+    },
+    {
+      "question_id": "GL-9-028-1",
+      "check_order": "GL-9-028",
+      "research_id": "GL-9-028-1",
+      "ordinal": 35,
+      "row": 36,
+      "rows": [
+        36
+      ],
+      "config_item": "差异调节表项定义",
+      "config_path": "总账管理>总账配置>预算会计设置>差异调节表项定义",
+      "question": "问：是否需要编制盈余与预算结余差异调节表，需要哪些差异项目？",
+      "extraction_guide": "填写“需要/不需要”，需要时填写《差异调节项目清单》：列明公司、差异事项、编码、层级和加减方向。",
+      "reference_answer": "",
+      "attachment_names": [
+        "028｜差异调节项目清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "028｜差异调节项目清单"
+    },
+    {
+      "question_id": "GL-9-029-1",
+      "check_order": "GL-9-029",
+      "research_id": "GL-9-029-1",
+      "ordinal": 36,
+      "row": 37,
+      "rows": [
+        37
+      ],
+      "config_item": "差异调节表科目配置",
+      "config_path": "总账管理>总账配置>预算会计设置>差异调节表科目配置",
+      "question": "问：差异调节项目按科目自动归集，还是人工分类？",
+      "extraction_guide": "选择“自动归集/人工分类”；需自动归集时填写《差异调节科目映射清单》：列明公司、财务科目及对方科目范围、对应差异项目和例外情况。",
+      "reference_answer": "",
+      "attachment_names": [
+        "029｜差异调节科目映射清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "029｜差异调节科目映射清单"
+    },
+    {
+      "question_id": "GL-10-030-1",
+      "check_order": "GL-10-030",
+      "research_id": "GL-10-030-1",
+      "ordinal": 37,
+      "row": 38,
+      "rows": [
+        38
+      ],
+      "config_item": "结转项目定义",
+      "config_path": "总账管理>总账配置>期末>结转项目定义",
+      "question": "问：各公司月末、年末是否需要进行结转，需要执行哪些结转项目？",
+      "extraction_guide": "选择“需要/不需要”；需要时填写《结转项目清单》：按公司列明月末及年末项目、执行顺序、前置条件、执行岗位和复核岗位。",
+      "reference_answer": "",
+      "attachment_names": [
+        "030｜结转项目清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "030｜结转项目清单"
+    },
+    {
+      "question_id": "GL-10-031-1",
+      "check_order": "GL-10-031",
+      "research_id": "GL-10-031-1",
+      "ordinal": 38,
+      "row": 39,
+      "rows": [
+        39
+      ],
+      "config_item": "结转模板定义",
+      "config_path": "总账管理>总账配置>期末>结转模板定义",
+      "question": "问：是否需要预制凭证结转模板，请提供清单？",
+      "extraction_guide": "选择“需要/不需要”；需要时填写《结转模板清单》：列明公司、收入、支出、结余科目、资金分类及相关方向、辅助和取数要求等信息。",
+      "reference_answer": "",
+      "attachment_names": [
+        "031｜结转模板清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "031｜结转模板清单"
+    },
+    {
+      "question_id": "GL-11-032-1",
+      "check_order": "GL-11-032",
+      "research_id": "GL-11-032-1",
+      "ordinal": 39,
+      "row": 40,
+      "rows": [
+        40
+      ],
+      "config_item": "通用转账组合",
+      "config_path": "总账管理>通用转账>通用转账组合",
+      "question": "问：是否需要使用通用转账及辅助项组合？",
+      "extraction_guide": "填写“需要/不需要”；需要时填写《通用转账组合清单》：列明公司、使用方案、辅助项组合范围，以及按明细还是汇总处理。",
+      "reference_answer": "",
+      "attachment_names": [
+        "032｜通用转账组合清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "032｜通用转账组合清单"
+    },
+    {
+      "question_id": "GL-11-033-1",
+      "check_order": "GL-11-033",
+      "research_id": "GL-11-033-1",
+      "ordinal": 40,
+      "row": 41,
+      "rows": [
+        41
+      ],
+      "config_item": "通用转账参数",
+      "config_path": "总账管理>通用转账>通用转账参数",
+      "question": "问：是否需要预制通用转账期初参数，如：期初、借贷发生额、累计数还是期末数？",
+      "extraction_guide": "填写“需要/不需要”；需要时填写《期初通用转账参数清单》：选择所需取数类型，说明适用公司、科目或辅助范围、期间及借贷方向等口径。",
+      "reference_answer": "",
+      "attachment_names": [
+        "033｜期初通用转账参数清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "033｜期初通用转账参数清单"
+    },
+    {
+      "question_id": "GL-11-034-1",
+      "check_order": "GL-11-034",
+      "research_id": "GL-11-034-1",
+      "ordinal": 41,
+      "row": 42,
+      "rows": [
+        42
+      ],
+      "config_item": "通用转账模板",
+      "config_path": "总账管理>通用转账>通用转账模板",
+      "question": "问：是否需要用通用转账模板生成凭证，哪些业务需要请提供清单？",
+      "extraction_guide": "填写“需要/不需要”；需要时填写《通用转账模板清单》：列明公司、业务、公式或比例、科目及辅助项、数据来源和凭证状态范围，说明是否包含未登账凭证及如何防止重复执行。",
+      "reference_answer": "",
+      "attachment_names": [
+        "034｜通用转账模板清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "034｜通用转账模板清单"
+    },
+    {
+      "question_id": "GL-12-035-1",
+      "check_order": "GL-12-035",
+      "research_id": "GL-12-035-1",
+      "ordinal": 42,
+      "row": 43,
+      "rows": [
+        43
+      ],
+      "config_item": "凭证打印模板",
+      "config_path": "设置>开发者>报表>报表word模板配置",
+      "question": "问：凭证是否需要打印，有什么版式和归档要求，请提供打印范本？",
+      "extraction_guide": "填写“需要/不需要”；需要时说明按明细或汇总打印、财务与预算凭证是否关联展示、纸质或电子归档方式，可在附件《凭证打印样张及要求》提供样张。",
+      "reference_answer": "",
+      "attachment_names": [
+        "035｜凭证打印样张及要求"
+      ],
+      "attachment_requirement": "非必填",
+      "attachment_policy": "optional",
+      "reuse_question_id": null,
+      "attachment_instruction": "035｜凭证打印样张及要求"
+    }
+  ],
+  "attachments": [
+    {
+      "name": "001｜公司清单",
+      "headers": [
+        "返回调研清单",
+        "公司编码 *",
+        "公司名称 *",
+        "公司性质 ",
+        "会计制度 ",
+        "本位币 *",
+        "是否启用预算职能 *",
+        "上级公司",
+        "公司类型 *"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "公司编码 *"
+        },
+        {
+          "column": 3,
+          "header": "公司名称 *"
+        },
+        {
+          "column": 4,
+          "header": "公司性质 "
+        },
+        {
+          "column": 5,
+          "header": "会计制度 "
+        },
+        {
+          "column": 6,
+          "header": "本位币 *"
+        },
+        {
+          "column": 7,
+          "header": "是否启用预算职能 *"
+        },
+        {
+          "column": 8,
+          "header": "上级公司"
+        },
+        {
+          "column": 9,
+          "header": "公司类型 *"
+        }
+      ],
+      "example_row_hashes": [
+        "ba1202983bf6468c193890641802136f04885bad263dc87dc98bd3033ca32189",
+        "b488a08c756662f393bb4b89393f4fe4b1e5c6ea33370cf8e3a274f7ba6946a3",
+        "4c5f4bc655812000f80bfc0f9d4ba58c6c50422bde14a6c7f08c715c1b68d27a",
+        "b4ef7897bf5b9f5f59cd75c8dad5d0e4d2e36ec3439a7c8fb3bc31a8c21880c7"
+      ],
+      "example_row_value_hashes": [
+        "ba1202983bf6468c193890641802136f04885bad263dc87dc98bd3033ca32189",
+        "b488a08c756662f393bb4b89393f4fe4b1e5c6ea33370cf8e3a274f7ba6946a3",
+        "4c5f4bc655812000f80bfc0f9d4ba58c6c50422bde14a6c7f08c715c1b68d27a",
+        "b4ef7897bf5b9f5f59cd75c8dad5d0e4d2e36ec3439a7c8fb3bc31a8c21880c7"
+      ]
+    },
+    {
+      "name": "002｜员工与用户清单",
+      "headers": [
+        "返回调研清单",
+        "员工编号 *",
+        "员工姓名 *",
+        "相关用户",
+        "用户首选项公司",
+        "用户允许操作公司",
+        "员工类型 *",
+        "所属科室 *",
+        "任职公司/医院 *",
+        "聘任岗位 *",
+        "职务",
+        "聘用职称",
+        "在岗状态 *",
+        "入职日期 *",
+        "办公手机 *",
+        "国家/地区 *",
+        "证件类型 *",
+        "证件号码 *",
+        "离职日期（离职时必填）",
+        "退休日期（满足退休条件时必填）",
+        "说明"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "员工编号 *"
+        },
+        {
+          "column": 3,
+          "header": "员工姓名 *"
+        },
+        {
+          "column": 4,
+          "header": "相关用户"
+        },
+        {
+          "column": 5,
+          "header": "用户首选项公司"
+        },
+        {
+          "column": 6,
+          "header": "用户允许操作公司"
+        },
+        {
+          "column": 7,
+          "header": "员工类型 *"
+        },
+        {
+          "column": 8,
+          "header": "所属科室 *"
+        },
+        {
+          "column": 9,
+          "header": "任职公司/医院 *"
+        },
+        {
+          "column": 10,
+          "header": "聘任岗位 *"
+        },
+        {
+          "column": 11,
+          "header": "职务"
+        },
+        {
+          "column": 12,
+          "header": "聘用职称"
+        },
+        {
+          "column": 13,
+          "header": "在岗状态 *"
+        },
+        {
+          "column": 14,
+          "header": "入职日期 *"
+        },
+        {
+          "column": 15,
+          "header": "办公手机 *"
+        },
+        {
+          "column": 16,
+          "header": "国家/地区 *"
+        },
+        {
+          "column": 17,
+          "header": "证件类型 *"
+        },
+        {
+          "column": 18,
+          "header": "证件号码 *"
+        },
+        {
+          "column": 19,
+          "header": "离职日期（离职时必填）"
+        },
+        {
+          "column": 20,
+          "header": "退休日期（满足退休条件时必填）"
+        },
+        {
+          "column": 21,
+          "header": "说明"
+        }
+      ],
+      "example_row_hashes": [
+        "a8824de3c3dde7a150fcba907d243b3b74d171c8671f97497bd1b15f4d243536",
+        "97d04758b3985b43a144092f620a3d416126bcb430ec55517b1a66fe24cdb0e7",
+        "48a954b686ab95eb58235effd20aa0b3698b46af335903aada01c530c3de6cac"
+      ],
+      "example_row_value_hashes": [
+        "a8824de3c3dde7a150fcba907d243b3b74d171c8671f97497bd1b15f4d243536",
+        "97d04758b3985b43a144092f620a3d416126bcb430ec55517b1a66fe24cdb0e7",
+        "48a954b686ab95eb58235effd20aa0b3698b46af335903aada01c530c3de6cac"
+      ]
+    },
+    {
+      "name": "003｜角色分工清单",
+      "headers": [
+        "返回调研清单",
+        "角色名称 *",
+        "关联权限组 *",
+        "适用公司",
+        "分配用户 *",
+        "用户授权开始日期",
+        "用户授权截止日期"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "角色名称 *"
+        },
+        {
+          "column": 3,
+          "header": "关联权限组 *"
+        },
+        {
+          "column": 4,
+          "header": "适用公司"
+        },
+        {
+          "column": 5,
+          "header": "分配用户 *"
+        },
+        {
+          "column": 6,
+          "header": "用户授权开始日期"
+        },
+        {
+          "column": 7,
+          "header": "用户授权截止日期"
+        }
+      ],
+      "example_row_hashes": [
+        "51f5f61387a0589dee3124e7151c25c7e84e22f56008bec53c3e59049bff0a79",
+        "9dae1c6227ffa16846f603abbafb8876d59587dac059e57f7534c5ef2d29b53d",
+        "e6f07ff4d80424b13c8bb4023158c81c9974dcb1d2bbf73f0d83c912dd63ffb9"
+      ],
+      "example_row_value_hashes": [
+        "51f5f61387a0589dee3124e7151c25c7e84e22f56008bec53c3e59049bff0a79",
+        "9dae1c6227ffa16846f603abbafb8876d59587dac059e57f7534c5ef2d29b53d",
+        "e6f07ff4d80424b13c8bb4023158c81c9974dcb1d2bbf73f0d83c912dd63ffb9"
+      ]
+    },
+    {
+      "name": "004｜科目结构清单明细",
+      "headers": [
+        "返回调研清单",
+        "结构编码 *",
+        "结构名称 *",
+        "纸张格式 *",
+        "打印关联凭证 *",
+        "汇总打印层级",
+        "分配公司 *"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "结构编码 *"
+        },
+        {
+          "column": 3,
+          "header": "结构名称 *"
+        },
+        {
+          "column": 4,
+          "header": "纸张格式 *"
+        },
+        {
+          "column": 5,
+          "header": "打印关联凭证 *"
+        },
+        {
+          "column": 6,
+          "header": "汇总打印层级"
+        },
+        {
+          "column": 7,
+          "header": "分配公司 *"
+        }
+      ],
+      "example_row_hashes": [
+        "8732c5a7807cb21c0329f29eeae45c9195f8173f14d5c72f36cd05f08f46a098",
+        "8f8c9552d35c74109c8b28b50bcc1bb443669d550dd99b3e15bf624ef3a77bbb",
+        "99f44e035a5d42b5c0e62ba32f836ada12b7ec875f0f142e8802b5b9124288a1"
+      ],
+      "example_row_value_hashes": [
+        "8732c5a7807cb21c0329f29eeae45c9195f8173f14d5c72f36cd05f08f46a098",
+        "8f8c9552d35c74109c8b28b50bcc1bb443669d550dd99b3e15bf624ef3a77bbb",
+        "99f44e035a5d42b5c0e62ba32f836ada12b7ec875f0f142e8802b5b9124288a1"
+      ]
+    },
+    {
+      "name": "005｜科目类型清单明细",
+      "headers": [
+        "返回调研清单",
+        "类型编码 *",
+        "类型名称 *",
+        "科目结构 *"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "类型编码 *"
+        },
+        {
+          "column": 3,
+          "header": "类型名称 *"
+        },
+        {
+          "column": 4,
+          "header": "科目结构 *"
+        }
+      ],
+      "example_row_hashes": [
+        "12040ac4998e73fad2d7c1848123a5520163e87adebafc5f33bf6a3a988c81d0",
+        "52cb7167606fcf06a10ff507a13aa66aea3ae395aaf68dacd571aed5c4d2228c",
+        "004cc034081256a23d988861607ed06559cd5c381bb538f0ade97da326606627"
+      ],
+      "example_row_value_hashes": [
+        "12040ac4998e73fad2d7c1848123a5520163e87adebafc5f33bf6a3a988c81d0",
+        "52cb7167606fcf06a10ff507a13aa66aea3ae395aaf68dacd571aed5c4d2228c",
+        "004cc034081256a23d988861607ed06559cd5c381bb538f0ade97da326606627"
+      ]
+    },
+    {
+      "name": "006｜科目清单",
+      "headers": [
+        "返回调研清单",
+        "医院分配/医院 *",
+        "科目结构 *",
+        "科目编码 *",
+        "科目名称 *",
+        "上级科目编码",
+        "科目级次 *",
+        "核算类型 *",
+        "科目类型 *",
+        "科目属性 *",
+        "余额方向 *",
+        "内部类型 *",
+        "币种",
+        "辅助核算方案",
+        "往来类别",
+        "现金等价物 *",
+        "银行或现金 *",
+        "现金流量表项必输 *",
+        "有效 *"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "医院分配/医院 *"
+        },
+        {
+          "column": 3,
+          "header": "科目结构 *"
+        },
+        {
+          "column": 4,
+          "header": "科目编码 *"
+        },
+        {
+          "column": 5,
+          "header": "科目名称 *"
+        },
+        {
+          "column": 6,
+          "header": "上级科目编码"
+        },
+        {
+          "column": 7,
+          "header": "科目级次 *"
+        },
+        {
+          "column": 8,
+          "header": "核算类型 *"
+        },
+        {
+          "column": 9,
+          "header": "科目类型 *"
+        },
+        {
+          "column": 10,
+          "header": "科目属性 *"
+        },
+        {
+          "column": 11,
+          "header": "余额方向 *"
+        },
+        {
+          "column": 12,
+          "header": "内部类型 *"
+        },
+        {
+          "column": 13,
+          "header": "币种"
+        },
+        {
+          "column": 14,
+          "header": "辅助核算方案"
+        },
+        {
+          "column": 15,
+          "header": "往来类别"
+        },
+        {
+          "column": 16,
+          "header": "现金等价物 *"
+        },
+        {
+          "column": 17,
+          "header": "银行或现金 *"
+        },
+        {
+          "column": 18,
+          "header": "现金流量表项必输 *"
+        },
+        {
+          "column": 19,
+          "header": "有效 *"
+        }
+      ],
+      "example_row_hashes": [
+        "e9af13ffcf19906115d82c9752d4ff8d1bdf3813f2db590d2d0cafaf19f48aa4",
+        "34cb555d9524d384aebc3dd86a053d376c2047a1f884e8915f2318192af67bd7",
+        "ff8636514569cedb357628c32dc8c0911d6895f9ef9c09345ebbb4d1dd7959c3",
+        "7f32c4ea284aa771d8728f3b6276f8b371b245ea0028286f8c34429cf563dd16",
+        "4340abeadf158555bc549be003110d8d4cf56a42cf36d45e93db3f9d3cd5309f",
+        "b577322a74fb03621a40b4d1af490295f5c9d876322eca58162fbd7299e21f91",
+        "a501a5e933ef563170db365361494d2260b6ebc7723d91afcdb90c460abf1636",
+        "74fd93ece29c196e3603cb0e873daa85efdf5f0a7c748ace74d79421437e2e5d",
+        "194d0cd93349735105ab433f8497ff892b485b5bc19882d2f13e4023a37956b9"
+      ],
+      "example_row_value_hashes": [
+        "e9af13ffcf19906115d82c9752d4ff8d1bdf3813f2db590d2d0cafaf19f48aa4",
+        "34cb555d9524d384aebc3dd86a053d376c2047a1f884e8915f2318192af67bd7",
+        "ff8636514569cedb357628c32dc8c0911d6895f9ef9c09345ebbb4d1dd7959c3",
+        "7f32c4ea284aa771d8728f3b6276f8b371b245ea0028286f8c34429cf563dd16",
+        "4340abeadf158555bc549be003110d8d4cf56a42cf36d45e93db3f9d3cd5309f",
+        "b577322a74fb03621a40b4d1af490295f5c9d876322eca58162fbd7299e21f91",
+        "a501a5e933ef563170db365361494d2260b6ebc7723d91afcdb90c460abf1636",
+        "74fd93ece29c196e3603cb0e873daa85efdf5f0a7c748ace74d79421437e2e5d",
+        "194d0cd93349735105ab433f8497ff892b485b5bc19882d2f13e4023a37956b9"
+      ]
+    },
+    {
+      "name": "007｜往来单位清单",
+      "headers": [
+        "返回调研清单",
+        "单位编码 *",
+        "单位名称 *",
+        "纳税人识别号 *",
+        "分配公司 *",
+        "单位类别 *"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "单位编码 *"
+        },
+        {
+          "column": 3,
+          "header": "单位名称 *"
+        },
+        {
+          "column": 4,
+          "header": "纳税人识别号 *"
+        },
+        {
+          "column": 5,
+          "header": "分配公司 *"
+        },
+        {
+          "column": 6,
+          "header": "单位类别 *"
+        }
+      ],
+      "example_row_hashes": [
+        "0e6598842ca3793872976465a84ad3035c5ebf86d824288aed3bd82990f4594c",
+        "6e2fb1adf39b0652bccaedb8dcb48fbbe22862677815a4f127c82afe989ebcbf",
+        "fef567a612bbac9f306fe5475e1594ea7b1abc663a98ddac16b2c6e546d8c299"
+      ],
+      "example_row_value_hashes": [
+        "0e6598842ca3793872976465a84ad3035c5ebf86d824288aed3bd82990f4594c",
+        "6e2fb1adf39b0652bccaedb8dcb48fbbe22862677815a4f127c82afe989ebcbf",
+        "fef567a612bbac9f306fe5475e1594ea7b1abc663a98ddac16b2c6e546d8c299"
+      ]
+    },
+    {
+      "name": "008｜用户与科目授权清单",
+      "headers": [
+        "返回调研清单",
+        "科目权限名称 *",
+        "科目结构 *",
+        "分配用户 *",
+        "公司 ",
+        "授权科目编码 *",
+        "科目名称"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "科目权限名称 *"
+        },
+        {
+          "column": 3,
+          "header": "科目结构 *"
+        },
+        {
+          "column": 4,
+          "header": "分配用户 *"
+        },
+        {
+          "column": 5,
+          "header": "公司 "
+        },
+        {
+          "column": 6,
+          "header": "授权科目编码 *"
+        },
+        {
+          "column": 7,
+          "header": "科目名称"
+        }
+      ],
+      "example_row_hashes": [
+        "a5212effa146610223d060336c95d759b17aa00d3fd4c611404c2e6076a716d3",
+        "9f74141567a0c31fb13664fab97b497ba77f84c047acbaabfa6fdd2e472fa608",
+        "e1e107b26c79fe298f76ad21399b70f7be7a2efba6102593a939e1dbdc19093a"
+      ],
+      "example_row_value_hashes": [
+        "a5212effa146610223d060336c95d759b17aa00d3fd4c611404c2e6076a716d3",
+        "9f74141567a0c31fb13664fab97b497ba77f84c047acbaabfa6fdd2e472fa608",
+        "e1e107b26c79fe298f76ad21399b70f7be7a2efba6102593a939e1dbdc19093a"
+      ]
+    },
+    {
+      "name": "009｜会计年度与分配公司清单",
+      "headers": [
+        "返回调研清单",
+        "科目结构 *",
+        "年度编码 *",
+        "年度名称 *",
+        "分配公司 *",
+        "是否首选年度"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "科目结构 *"
+        },
+        {
+          "column": 3,
+          "header": "年度编码 *"
+        },
+        {
+          "column": 4,
+          "header": "年度名称 *"
+        },
+        {
+          "column": 5,
+          "header": "分配公司 *"
+        },
+        {
+          "column": 6,
+          "header": "是否首选年度"
+        }
+      ],
+      "example_row_hashes": [
+        "4b5cb2a63aefd33c433d4913503dd94506e978468f7c814187b50d4cd69365d5",
+        "a82da11dd237644f4a4484cdc055fe960a5756679700731e764cb02af924496e",
+        "7622d0b409473824a61931c1860fb36e65d37b8c267d419f3b93421b61919640"
+      ],
+      "example_row_value_hashes": [
+        "4b5cb2a63aefd33c433d4913503dd94506e978468f7c814187b50d4cd69365d5",
+        "a82da11dd237644f4a4484cdc055fe960a5756679700731e764cb02af924496e",
+        "7622d0b409473824a61931c1860fb36e65d37b8c267d419f3b93421b61919640"
+      ]
+    },
+    {
+      "name": "010｜币种及精度清单",
+      "headers": [
+        "返回调研清单",
+        "币种编码 *",
+        "币种名称 ",
+        "是否启用 *",
+        "舍入系数 ",
+        "币种符号 *",
+        "符号显示位置 ",
+        "适用业务"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "币种编码 *"
+        },
+        {
+          "column": 3,
+          "header": "币种名称 "
+        },
+        {
+          "column": 4,
+          "header": "是否启用 *"
+        },
+        {
+          "column": 5,
+          "header": "舍入系数 "
+        },
+        {
+          "column": 6,
+          "header": "币种符号 *"
+        },
+        {
+          "column": 7,
+          "header": "符号显示位置 "
+        },
+        {
+          "column": 8,
+          "header": "适用业务"
+        }
+      ],
+      "example_row_hashes": [
+        "874b8ac1977c56209c5378e586596f16e10b3d8fadcf00a8df3d296cb2a0296c",
+        "c3818156118fc2356874900401bccb61180117e1311cafdf0a7cfea3a59188de",
+        "44588ef33fb550012e6107fae40014094518f956aa0516999eb155df1a9a63a5"
+      ],
+      "example_row_value_hashes": [
+        "874b8ac1977c56209c5378e586596f16e10b3d8fadcf00a8df3d296cb2a0296c",
+        "c3818156118fc2356874900401bccb61180117e1311cafdf0a7cfea3a59188de",
+        "44588ef33fb550012e6107fae40014094518f956aa0516999eb155df1a9a63a5"
+      ]
+    },
+    {
+      "name": "011｜外币与各日期汇率清单",
+      "headers": [
+        "返回调研清单",
+        "币种编码 *",
+        "汇率日期 *",
+        "汇率值 *",
+        "汇率类型 *",
+        "对应本位币 *"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "币种编码 *"
+        },
+        {
+          "column": 3,
+          "header": "汇率日期 *"
+        },
+        {
+          "column": 4,
+          "header": "汇率值 *"
+        },
+        {
+          "column": 5,
+          "header": "汇率类型 *"
+        },
+        {
+          "column": 6,
+          "header": "对应本位币 *"
+        }
+      ],
+      "example_row_hashes": [
+        "8dd101fcbec5109309505487906e52820d5c86ba848fec6696112905c71c2dce",
+        "54c14fc1b3f320fdac415aafcf74564dc1fdb8bf51fa1d77ba2870e1a1a3e370",
+        "45e95be18ec50954337805a1fd82df0a2d1413d8bdd77e4ea5cd0addbbc80e0d"
+      ],
+      "example_row_value_hashes": [
+        "8dd101fcbec5109309505487906e52820d5c86ba848fec6696112905c71c2dce",
+        "54c14fc1b3f320fdac415aafcf74564dc1fdb8bf51fa1d77ba2870e1a1a3e370",
+        "45e95be18ec50954337805a1fd82df0a2d1413d8bdd77e4ea5cd0addbbc80e0d"
+      ]
+    },
+    {
+      "name": "012｜外币重估清单",
+      "headers": [
+        "返回调研清单",
+        "重估规则名称 *",
+        "是否为模板",
+        "重估医院 ",
+        "科目结构 *",
+        "汇率类型 *",
+        "凭证来源 *",
+        "未实现收益账户 *",
+        "未实现损失账户 *",
+        "重估规则说明 *",
+        "重估科目从 *",
+        "重估科目至 *",
+        "重估科目行说明",
+        "规则行有效状态"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "重估规则名称 *"
+        },
+        {
+          "column": 3,
+          "header": "是否为模板"
+        },
+        {
+          "column": 4,
+          "header": "重估医院 "
+        },
+        {
+          "column": 5,
+          "header": "科目结构 *"
+        },
+        {
+          "column": 6,
+          "header": "汇率类型 *"
+        },
+        {
+          "column": 7,
+          "header": "凭证来源 *"
+        },
+        {
+          "column": 8,
+          "header": "未实现收益账户 *"
+        },
+        {
+          "column": 9,
+          "header": "未实现损失账户 *"
+        },
+        {
+          "column": 10,
+          "header": "重估规则说明 *"
+        },
+        {
+          "column": 11,
+          "header": "重估科目从 *"
+        },
+        {
+          "column": 12,
+          "header": "重估科目至 *"
+        },
+        {
+          "column": 13,
+          "header": "重估科目行说明"
+        },
+        {
+          "column": 14,
+          "header": "规则行有效状态"
+        }
+      ],
+      "example_row_hashes": [
+        "484e85278b0e9f36feec33e7310b133e9a969e801fc053592cd39f460f127307",
+        "8fb83a817bba0cd21f95da67f8e7acfe4ed42646cde05ecf4d41d6ba789ddff9",
+        "0de60b27f2d48436935314cf4318b63ac33fce1ce8f1ae33b69fb4ed26659a29"
+      ],
+      "example_row_value_hashes": [
+        "484e85278b0e9f36feec33e7310b133e9a969e801fc053592cd39f460f127307",
+        "8fb83a817bba0cd21f95da67f8e7acfe4ed42646cde05ecf4d41d6ba789ddff9",
+        "0de60b27f2d48436935314cf4318b63ac33fce1ce8f1ae33b69fb4ed26659a29"
+      ]
+    },
+    {
+      "name": "013｜辅助项清单",
+      "headers": [
+        "返回调研清单",
+        "公司 *",
+        "辅助项编码 *",
+        "辅助项名称 *",
+        "上级辅助项编码",
+        "类型 *",
+        "辅助层级",
+        "科室类型",
+        "科研项目",
+        "有效状态"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "公司 *"
+        },
+        {
+          "column": 3,
+          "header": "辅助项编码 *"
+        },
+        {
+          "column": 4,
+          "header": "辅助项名称 *"
+        },
+        {
+          "column": 5,
+          "header": "上级辅助项编码"
+        },
+        {
+          "column": 6,
+          "header": "类型 *"
+        },
+        {
+          "column": 7,
+          "header": "辅助层级"
+        },
+        {
+          "column": 8,
+          "header": "科室类型"
+        },
+        {
+          "column": 9,
+          "header": "科研项目"
+        },
+        {
+          "column": 10,
+          "header": "有效状态"
+        }
+      ],
+      "example_row_hashes": [
+        "12826d78df7e7351c86cb8e08667739e49d32a410ab4c8106113890ffe46f1b3",
+        "69af98950603e9af8ced70b325b98d0450abbf64857ca46e2b15591ffed5b6f3",
+        "0ca35187ecb828a87d4e3642111977336a98df470d85cdf4ea16b9783ced8c72",
+        "0632451eaca70167f4f44564a013d830a0575aec02c000f3f5ba6e557728f295"
+      ],
+      "example_row_value_hashes": [
+        "12826d78df7e7351c86cb8e08667739e49d32a410ab4c8106113890ffe46f1b3",
+        "69af98950603e9af8ced70b325b98d0450abbf64857ca46e2b15591ffed5b6f3",
+        "0ca35187ecb828a87d4e3642111977336a98df470d85cdf4ea16b9783ced8c72",
+        "0632451eaca70167f4f44564a013d830a0575aec02c000f3f5ba6e557728f295"
+      ]
+    },
+    {
+      "name": "014｜辅助方案清单",
+      "headers": [
+        "返回调研清单",
+        "公司 *",
+        "方案编码 *",
+        "方案名称 *",
+        "维度顺序 *",
+        "维度名称 *",
+        "对应核算根项编码 *",
+        "适用科目编码"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "公司 *"
+        },
+        {
+          "column": 3,
+          "header": "方案编码 *"
+        },
+        {
+          "column": 4,
+          "header": "方案名称 *"
+        },
+        {
+          "column": 5,
+          "header": "维度顺序 *"
+        },
+        {
+          "column": 6,
+          "header": "维度名称 *"
+        },
+        {
+          "column": 7,
+          "header": "对应核算根项编码 *"
+        },
+        {
+          "column": 8,
+          "header": "适用科目编码"
+        }
+      ],
+      "example_row_hashes": [
+        "97962a33ceb65b311128b6dbabaae84625e914601aa5b4d408d7a5ff48d0b739",
+        "b3a28b6ecfc13464ca67eec4b17837e58c1ce1e86bf9054f9675cb0d2d6de07c",
+        "257d880633fdcd80365fe70763da71d849d0264076760c682da9852f4f8cd462",
+        "8e592d169f6793e523db0774b3b23c3a7b47f3c1db2a8e27e9b28139bcc3544a"
+      ],
+      "example_row_value_hashes": [
+        "97962a33ceb65b311128b6dbabaae84625e914601aa5b4d408d7a5ff48d0b739",
+        "b3a28b6ecfc13464ca67eec4b17837e58c1ce1e86bf9054f9675cb0d2d6de07c",
+        "257d880633fdcd80365fe70763da71d849d0264076760c682da9852f4f8cd462",
+        "8e592d169f6793e523db0774b3b23c3a7b47f3c1db2a8e27e9b28139bcc3544a"
+      ]
+    },
+    {
+      "name": "015｜凭证编号规则",
+      "headers": [
+        "返回调研清单",
+        "科目结构 *",
+        "凭证编码规则 *",
+        "预算凭证编号规则 *"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "科目结构 *"
+        },
+        {
+          "column": 3,
+          "header": "凭证编码规则 *"
+        },
+        {
+          "column": 4,
+          "header": "预算凭证编号规则 *"
+        }
+      ],
+      "example_row_hashes": [
+        "8369470eb46bac9b46135e943c4b320edd3fbb299c079912137f131084ba9628",
+        "12adf1323287f05b5bc7a6736a1d5ed2c449aa43d98aed113551fb4bbe7892b4",
+        "ae8c815812cc5a99ea25aa378482fe61295caa3f743d60cdb07b992a41cf3a4f"
+      ],
+      "example_row_value_hashes": [
+        "8369470eb46bac9b46135e943c4b320edd3fbb299c079912137f131084ba9628",
+        "12adf1323287f05b5bc7a6736a1d5ed2c449aa43d98aed113551fb4bbe7892b4",
+        "ae8c815812cc5a99ea25aa378482fe61295caa3f743d60cdb07b992a41cf3a4f"
+      ]
+    },
+    {
+      "name": "016｜凭证来源清单",
+      "headers": [
+        "返回调研清单",
+        "科目结构 *",
+        "公司 ",
+        "来源代码 *",
+        "来源名称 *",
+        "凭证类型 *",
+        "预算属性继承财务 *",
+        "默认来源",
+        "所属模块 *",
+        "默认制单人",
+        "需要审核 *",
+        "审核人",
+        "需要签字 *",
+        "签字人",
+        "登账人",
+        "取消登账人",
+        "作废人",
+        "允许取消登账",
+        "允许零金额",
+        "检查附件张数",
+        "凭证序时控制 ",
+        "允许跨月签字",
+        "允许修改自动凭证",
+        "允许修改导入凭证",
+        "允许非制单人修改",
+        "允许自审"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "科目结构 *"
+        },
+        {
+          "column": 3,
+          "header": "公司 "
+        },
+        {
+          "column": 4,
+          "header": "来源代码 *"
+        },
+        {
+          "column": 5,
+          "header": "来源名称 *"
+        },
+        {
+          "column": 6,
+          "header": "凭证类型 *"
+        },
+        {
+          "column": 7,
+          "header": "预算属性继承财务 *"
+        },
+        {
+          "column": 8,
+          "header": "默认来源"
+        },
+        {
+          "column": 9,
+          "header": "所属模块 *"
+        },
+        {
+          "column": 10,
+          "header": "默认制单人"
+        },
+        {
+          "column": 11,
+          "header": "需要审核 *"
+        },
+        {
+          "column": 12,
+          "header": "审核人"
+        },
+        {
+          "column": 13,
+          "header": "需要签字 *"
+        },
+        {
+          "column": 14,
+          "header": "签字人"
+        },
+        {
+          "column": 15,
+          "header": "登账人"
+        },
+        {
+          "column": 16,
+          "header": "取消登账人"
+        },
+        {
+          "column": 17,
+          "header": "作废人"
+        },
+        {
+          "column": 18,
+          "header": "允许取消登账"
+        },
+        {
+          "column": 19,
+          "header": "允许零金额"
+        },
+        {
+          "column": 20,
+          "header": "检查附件张数"
+        },
+        {
+          "column": 21,
+          "header": "凭证序时控制 "
+        },
+        {
+          "column": 22,
+          "header": "允许跨月签字"
+        },
+        {
+          "column": 23,
+          "header": "允许修改自动凭证"
+        },
+        {
+          "column": 24,
+          "header": "允许修改导入凭证"
+        },
+        {
+          "column": 25,
+          "header": "允许非制单人修改"
+        },
+        {
+          "column": 26,
+          "header": "允许自审"
+        }
+      ],
+      "example_row_hashes": [
+        "9ebbcf43d0fb5fc9dd0a1175abc395b2a7dcfabdde6ac8e802e3878fecc03bc3",
+        "f693a1c658603019d412879df30bfc9876fef26cf193a026f4fa3cc262437b29",
+        "5aba394dc8170ac9170780ace844dc6a7ffe1e1f0075f198dfb6c4e8ca51a91c",
+        "fbfe5cad5c476897b33338de3727b3c8a1c5602b2248dab0ccaf318b4eee0e81"
+      ],
+      "example_row_value_hashes": [
+        "9ebbcf43d0fb5fc9dd0a1175abc395b2a7dcfabdde6ac8e802e3878fecc03bc3",
+        "f693a1c658603019d412879df30bfc9876fef26cf193a026f4fa3cc262437b29",
+        "5aba394dc8170ac9170780ace844dc6a7ffe1e1f0075f198dfb6c4e8ca51a91c",
+        "fbfe5cad5c476897b33338de3727b3c8a1c5602b2248dab0ccaf318b4eee0e81"
+      ]
+    },
+    {
+      "name": "017｜凭证类型清单",
+      "headers": [
+        "返回调研清单",
+        "类型编码 *",
+        "类型名称 *",
+        "有效状态"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "类型编码 *"
+        },
+        {
+          "column": 3,
+          "header": "类型名称 *"
+        },
+        {
+          "column": 4,
+          "header": "有效状态"
+        }
+      ],
+      "example_row_hashes": [
+        "f15baed243dab43a7d0b02e3c546af07b0eab193f5dfc7549d1093644e16b5de",
+        "16a6cacbc48619b3c11fa7d93444c5faefd895ea524a0d4602718c4f439908f5",
+        "7cd8c81c32975c8cd76bceefda5d3a075331ca3a8668b68bf8499b1ace793e4e"
+      ],
+      "example_row_value_hashes": [
+        "f15baed243dab43a7d0b02e3c546af07b0eab193f5dfc7549d1093644e16b5de",
+        "16a6cacbc48619b3c11fa7d93444c5faefd895ea524a0d4602718c4f439908f5",
+        "7cd8c81c32975c8cd76bceefda5d3a075331ca3a8668b68bf8499b1ace793e4e"
+      ]
+    },
+    {
+      "name": "018｜凭证模板清单",
+      "headers": [
+        "返回调研清单",
+        "公司 *",
+        "凭证模板名称 *",
+        "业务场景",
+        "凭证来源 *",
+        "核算类型 *",
+        "关联模板名称",
+        "凭证类型 *",
+        "凭证摘要",
+        "附件张数",
+        "分录行号 *",
+        "科目编码 *",
+        "分录摘要 *",
+        "借方金额",
+        "贷方金额",
+        "币种",
+        "原币借方金额",
+        "原币贷方金额",
+        "汇率",
+        "往来单位",
+        "辅助组合",
+        "现金流项目"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "公司 *"
+        },
+        {
+          "column": 3,
+          "header": "凭证模板名称 *"
+        },
+        {
+          "column": 4,
+          "header": "业务场景"
+        },
+        {
+          "column": 5,
+          "header": "凭证来源 *"
+        },
+        {
+          "column": 6,
+          "header": "核算类型 *"
+        },
+        {
+          "column": 7,
+          "header": "关联模板名称"
+        },
+        {
+          "column": 8,
+          "header": "凭证类型 *"
+        },
+        {
+          "column": 9,
+          "header": "凭证摘要"
+        },
+        {
+          "column": 10,
+          "header": "附件张数"
+        },
+        {
+          "column": 11,
+          "header": "分录行号 *"
+        },
+        {
+          "column": 12,
+          "header": "科目编码 *"
+        },
+        {
+          "column": 13,
+          "header": "分录摘要 *"
+        },
+        {
+          "column": 14,
+          "header": "借方金额"
+        },
+        {
+          "column": 15,
+          "header": "贷方金额"
+        },
+        {
+          "column": 16,
+          "header": "币种"
+        },
+        {
+          "column": 17,
+          "header": "原币借方金额"
+        },
+        {
+          "column": 18,
+          "header": "原币贷方金额"
+        },
+        {
+          "column": 19,
+          "header": "汇率"
+        },
+        {
+          "column": 20,
+          "header": "往来单位"
+        },
+        {
+          "column": 21,
+          "header": "辅助组合"
+        },
+        {
+          "column": 22,
+          "header": "现金流项目"
+        }
+      ],
+      "example_row_hashes": [
+        "5739abb33ae927e6a2992342ec7ef94d92e6b00d7821142ee3d46bd5764e3bc9",
+        "eff57f69eeb81119291aedc2833840855ecf2f5062e86931a9cf1030b2c0235f",
+        "d7d9bd53a1c38d3a23f29da49f0d84393aa0d6ea53c192f9d8cca53e45500190"
+      ],
+      "example_row_value_hashes": [
+        "5739abb33ae927e6a2992342ec7ef94d92e6b00d7821142ee3d46bd5764e3bc9",
+        "eff57f69eeb81119291aedc2833840855ecf2f5062e86931a9cf1030b2c0235f",
+        "d7d9bd53a1c38d3a23f29da49f0d84393aa0d6ea53c192f9d8cca53e45500190"
+      ]
+    },
+    {
+      "name": "019｜内部银行账户清单",
+      "headers": [
+        "返回调研清单",
+        "所属公司 *",
+        "账户持有人 *",
+        "银行名称 *",
+        "银行账号 *",
+        "币种 *",
+        "银行科目编码 *",
+        "辅助核算",
+        "银行账户类型 *",
+        "是否基本户"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "所属公司 *"
+        },
+        {
+          "column": 3,
+          "header": "账户持有人 *"
+        },
+        {
+          "column": 4,
+          "header": "银行名称 *"
+        },
+        {
+          "column": 5,
+          "header": "银行账号 *"
+        },
+        {
+          "column": 6,
+          "header": "币种 *"
+        },
+        {
+          "column": 7,
+          "header": "银行科目编码 *"
+        },
+        {
+          "column": 8,
+          "header": "辅助核算"
+        },
+        {
+          "column": 9,
+          "header": "银行账户类型 *"
+        },
+        {
+          "column": 10,
+          "header": "是否基本户"
+        }
+      ],
+      "example_row_hashes": [
+        "2368a663f4880ffe5c8dc1b6705676b6037a9a597b14c96b0bad92af3e86cf79",
+        "13e0544243a2885130a9b12887eb08f8e01aff7b7a0ce2e1c5ce9b2a81e75db5",
+        "b7a7d819d9c83ad35b2abcbf55afb2d178456257049eba12f220b59070aa389d"
+      ],
+      "example_row_value_hashes": [
+        "2368a663f4880ffe5c8dc1b6705676b6037a9a597b14c96b0bad92af3e86cf79",
+        "13e0544243a2885130a9b12887eb08f8e01aff7b7a0ce2e1c5ce9b2a81e75db5",
+        "b7a7d819d9c83ad35b2abcbf55afb2d178456257049eba12f220b59070aa389d"
+      ]
+    },
+    {
+      "name": "020｜银行对账模板清单",
+      "headers": [
+        "返回调研清单",
+        "模板名称 *",
+        "文件类型 *",
+        "表头行数 *",
+        "表尾行数 *",
+        "金额标识 *",
+        "金额标识所在列",
+        "文本字段",
+        "文本序列号 *",
+        "表字段类型 *",
+        "表序列号 *",
+        "单据日期格式",
+        "金额以方向标识",
+        "金额以正负标识"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "模板名称 *"
+        },
+        {
+          "column": 3,
+          "header": "文件类型 *"
+        },
+        {
+          "column": 4,
+          "header": "表头行数 *"
+        },
+        {
+          "column": 5,
+          "header": "表尾行数 *"
+        },
+        {
+          "column": 6,
+          "header": "金额标识 *"
+        },
+        {
+          "column": 7,
+          "header": "金额标识所在列"
+        },
+        {
+          "column": 8,
+          "header": "文本字段"
+        },
+        {
+          "column": 9,
+          "header": "文本序列号 *"
+        },
+        {
+          "column": 10,
+          "header": "表字段类型 *"
+        },
+        {
+          "column": 11,
+          "header": "表序列号 *"
+        },
+        {
+          "column": 12,
+          "header": "单据日期格式"
+        },
+        {
+          "column": 13,
+          "header": "金额以方向标识"
+        },
+        {
+          "column": 14,
+          "header": "金额以正负标识"
+        }
+      ],
+      "example_row_hashes": [
+        "4d25f3937325535a83125593a72498da3963e028b631de74b734c6a33621b081",
+        "745ec9d9259f608ea0c190d229e466cfea1c111e733a85c9c78d1c5678696c5a",
+        "92f4bf412e1315a49fa1ba0aca1bc5a909a46e636124644dbc2986e51877e5c3",
+        "c283cdf0d40f691c15cef5fb5ee6b6c67b99e7ac370036c540a1de115432958b",
+        "af0ca4f611f4f434a827c545a7094cfe025fce56417549b3f1f8e8b607396cea",
+        "aa4f8695d68a4ca4356adbaca1e699b670d4801641614293aeb42550bd725966",
+        "4b5d32dc3878ddea4fbf68d82539c44a8705080743cc373c04029b727d306156"
+      ],
+      "example_row_value_hashes": [
+        "4d25f3937325535a83125593a72498da3963e028b631de74b734c6a33621b081",
+        "809096e708126aa050479e9d2e874c157198a6e3a0261555d77ca966ad007db6",
+        "ee652c67258aa0c214694208ecc26bf40498261bfcff4dc2e3a4e4821102aa3e",
+        "f30623740de4e3edd6bb9317702bb5914f3cc96d9621a825a3d35d2de2a6af5b",
+        "33c59da68cb7cc07033ae3ae66be2403b98257ae39ce755f7e0fab7a3e7c455f",
+        "837c06c3b3ef00b31dc4e265647fd0022322654050a8fc99a97383bd64340907",
+        "82dc8528f105faa40bad54ad678304c25b2da32db21d308d7a5a49cbb4d1bfcc"
+      ]
+    },
+    {
+      "name": "021｜报表项目清单",
+      "headers": [
+        "返回调研清单",
+        "科目结构 *",
+        "报表项目 *",
+        "编码 *",
+        "表项类型 *",
+        "父级",
+        "报表类型",
+        "空格",
+        "是否加粗",
+        "科目代码",
+        "科目类型"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "科目结构 *"
+        },
+        {
+          "column": 3,
+          "header": "报表项目 *"
+        },
+        {
+          "column": 4,
+          "header": "编码 *"
+        },
+        {
+          "column": 5,
+          "header": "表项类型 *"
+        },
+        {
+          "column": 6,
+          "header": "父级"
+        },
+        {
+          "column": 7,
+          "header": "报表类型"
+        },
+        {
+          "column": 8,
+          "header": "空格"
+        },
+        {
+          "column": 9,
+          "header": "是否加粗"
+        },
+        {
+          "column": 10,
+          "header": "科目代码"
+        },
+        {
+          "column": 11,
+          "header": "科目类型"
+        }
+      ],
+      "example_row_hashes": [
+        "58896736c6fe9a20eb9b560f543ab889e371f5f2f528a08c8b47f61bc9d1d2df",
+        "04d5577196577ce124a7e54a5bf5348176ab6379fcc77c727bb0b3b0492a46b4",
+        "b26c8bd936fbbdeb709392811583eccacc3336970929adf96e44f574cada682c",
+        "d39bd9c59fc4f8957f2ae44388d6da90c19c75e89c548f3e589d09d39bef821c",
+        "0d414a87bbcc35ffd2099e4d349cbc7ca70d85d2fa3ffa36924670191de855fc",
+        "e4c50230b1422acb82a4c3df2cc5b32f41714ef8d9eb1057fc22a5492359e555"
+      ],
+      "example_row_value_hashes": [
+        "58896736c6fe9a20eb9b560f543ab889e371f5f2f528a08c8b47f61bc9d1d2df",
+        "1a9edde30abe80cc9b3520167c939b0fcbf3b93619348c64030406e19b31af5f",
+        "4f8a0cbcbe51082f8493d8a77ecf396e3359ce8004a7edf4ed34d6fa9e9707e8",
+        "760dc9a96ee40e13b4d1e05aef5281e7a5a2a0b0e3f98b531db6cb4844aaf008",
+        "01ab55a4474f8b23b04c72f8e257f784d60acba2058076ab39ac23bc8d4dc0c0",
+        "aa63066333615d0198013b5ce93ae26b209f6628233f4a960f5d8bf8d89c2bc5"
+      ]
+    },
+    {
+      "name": "022｜报表清单",
+      "headers": [
+        "返回调研清单",
+        "公司 *",
+        "报表名称 *",
+        "会计类型 *",
+        "制度及用途",
+        "系统或外部编制",
+        "生成机制 *",
+        "是否使用UReport"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "公司 *"
+        },
+        {
+          "column": 3,
+          "header": "报表名称 *"
+        },
+        {
+          "column": 4,
+          "header": "会计类型 *"
+        },
+        {
+          "column": 5,
+          "header": "制度及用途"
+        },
+        {
+          "column": 6,
+          "header": "系统或外部编制"
+        },
+        {
+          "column": 7,
+          "header": "生成机制 *"
+        },
+        {
+          "column": 8,
+          "header": "是否使用UReport"
+        }
+      ],
+      "example_row_hashes": [
+        "7630ac8ebe60caa48d702eb28089a514db83c86a7859db4b4243ade7b094ec31",
+        "20a254d14a35c5569a1afa22f4512ab59b3542bedca7b818b957a99bcd53df1d",
+        "8ac9831fd15e14c3feec550263ea2fe1f0af42d3a67c8eea279aa0f63dde8e81"
+      ],
+      "example_row_value_hashes": [
+        "7630ac8ebe60caa48d702eb28089a514db83c86a7859db4b4243ade7b094ec31",
+        "20a254d14a35c5569a1afa22f4512ab59b3542bedca7b818b957a99bcd53df1d",
+        "8ac9831fd15e14c3feec550263ea2fe1f0af42d3a67c8eea279aa0f63dde8e81"
+      ]
+    },
+    {
+      "name": "023｜报表核算单元清单",
+      "headers": [
+        "返回调研清单",
+        "公司 *",
+        "所属报表 *",
+        "单元编码 *",
+        "单元名称 *",
+        "单元分类 *",
+        "汇总或明细类型 *",
+        "上级单元编码",
+        "是否非报表单元",
+        "科室/科室编码 *",
+        "科室/科室名称",
+        "科室/科室归属起始期间",
+        "科室/科室归属截止期间"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "公司 *"
+        },
+        {
+          "column": 3,
+          "header": "所属报表 *"
+        },
+        {
+          "column": 4,
+          "header": "单元编码 *"
+        },
+        {
+          "column": 5,
+          "header": "单元名称 *"
+        },
+        {
+          "column": 6,
+          "header": "单元分类 *"
+        },
+        {
+          "column": 7,
+          "header": "汇总或明细类型 *"
+        },
+        {
+          "column": 8,
+          "header": "上级单元编码"
+        },
+        {
+          "column": 9,
+          "header": "是否非报表单元"
+        },
+        {
+          "column": 10,
+          "header": "科室/科室编码 *"
+        },
+        {
+          "column": 11,
+          "header": "科室/科室名称"
+        },
+        {
+          "column": 12,
+          "header": "科室/科室归属起始期间"
+        },
+        {
+          "column": 13,
+          "header": "科室/科室归属截止期间"
+        }
+      ],
+      "example_row_hashes": [
+        "bea950ebceac94c00fe27746ed13c4f188f7cca6f299405addfd2e6266d83908",
+        "1ff8f03eb574e03cc4d27cb2762958710b923b32f1175a601afb149c963c5ba3",
+        "c25b1bdb5ff58fee1977f3ea12531d650d2cca2f1b9e348ca75a0bc938adfd62"
+      ],
+      "example_row_value_hashes": [
+        "bea950ebceac94c00fe27746ed13c4f188f7cca6f299405addfd2e6266d83908",
+        "1ff8f03eb574e03cc4d27cb2762958710b923b32f1175a601afb149c963c5ba3",
+        "c25b1bdb5ff58fee1977f3ea12531d650d2cca2f1b9e348ca75a0bc938adfd62"
+      ]
+    },
+    {
+      "name": "024｜报表上年数配置清单",
+      "headers": [
+        "返回调研清单",
+        "科目结构 *",
+        "报表项目名称 *",
+        "报表项目编码",
+        "所属年度 *",
+        "公司 *",
+        "本年数 *"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "科目结构 *"
+        },
+        {
+          "column": 3,
+          "header": "报表项目名称 *"
+        },
+        {
+          "column": 4,
+          "header": "报表项目编码"
+        },
+        {
+          "column": 5,
+          "header": "所属年度 *"
+        },
+        {
+          "column": 6,
+          "header": "公司 *"
+        },
+        {
+          "column": 7,
+          "header": "本年数 *"
+        }
+      ],
+      "example_row_hashes": [
+        "0251790d80bb7a28f289c34f64672a1fdb81b01e3cfd1d8401803aa5209a9900",
+        "45302077640eddbf93ba1b41e1b3048a2a28564756a992e46613a963f7a80f99",
+        "178d32a478cda8c0b4e1fc360644812ab86e297fa6bf45fc48f9f84f5b039253"
+      ],
+      "example_row_value_hashes": [
+        "0251790d80bb7a28f289c34f64672a1fdb81b01e3cfd1d8401803aa5209a9900",
+        "45302077640eddbf93ba1b41e1b3048a2a28564756a992e46613a963f7a80f99",
+        "178d32a478cda8c0b4e1fc360644812ab86e297fa6bf45fc48f9f84f5b039253"
+      ]
+    },
+    {
+      "name": "025｜现金流量表项目清单",
+      "headers": [
+        "返回调研清单",
+        "科目结构",
+        "项目编码 *",
+        "项目名称 *",
+        "上级项目编码",
+        "层级 *",
+        "流入或流出方向"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "科目结构"
+        },
+        {
+          "column": 3,
+          "header": "项目编码 *"
+        },
+        {
+          "column": 4,
+          "header": "项目名称 *"
+        },
+        {
+          "column": 5,
+          "header": "上级项目编码"
+        },
+        {
+          "column": 6,
+          "header": "层级 *"
+        },
+        {
+          "column": 7,
+          "header": "流入或流出方向"
+        }
+      ],
+      "example_row_hashes": [
+        "494da4658b48521b29a197122b41eb9bd8a07c9210ebb952d840bfa8fefcdbfd",
+        "7152d8c2e8b5717c63db0897db91a027c37a8691b5c9b2429e86b87d4b349439",
+        "0faf1bf8690ea8cb807c334086360aba8d83ca3a7979e696e2d5435f1dcb5e76"
+      ],
+      "example_row_value_hashes": [
+        "494da4658b48521b29a197122b41eb9bd8a07c9210ebb952d840bfa8fefcdbfd",
+        "7152d8c2e8b5717c63db0897db91a027c37a8691b5c9b2429e86b87d4b349439",
+        "0faf1bf8690ea8cb807c334086360aba8d83ca3a7979e696e2d5435f1dcb5e76"
+      ]
+    },
+    {
+      "name": "026｜现金流量映射清单",
+      "headers": [
+        "返回调研清单",
+        "公司 *",
+        "科目 *",
+        "核算根项",
+        "辅助项起始编码",
+        "辅助项截止编码",
+        "借方现金流项目 *",
+        "贷方现金流项目 *",
+        "有效状态"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "公司 *"
+        },
+        {
+          "column": 3,
+          "header": "科目 *"
+        },
+        {
+          "column": 4,
+          "header": "核算根项"
+        },
+        {
+          "column": 5,
+          "header": "辅助项起始编码"
+        },
+        {
+          "column": 6,
+          "header": "辅助项截止编码"
+        },
+        {
+          "column": 7,
+          "header": "借方现金流项目 *"
+        },
+        {
+          "column": 8,
+          "header": "贷方现金流项目 *"
+        },
+        {
+          "column": 9,
+          "header": "有效状态"
+        }
+      ],
+      "example_row_hashes": [
+        "2706213f708dedbd8ab0692fef1aba50021c323a9c715bd41b88e3e7fc05c574",
+        "a2322ab7ec516c295b2c67aff6093eddb82e68e9e878823f007ca41a807844e0",
+        "cac4e9b6b02f1cea01fecd0d3a9de5723da9fc457568a17a21cbc65788e97f18"
+      ],
+      "example_row_value_hashes": [
+        "2706213f708dedbd8ab0692fef1aba50021c323a9c715bd41b88e3e7fc05c574",
+        "a2322ab7ec516c295b2c67aff6093eddb82e68e9e878823f007ca41a807844e0",
+        "cac4e9b6b02f1cea01fecd0d3a9de5723da9fc457568a17a21cbc65788e97f18"
+      ]
+    },
+    {
+      "name": "027｜财务与预算科目映射表",
+      "headers": [
+        "返回调研清单",
+        "公司 *",
+        "财务科目编码 *",
+        "财务科目名称",
+        "辅助类型或根项",
+        "财务辅助起始编码",
+        "财务辅助截止编码",
+        "预算科目编码 *",
+        "预算科目名称"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "公司 *"
+        },
+        {
+          "column": 3,
+          "header": "财务科目编码 *"
+        },
+        {
+          "column": 4,
+          "header": "财务科目名称"
+        },
+        {
+          "column": 5,
+          "header": "辅助类型或根项"
+        },
+        {
+          "column": 6,
+          "header": "财务辅助起始编码"
+        },
+        {
+          "column": 7,
+          "header": "财务辅助截止编码"
+        },
+        {
+          "column": 8,
+          "header": "预算科目编码 *"
+        },
+        {
+          "column": 9,
+          "header": "预算科目名称"
+        }
+      ],
+      "example_row_hashes": [
+        "de4a7d262d88f806972581611191252ccaa7ab74a711538b657e1af69d641c41",
+        "6e4149f6d3b882128c40e1d6f75746b5022ccb7fcfc4a08647919f56b3d1f533",
+        "79a17a3565a424c2904bb100bd852133007a90e4b24defec601d3bf1c9f0bea4"
+      ],
+      "example_row_value_hashes": [
+        "de4a7d262d88f806972581611191252ccaa7ab74a711538b657e1af69d641c41",
+        "6e4149f6d3b882128c40e1d6f75746b5022ccb7fcfc4a08647919f56b3d1f533",
+        "79a17a3565a424c2904bb100bd852133007a90e4b24defec601d3bf1c9f0bea4"
+      ]
+    },
+    {
+      "name": "028｜差异调节项目清单",
+      "headers": [
+        "返回调研清单",
+        "项目编码 *",
+        "项目名称 *",
+        "科目结构",
+        "层级 *",
+        "上级项目编码",
+        "关联科目类型",
+        "关联科目清单"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "项目编码 *"
+        },
+        {
+          "column": 3,
+          "header": "项目名称 *"
+        },
+        {
+          "column": 4,
+          "header": "科目结构"
+        },
+        {
+          "column": 5,
+          "header": "层级 *"
+        },
+        {
+          "column": 6,
+          "header": "上级项目编码"
+        },
+        {
+          "column": 7,
+          "header": "关联科目类型"
+        },
+        {
+          "column": 8,
+          "header": "关联科目清单"
+        }
+      ],
+      "example_row_hashes": [
+        "36f4c6efdb5f2d97913c6f2a885088e901575161cd8895f895e756497e01902c",
+        "2e32c099994fc0580009408e0c932b48cc4c9b01dd4c4d2f05cf50f6ad8f72b7",
+        "ca08781cef1e44f9f20a13aa7cf8dbcff5af68d44f6164029b060f8500f12628"
+      ],
+      "example_row_value_hashes": [
+        "36f4c6efdb5f2d97913c6f2a885088e901575161cd8895f895e756497e01902c",
+        "2e32c099994fc0580009408e0c932b48cc4c9b01dd4c4d2f05cf50f6ad8f72b7",
+        "ca08781cef1e44f9f20a13aa7cf8dbcff5af68d44f6164029b060f8500f12628"
+      ]
+    },
+    {
+      "name": "029｜差异调节科目映射清单",
+      "headers": [
+        "返回调研清单",
+        "公司 *",
+        "财务起始科目 *",
+        "财务截止科目 *",
+        "对方起始科目 *",
+        "对方截止科目 *",
+        "目标差异项目编码 *"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "公司 *"
+        },
+        {
+          "column": 3,
+          "header": "财务起始科目 *"
+        },
+        {
+          "column": 4,
+          "header": "财务截止科目 *"
+        },
+        {
+          "column": 5,
+          "header": "对方起始科目 *"
+        },
+        {
+          "column": 6,
+          "header": "对方截止科目 *"
+        },
+        {
+          "column": 7,
+          "header": "目标差异项目编码 *"
+        }
+      ],
+      "example_row_hashes": [
+        "18b0f67d0e8463c093c8ddedbd7203ddcf6a04d1d9f4810adfa39b66e6c2cf7b",
+        "53ed5dd28d3faafad74f5d5384bc68ecebb0adca878cb50471e16ef61f123982",
+        "04b104577accc8cb99b52346ecb518c5bf6369d2f70a529bef84a3c49238f080"
+      ],
+      "example_row_value_hashes": [
+        "18b0f67d0e8463c093c8ddedbd7203ddcf6a04d1d9f4810adfa39b66e6c2cf7b",
+        "53ed5dd28d3faafad74f5d5384bc68ecebb0adca878cb50471e16ef61f123982",
+        "04b104577accc8cb99b52346ecb518c5bf6369d2f70a529bef84a3c49238f080"
+      ]
+    },
+    {
+      "name": "030｜结转项目清单",
+      "headers": [
+        "返回调研清单",
+        "结转顺序 *",
+        "结转名称 *",
+        "结转代码 *",
+        "类型 *",
+        "科目结构 *",
+        "核算类型 *",
+        "有效状态 *"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "结转顺序 *"
+        },
+        {
+          "column": 3,
+          "header": "结转名称 *"
+        },
+        {
+          "column": 4,
+          "header": "结转代码 *"
+        },
+        {
+          "column": 5,
+          "header": "类型 *"
+        },
+        {
+          "column": 6,
+          "header": "科目结构 *"
+        },
+        {
+          "column": 7,
+          "header": "核算类型 *"
+        },
+        {
+          "column": 8,
+          "header": "有效状态 *"
+        }
+      ],
+      "example_row_hashes": [
+        "023bf5b7d95084b12ec943c30f1fb6ce8aa786a17a712a57aae35e01ff89bf89",
+        "f38ee98e4a5c78c8b84585194cc599ea98eb39813ae335ae700fac72144dc5cc",
+        "757966608a1aebcd8810a6761c6b625780362a967d50dfc86fcdbfbe7a621019"
+      ],
+      "example_row_value_hashes": [
+        "023bf5b7d95084b12ec943c30f1fb6ce8aa786a17a712a57aae35e01ff89bf89",
+        "f38ee98e4a5c78c8b84585194cc599ea98eb39813ae335ae700fac72144dc5cc",
+        "757966608a1aebcd8810a6761c6b625780362a967d50dfc86fcdbfbe7a621019"
+      ]
+    },
+    {
+      "name": "031｜结转模板清单",
+      "headers": [
+        "返回调研清单",
+        "结转名称 *",
+        "类型 *",
+        "核算类型 *",
+        "结转医院 *",
+        "核算类型 *",
+        "按照凭证来源结转 *",
+        "有效状态",
+        "结转范围/结转项目编码 *",
+        "结转范围/结转顺序 *",
+        "结转范围/科目从 *",
+        "结转范围/科目至 *",
+        "结转范围/辅助核算自",
+        "结转范围/辅助核算至",
+        "结转范围/方向",
+        "结转范围/转入科目 *",
+        "结转范围/转出科目"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "结转名称 *"
+        },
+        {
+          "column": 3,
+          "header": "类型 *"
+        },
+        {
+          "column": 4,
+          "header": "核算类型 *"
+        },
+        {
+          "column": 5,
+          "header": "结转医院 *"
+        },
+        {
+          "column": 6,
+          "header": "核算类型 *"
+        },
+        {
+          "column": 7,
+          "header": "按照凭证来源结转 *"
+        },
+        {
+          "column": 8,
+          "header": "有效状态"
+        },
+        {
+          "column": 9,
+          "header": "结转范围/结转项目编码 *"
+        },
+        {
+          "column": 10,
+          "header": "结转范围/结转顺序 *"
+        },
+        {
+          "column": 11,
+          "header": "结转范围/科目从 *"
+        },
+        {
+          "column": 12,
+          "header": "结转范围/科目至 *"
+        },
+        {
+          "column": 13,
+          "header": "结转范围/辅助核算自"
+        },
+        {
+          "column": 14,
+          "header": "结转范围/辅助核算至"
+        },
+        {
+          "column": 15,
+          "header": "结转范围/方向"
+        },
+        {
+          "column": 16,
+          "header": "结转范围/转入科目 *"
+        },
+        {
+          "column": 17,
+          "header": "结转范围/转出科目"
+        }
+      ],
+      "example_row_hashes": [
+        "f00d91f8b2b59dc485db9290c93873ea92f690962ee2fd5a537be2ff8c768897",
+        "23f1d6bbb85949b6bd9dc5f48b35f504a4d96a7de2cb113e892a94157b670129",
+        "e05bb22ec20464e957823c461b7510510604c16559dbbb4f8e36e2a0061eff29"
+      ],
+      "example_row_value_hashes": [
+        "f00d91f8b2b59dc485db9290c93873ea92f690962ee2fd5a537be2ff8c768897",
+        "23f1d6bbb85949b6bd9dc5f48b35f504a4d96a7de2cb113e892a94157b670129",
+        "e05bb22ec20464e957823c461b7510510604c16559dbbb4f8e36e2a0061eff29"
+      ]
+    },
+    {
+      "name": "032｜通用转账组合清单",
+      "headers": [
+        "返回调研清单",
+        "组合名称 *",
+        "辅助方案 *",
+        "核算根项 *"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "组合名称 *"
+        },
+        {
+          "column": 3,
+          "header": "辅助方案 *"
+        },
+        {
+          "column": 4,
+          "header": "核算根项 *"
+        }
+      ],
+      "example_row_hashes": [
+        "cfb8c9349dbd9b609a4e33aea4903f9370ce38fe5f7061892ccf5e0b2f18d589",
+        "9cc4ef6ce216b5d659b720fb1b2ee3d75a600578e4c93451fc6b8a59aadc2fd8",
+        "8923132e4ab4b5bbcf30b07edb6034d391e6cf342072577043efc0e95bed478c"
+      ],
+      "example_row_value_hashes": [
+        "cfb8c9349dbd9b609a4e33aea4903f9370ce38fe5f7061892ccf5e0b2f18d589",
+        "9cc4ef6ce216b5d659b720fb1b2ee3d75a600578e4c93451fc6b8a59aadc2fd8",
+        "8923132e4ab4b5bbcf30b07edb6034d391e6cf342072577043efc0e95bed478c"
+      ]
+    },
+    {
+      "name": "033｜期初通用转账参数清单",
+      "headers": [
+        "返回调研清单",
+        "公司 *",
+        "期间编码 *",
+        "组合名称 *",
+        "核算根项 *",
+        "科目编码 *",
+        "计算参数 *",
+        "自动继承上月",
+        "明细序号",
+        "辅助项编码 *",
+        "辅助项名称"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "公司 *"
+        },
+        {
+          "column": 3,
+          "header": "期间编码 *"
+        },
+        {
+          "column": 4,
+          "header": "组合名称 *"
+        },
+        {
+          "column": 5,
+          "header": "核算根项 *"
+        },
+        {
+          "column": 6,
+          "header": "科目编码 *"
+        },
+        {
+          "column": 7,
+          "header": "计算参数 *"
+        },
+        {
+          "column": 8,
+          "header": "自动继承上月"
+        },
+        {
+          "column": 9,
+          "header": "明细序号"
+        },
+        {
+          "column": 10,
+          "header": "辅助项编码 *"
+        },
+        {
+          "column": 11,
+          "header": "辅助项名称"
+        }
+      ],
+      "example_row_hashes": [
+        "a2e6c37f6eed9e81bd785d3208ea3b1a204e6052b7ef4dffd33abd1f29622852",
+        "a9dfbad5d9f80eabf4e2e3b7c9cf96a2f0ac62620aaf17c82aad6d06b1ca562f",
+        "78b869ee20560cc93b17303db46e5963d5fd7ad5d13a6d9c6b5ffa069274a0c7"
+      ],
+      "example_row_value_hashes": [
+        "a2e6c37f6eed9e81bd785d3208ea3b1a204e6052b7ef4dffd33abd1f29622852",
+        "a9dfbad5d9f80eabf4e2e3b7c9cf96a2f0ac62620aaf17c82aad6d06b1ca562f",
+        "78b869ee20560cc93b17303db46e5963d5fd7ad5d13a6d9c6b5ffa069274a0c7"
+      ]
+    },
+    {
+      "name": "034｜通用转账模板清单",
+      "headers": [
+        "返回调研清单",
+        "公司 *",
+        "模板名称 *",
+        "模板类型 *",
+        "结转类型 *",
+        "核算类型 *",
+        "凭证摘要 *",
+        "模板执行顺序 *",
+        "凭证来源 *",
+        "结转凭证来源范围 *",
+        "分录排序 *",
+        "合并可合并分录 *",
+        "包含未登账分录 *",
+        "有效状态",
+        "明细顺序 *",
+        "科目编码 *",
+        "核算组合名称 *",
+        "操作 *",
+        "内容 *",
+        "借贷方向 *",
+        "比例百分数 *",
+        "组别",
+        "辅助项标记 *",
+        "主核算组",
+        "辅助维度",
+        "辅助项编码范围",
+        "往来单位范围"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "公司 *"
+        },
+        {
+          "column": 3,
+          "header": "模板名称 *"
+        },
+        {
+          "column": 4,
+          "header": "模板类型 *"
+        },
+        {
+          "column": 5,
+          "header": "结转类型 *"
+        },
+        {
+          "column": 6,
+          "header": "核算类型 *"
+        },
+        {
+          "column": 7,
+          "header": "凭证摘要 *"
+        },
+        {
+          "column": 8,
+          "header": "模板执行顺序 *"
+        },
+        {
+          "column": 9,
+          "header": "凭证来源 *"
+        },
+        {
+          "column": 10,
+          "header": "结转凭证来源范围 *"
+        },
+        {
+          "column": 11,
+          "header": "分录排序 *"
+        },
+        {
+          "column": 12,
+          "header": "合并可合并分录 *"
+        },
+        {
+          "column": 13,
+          "header": "包含未登账分录 *"
+        },
+        {
+          "column": 14,
+          "header": "有效状态"
+        },
+        {
+          "column": 15,
+          "header": "明细顺序 *"
+        },
+        {
+          "column": 16,
+          "header": "科目编码 *"
+        },
+        {
+          "column": 17,
+          "header": "核算组合名称 *"
+        },
+        {
+          "column": 18,
+          "header": "操作 *"
+        },
+        {
+          "column": 19,
+          "header": "内容 *"
+        },
+        {
+          "column": 20,
+          "header": "借贷方向 *"
+        },
+        {
+          "column": 21,
+          "header": "比例百分数 *"
+        },
+        {
+          "column": 22,
+          "header": "组别"
+        },
+        {
+          "column": 23,
+          "header": "辅助项标记 *"
+        },
+        {
+          "column": 24,
+          "header": "主核算组"
+        },
+        {
+          "column": 25,
+          "header": "辅助维度"
+        },
+        {
+          "column": 26,
+          "header": "辅助项编码范围"
+        },
+        {
+          "column": 27,
+          "header": "往来单位范围"
+        }
+      ],
+      "example_row_hashes": [
+        "d138517adf4a49bf6537de86e5b7d5819e39ea29de41c4c077ecf6581cc18ce8",
+        "b8eac6d2897759b34ed6910cdd0dfd6803de1ea500d3fd590737b5405fb36d46",
+        "6b65cf92919057b88203c4623f52a9dc554594a39d483c1425726ecc003afa41"
+      ],
+      "example_row_value_hashes": [
+        "d138517adf4a49bf6537de86e5b7d5819e39ea29de41c4c077ecf6581cc18ce8",
+        "b8eac6d2897759b34ed6910cdd0dfd6803de1ea500d3fd590737b5405fb36d46",
+        "6b65cf92919057b88203c4623f52a9dc554594a39d483c1425726ecc003afa41"
+      ]
+    },
+    {
+      "name": "035｜凭证打印样张及要求",
+      "headers": [
+        "返回调研清单",
+        "适用公司",
+        "样张文件名或业务链接",
+        "版式与打印要求"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "适用公司"
+        },
+        {
+          "column": 3,
+          "header": "样张文件名或业务链接"
+        },
+        {
+          "column": 4,
+          "header": "版式与打印要求"
+        }
+      ],
+      "example_row_hashes": [
+        "b637dbbc8551d302dabe81f1c6f0498a2189a77781a5b628ed835289d72baac3",
+        "92996f0a63b769ae14b4a977dea7d189ec011035b877f0cc09f8d694d30ccd49"
+      ],
+      "example_row_value_hashes": [
+        "b637dbbc8551d302dabe81f1c6f0498a2189a77781a5b628ed835289d72baac3",
+        "92996f0a63b769ae14b4a977dea7d189ec011035b877f0cc09f8d694d30ccd49"
+      ]
+    }
+  ],
+  "layout": {
+    "header_row": 1,
+    "headers": [
+      "检查编号",
+      "配置项",
+      "配置路径",
+      "调研问题编号",
+      "调研问题",
+      "答案填写指引",
+      "附件清单链接",
+      "附件必填说明",
+      "状态",
+      "答案"
+    ],
+    "rows": [
+      [
+        "检查编号",
+        "配置项",
+        "配置路径",
+        "调研问题编号",
+        "调研问题",
+        "答案填写指引",
+        "附件清单链接",
+        "附件必填说明",
+        null,
+        null
+      ],
+      [
+        "GL-1-001",
+        "应用安装",
+        "应用>已安装应用",
+        "GL-1-001-1",
+        "问：是否需要启用预算会计应用？",
+        "选择“需要/不需要”",
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        "GL-1-002",
+        "公司与会计准则",
+        "设置>公司",
+        "GL-1-002-1",
+        "问：有几家公司上线总账？",
+        "选择“单公司/多公司”，\n多公司请提供公司清单明细，填写《公司清单》。",
+        "001｜公司清单",
+        "多公司下必填",
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        "GL-1-002-2",
+        "问：上线公司的本位币、公司类型、医院性质、上下级关系是什么？",
+        "单公司可直接填写公司编码、名称、本位币、公司类型信息\n多公司可填写《公司清单》：按公司填写本位币、公司类型，是否有上级公司等",
+        "001｜公司清单",
+        "多公司下必填",
+        null,
+        null
+      ],
+      [
+        "GL-1-003",
+        "员工与组织",
+        "人事管理>人事主数据>员工\n设置>用户权限>用户；",
+        "GL-1-003-1",
+        "问：哪些员工需要使用总账？",
+        "具体明细填写《员工与用户清单》：列出需使用总账模块的相关员工信息，",
+        "002｜员工与用户清单",
+        "必填",
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        "GL-1-003-2",
+        "问：总账操作人员分别属于哪个组织，可以操作哪些公司？",
+        "具体明细填写《员工与用户清单》：按人员填写所属组织、默认公司和允许操作的公司等信息。",
+        "002｜员工与用户清单",
+        "必填",
+        null,
+        null
+      ],
+      [
+        "GL-1-004",
+        "角色",
+        "设置>用户权限>角色",
+        "GL-1-004-1",
+        "问：总账各岗位由谁负责，各自可以做什么？需要设置哪些总账角色？",
+        "具体明细填写《总账角色分工清单》：列明总账模块所需的角色名称、分配用户等相关信息，",
+        "003｜总账角色分工清单",
+        "必填",
+        null,
+        null
+      ],
+      [
+        "GL-2-005",
+        "科目结构",
+        "总账管理>总账配置>会计科目>科目结构",
+        "GL-2-005-1",
+        "问：总账需要几套科目结构，若多套则说明分配公司情况？",
+        "单项可直接列明所需科目结构的编码、名称及分配使用公司，\n多项可填写《科目结构清单明细》。",
+        "004｜科目结构清单明细",
+        "非必填",
+        null,
+        null
+      ],
+      [
+        "GL-2-006",
+        "科目类型",
+        "总账管理>总账配置>会计科目>科目类型",
+        "GL-2-006-1",
+        "问：各公司科目需要使用哪些科目类型？",
+        "填写《科目类型清单明细》：列明科目类型的编码、名称及适用科目结构，",
+        "005｜科目类型清单明细",
+        "必填",
+        null,
+        null
+      ],
+      [
+        "GL-2-007",
+        "科目分配",
+        "总账管理>总账配置>会计科目>科目分配",
+        "GL-2-007-1",
+        "问：各公司使用哪些科目，各科目有什么核算要求，提供科目表清单？",
+        "填写《科目清单》：按公司列明科目编码、名称、上下级、类型、借贷方向、核算类型，以及辅助核算、往来核算类别、是否现金相关属性，",
+        "006｜科目清单",
+        "必填",
+        null,
+        null
+      ],
+      [
+        "GL-2-008",
+        "科目往来核算",
+        "设置>基础数据>往来单位分配",
+        "GL-2-008-1",
+        "问：历史需要初始化的凭证，往来类别核算需要使用哪些具体的单位或人员，分别供哪些公司使用？",
+        "填写“需要/不需要”；需要时填写《往来单位清单》：列明往来单位或人员的编码、名称、类别和分配公司等信息。",
+        "007｜往来单位清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "GL-2-009",
+        "科目权限配置",
+        "总账管理>总账配置>会计科目>科目权限配置",
+        "GL-2-009-1",
+        "问：是否需要限制某些用户使用指定科目？",
+        "填写“需要/不需要”；需要时填写《用户与科目授权清单》：列明公司、受控科目、允许使用的用户和授权范围。",
+        "008｜用户与科目授权清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "GL-3-010",
+        "会计年度",
+        "总账管理>总账配置>会计日历>会计年度",
+        "GL-3-010-1",
+        "问：总账模块上线及历史补录需要初始化哪些会计年度？",
+        "提供需要进行凭证补录以及上线后初始化的年度范围，例如：2025—2030年，具体可填写《会计年度与分配公司清单》。",
+        "009｜会计年度与分配公司清单",
+        "非必填",
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        "GL-3-010-2",
+        "问：哪些期间需开放？调整期怎么设置？",
+        "可按公司填写各月期间状态的要求；说明调整期设在年初或年末及具体日期，明细可填写《会计年度与分配公司清单》。",
+        "009｜会计年度与分配公司清单",
+        "非必填",
+        null,
+        null
+      ],
+      [
+        "GL-4-011",
+        "币种定义",
+        "总账管理>总账配置>币种>币种定义\n设置>公司",
+        "GL-4-011-1",
+        "问：总账需要使用哪些币种，金额保留几位小数？",
+        "提供需要启用的币种、金额小数位数、币种符号及显示位置，可填写《币种及精度清单》。",
+        "010｜币种及精度清单",
+        "非必填",
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        "GL-4-011-2",
+        "问：是否需要进行外币业务核算，汇率按什么标准提供？",
+        "填写“需要/不需要”；需要时填写《外币与各日期汇率清单》：列明外币币种、汇率日期、汇率等信息，",
+        "011｜外币与各日期汇率清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "GL-4-012",
+        "外币重估规则",
+        "总账管理>总账配置>币种>外币重估规则",
+        "GL-4-012-1",
+        "问：期末外币余额是否需要系统重估？",
+        "选择“需要/不需要”，需要时填写《外币重估清单》：列明适用公司、币种、需重估科目等信息，",
+        "012｜外币重估清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "GL-5-013",
+        "辅助核算项",
+        "总账管理>总账配置>辅助核算>辅助核算项",
+        "GL-5-013-1",
+        "问：凭证是否启用辅助核算，启用哪些维度？",
+        "填写“需要/不需要”；需要时填写《辅助项清单》：按公司列明辅助核算项编码、名称、上下级层次及其他信息。常用辅助核算维度有项目、成本中心、资金来源等",
+        "013｜辅助项清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "GL-5-014",
+        "辅助核算方案",
+        "总账管理>总账配置>辅助核算>辅助核算方案",
+        "GL-5-014-1",
+        "问：科目是否需要使用辅助核算方案，需要使用哪些辅助核算方案？",
+        "填写“需要/不需要”；需要时填写《辅助方案清单》：列明公司、科目、辅助方案名称、包含的维度及排列顺序、各维度的起始层级或根项。",
+        "014｜辅助方案清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "GL-6-015",
+        "凭证编码规则",
+        "总账管理>总账配置>凭证>凭证编码",
+        "GL-6-015-1",
+        "问：各公司的凭证按什么规则编号？",
+        "选择“按照期间流水控制/按照凭证来源加期间流水控制”，多科目结构时填写《凭证编号规则》。",
+        "015｜凭证编号规则",
+        "非必填",
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        "GL-6-015-2",
+        "问：预算凭证与财务凭证使用相同编号，还是分别编号？",
+        "选择“财务和预算一套编号/财务和预算分别编号/预算不适用”，多科目结构时填写《凭证编号规则》。",
+        "015｜凭证编号规则",
+        "非必填",
+        null,
+        null
+      ],
+      [
+        "GL-6-016",
+        "凭证来源",
+        "总账管理>总账配置>凭证>凭证来源",
+        "GL-6-016-1",
+        "问：各公司需要哪些凭证来源，默认使用哪个来源，各来源是否需要审批、签字，由谁制单、审核、签字、登账，以及凭证为0是否保存等控制，请提供清单明细？",
+        "填写《凭证来源清单》：按科目结构维度，列明所需的凭证来源编码、名称、对应业务及默认来源，来源对应各环节的责任人员，审核、签字、登账等环节是否必需及各类凭证管理控制明细信息",
+        "016｜凭证来源清单",
+        "必填",
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        "GL-6-016-2",
+        "问：预算凭证来源沿用财务设置，还是单独设置，单独设置需提供流程控制、权限管理、凭证管理具体属性信息？",
+        "选择“沿用财务/单独设置/预算不适用”；单独设置时填写《凭证来源清单》：需列明预算来源、对应人员及流程控制，与财务不同的地方需注明。",
+        "016｜凭证来源清单",
+        "单独设置时必填",
+        null,
+        null
+      ],
+      [
+        "GL-6-017",
+        "凭证类型",
+        "总账管理>总账配置>凭证>凭证类型",
+        "GL-6-017-1",
+        "问：凭证需要使用哪些凭证类型？",
+        "列明凭证类型编码、名称。填写《凭证类型清单》。",
+        "017｜凭证类型清单",
+        "必填",
+        null,
+        null
+      ],
+      [
+        "GL-6-018",
+        "凭证模板",
+        "总账管理>总账配置>凭证>凭证模板",
+        "GL-6-018-1",
+        "问：是否有业务需要使用凭证模板？",
+        "填写“需要/不需要”；需要时提供填写《凭证模板清单》：列明公司、模板名称、适用业务、预设科目及辅助项等明细信息，",
+        "018｜凭证模板清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        "GL-6-018-2",
+        "问：是否有预算业务需要使用凭证模板，如何对应财务模板？",
+        "填写“需要/不需要/预算不适用”；需要时填写《凭证模板清单》：列明预算模板、适用业务、科目辅助、明细或汇总方式及对应财务模板关联关系。",
+        "018｜凭证模板清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "GL-7-019",
+        "银行账户",
+        "总账管理>总账配置>出纳>银行账户",
+        "GL-7-019-1",
+        "问：各公司需要在系统中维护哪些内部银行账户？",
+        "填写“需要/不需要”；需要时填写《内部银行账户清单》：列明账户名称及账号、所属公司、币种、开户银行、对应银行科目和辅助项、是否基本户。",
+        "019｜内部银行账户清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "GL-7-020",
+        "银行对账模板",
+        "总账管理>总账配置>出纳>银行对账模板定义",
+        "GL-7-020-1",
+        "问：各公司是否需要启用系统银行对账？",
+        "填写“需要/不需要”，需要时填写《银行对账模板清单》：提供文件格式、列名及对应内容、日期格式、金额和收付方向的识别规则，",
+        "020｜银行对账模板清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "GL-8-021",
+        "报表项目",
+        "总账管理>总账配置>报表>报表项目",
+        "GL-8-021-1",
+        "问：各公司需要哪些财务报表，是否需要配置报表项目？",
+        "填写“需要/不需要”；需要时填写《报表项目清单》：补充项目层级、取数科目范围、取数方向及零值显示要求。",
+        "021｜报表项目清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "GL-8-022",
+        "ureport报表文件",
+        "设置>开发者>报表>报表配置",
+        "GL-8-022-1",
+        "问：是否有UREPORT报表出具需求，哪些报表需要使用UREPORT模板，有什么查询和输出要求？",
+        "填写“需要/不需要”；需要时填写《报表清单》：按报表列明适用公司、生成方式、模板名称及版本、筛选条件，以及查询、导出和打印要求。",
+        "022｜报表清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "GL-8-023",
+        "报表核算单元",
+        "总账管理>总账配置>报表>报表核算单元",
+        "GL-8-023-1",
+        "问：是否有报表需要单独设置核算单元，如何划分请提供清单？",
+        "填写“需要/不需要”；需要时填写《报表核算单元清单》：列明公司、报表、核算单元名称及层级、包含的科室和变更生效日期。",
+        "023｜报表核算单元清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "GL-8-024",
+        "报表上年数配置",
+        "总账管理>总账配置>报表>报表上年数配置",
+        "GL-8-024-1",
+        "问：年度报表是否需要把部分上年数设为固定值？",
+        "填写“需要/不需要”；需要时填写《报表上年数配置清单》：按报表项目逐项填写公司、年度、科目结构、报表项目、固定上年数及财务确认依据，核对结构和年度适用公司，避免同一组合重复。",
+        "024｜报表上年数配置清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "GL-8-025",
+        "现金流量表项定义",
+        "总账管理>总账配置>报表>现金流量表项定义",
+        "GL-8-025-1",
+        "问：是否需要出具现金流量表，需要哪些现金流项目？",
+        "选择“需要/不需要”；需要时填写《现金流量表项目清单》：列明公司、流入或流出项目、编码和层级。",
+        "025｜现金流量表项目清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "GL-8-026",
+        "现金流量表项科目映射",
+        "总账管理>总账配置>报表>现金流量表项科目映射",
+        "GL-8-026-1",
+        "问：现金收付业务如何归入现金流量项目，具体请提供清单？",
+        "选择“需要/不需要”；需要时填写《现金流量映射清单》：按业务组合使用，列明科目、辅助条件、借贷方向和对应项目，说明退款、内部划转、非现金等特殊规则，",
+        "026｜现金流量映射清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "GL-9-027",
+        "财务与预算科目映射",
+        "总账管理>总账配置>预算会计设置>财务与预算科目映射",
+        "GL-9-027-1",
+        "问：是否需要需要平行记账，财务科目与预算科目如何对应？",
+        "填写“需要/不需要”；需要时填写《财务与预算科目映射表》：列明适用公司、财务科目、预算科目、辅助条件及对应关系。",
+        "027｜财务与预算科目映射表",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "GL-9-028",
+        "差异调节表项定义",
+        "总账管理>总账配置>预算会计设置>差异调节表项定义",
+        "GL-9-028-1",
+        "问：是否需要编制盈余与预算结余差异调节表，需要哪些差异项目？",
+        "填写“需要/不需要”，需要时填写《差异调节项目清单》：列明公司、差异事项、编码、层级和加减方向。",
+        "028｜差异调节项目清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "GL-9-029",
+        "差异调节表科目配置",
+        "总账管理>总账配置>预算会计设置>差异调节表科目配置",
+        "GL-9-029-1",
+        "问：差异调节项目按科目自动归集，还是人工分类？",
+        "选择“自动归集/人工分类”；需自动归集时填写《差异调节科目映射清单》：列明公司、财务科目及对方科目范围、对应差异项目和例外情况。",
+        "029｜差异调节科目映射清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "GL-10-030",
+        "结转项目定义",
+        "总账管理>总账配置>期末>结转项目定义",
+        "GL-10-030-1",
+        "问：各公司月末、年末是否需要进行结转，需要执行哪些结转项目？",
+        "选择“需要/不需要”；需要时填写《结转项目清单》：按公司列明月末及年末项目、执行顺序、前置条件、执行岗位和复核岗位。",
+        "030｜结转项目清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "GL-10-031",
+        "结转模板定义",
+        "总账管理>总账配置>期末>结转模板定义",
+        "GL-10-031-1",
+        "问：是否需要预制凭证结转模板，请提供清单？",
+        "选择“需要/不需要”；需要时填写《结转模板清单》：列明公司、收入、支出、结余科目、资金分类及相关方向、辅助和取数要求等信息。",
+        "031｜结转模板清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "GL-11-032",
+        "通用转账组合",
+        "总账管理>通用转账>通用转账组合",
+        "GL-11-032-1",
+        "问：是否需要使用通用转账及辅助项组合？",
+        "填写“需要/不需要”；需要时填写《通用转账组合清单》：列明公司、使用方案、辅助项组合范围，以及按明细还是汇总处理。",
+        "032｜通用转账组合清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "GL-11-033",
+        "通用转账参数",
+        "总账管理>通用转账>通用转账参数",
+        "GL-11-033-1",
+        "问：是否需要预制通用转账期初参数，如：期初、借贷发生额、累计数还是期末数？",
+        "填写“需要/不需要”；需要时填写《期初通用转账参数清单》：选择所需取数类型，说明适用公司、科目或辅助范围、期间及借贷方向等口径。",
+        "033｜期初通用转账参数清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "GL-11-034",
+        "通用转账模板",
+        "总账管理>通用转账>通用转账模板",
+        "GL-11-034-1",
+        "问：是否需要用通用转账模板生成凭证，哪些业务需要请提供清单？",
+        "填写“需要/不需要”；需要时填写《通用转账模板清单》：列明公司、业务、公式或比例、科目及辅助项、数据来源和凭证状态范围，说明是否包含未登账凭证及如何防止重复执行。",
+        "034｜通用转账模板清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "GL-12-035",
+        "凭证打印模板",
+        "设置>开发者>报表>报表word模板配置",
+        "GL-12-035-1",
+        "问：凭证是否需要打印，有什么版式和归档要求，请提供打印范本？",
+        "填写“需要/不需要”；需要时说明按明细或汇总打印、财务与预算凭证是否关联展示、纸质或电子归档方式，可在附件《凭证打印样张及要求》提供样张。",
+        "035｜凭证打印样张及要求",
+        "非必填",
+        null,
+        null
+      ]
+    ],
+    "merges": [
+      "A13:A14",
+      "A15:A16",
+      "A20:A21",
+      "A22:A23",
+      "A25:A26",
+      "A3:A4",
+      "A5:A6",
+      "B13:B14",
+      "B15:B16",
+      "B20:B21",
+      "B22:B23",
+      "B25:B26",
+      "B3:B4",
+      "B5:B6",
+      "C13:C14",
+      "C15:C16",
+      "C20:C21",
+      "C22:C23",
+      "C25:C26",
+      "C3:C4",
+      "C5:C6"
+    ],
+    "widths": {
+      "A": 11.1458333333333,
+      "B": 11.1458333333333,
+      "C": 21.6666666666667,
+      "D": 13.0763888888889,
+      "E": 33.5833333333333,
+      "F": 46.6597222222222,
+      "G": 24.8611111111111,
+      "H": 13.7152777777778,
+      "I": 30.25,
+      "J": 30.25
+    }
+  },
+  "revision": "d95baa571a64fa31609e099f60a544ef73193041c78e2fe00b942380daf49acc"
+}

@@ -1,0 +1,21 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "dybot-http",
+            "tool": "dy_session_initialize",
+            "input": {
+              "trace_id": "${session_id}",
+              "source": "${source}"
+            },
+            "timeout": 10,
+            "statusMessage": "\u6b63\u5728\u521d\u59cb\u5316\u5f53\u524d\u5de5\u4f5c\u533a\u8c03\u7814\u72b6\u6001"
+          }
+        ]
+      }
+    ]
+  }
+}

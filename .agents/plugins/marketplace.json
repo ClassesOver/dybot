@@ -1,0 +1,20 @@
+{
+  "name": "dybot",
+  "interface": {
+    "displayName": "HRP 项目交付助手"
+  },
+  "plugins": [
+    {
+      "name": "dybot",
+      "source": {
+        "source": "local",
+        "path": "./plugins/dybot"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

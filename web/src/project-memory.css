@@ -1,0 +1,112 @@
+.file-browser .file-browser-project {
+  width: min(320px, 100%);
+  min-width: 0;
+}
+
+.file-browser-content {
+  min-width: 0;
+}
+
+.file-browser-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px 24px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--tb-border);
+}
+
+.file-browser-path {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.file-browser-path .ant-btn { flex: none; }
+.file-browser-path .ant-breadcrumb { min-width: 0; }
+.file-browser-path .ant-breadcrumb ol { align-items: baseline; row-gap: 4px; }
+.file-browser-path .ant-breadcrumb li { max-width: 100%; overflow-wrap: anywhere; }
+.file-browser-path [aria-current] { font-weight: 650; color: var(--tb-ink); }
+
+.file-browser-search.ant-input-affix-wrapper {
+  flex: 0 1 240px;
+  min-width: 0;
+}
+
+.file-browser-search .ant-input-prefix { color: var(--tb-muted); }
+
+.file-browser-entry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.file-browser-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--tb-surface-inset);
+  color: var(--tb-ink-secondary);
+  font-size: 16px;
+}
+
+.file-browser-icon.is-folder { background: #e8f5f2; color: #0d665f; }
+
+.file-browser-entry a,
+.file-browser-entry button,
+.file-browser-path button:not(.ant-btn) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--tb-ink-secondary);
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.file-browser-entry a,
+.file-browser-entry button {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tb-ink);
+  font-weight: 550;
+}
+
+.file-browser-entry a:hover,
+.file-browser-entry button:hover,
+.file-browser-path button:not(.ant-btn):hover { text-decoration: underline; }
+
+.file-browser-table .file-browser-size {
+  width: 108px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.file-browser-table .file-browser-actions { width: 84px; }
+.file-browser-table .file-browser-actions .ant-btn { height: 32px; width: 32px; }
+
+.file-browser-summary {
+  padding: 10px 16px;
+  color: var(--tb-muted);
+  font-size: 12px;
+}
+
+.file-browser-error { padding: 16px; }
+.file-browser-content .ant-empty { margin-block: 36px; }
+
+@media (max-width: 600px) {
+  .file-browser .platform-header .tb-brand { order: -2; }
+  .file-browser .platform-header .tb-header-actions { order: -1; }
+  .file-browser .file-browser-project { width: 100%; }
+  .file-browser-search.ant-input-affix-wrapper { flex: 1 1 100%; }
+  .file-browser-table .file-browser-size { width: 76px; }
+  .file-browser-table .file-browser-actions { width: 56px; }
+}

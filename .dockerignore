@@ -1,0 +1,14 @@
+.git
+.venv
+.pytest_cache
+__pycache__
+*.pyc
+*.db
+code
+code.zip
+web/node_modules
+plugins/**/.venv
+plugins/**/__pycache__
+plugins/**/.pytest_cache
+plugins/**/.env*
+plugins/**/tests

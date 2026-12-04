@@ -1,0 +1,226 @@
+"""Persist Superpowers and HTTP MCP call traces in dybot."""
+
+from contextlib import contextmanager
+from contextvars import ContextVar
+from datetime import datetime, timezone
+from hashlib import sha256
+from time import time
+
+from sqlalchemy import BigInteger, ForeignKey, Index, Integer, JSON, String, and_, case, delete, func, or_, select
+from sqlalchemy.orm import Mapped, Session, mapped_column
+from uuid import uuid4
+
+from dybot.plugin_management.project_data.research_answers import DataScope, ResearchAnswers, ScopeMember
+from dybot.runtime.store import Base, Environment, EnvironmentGrant, User
+
+
+_trace_owner = ContextVar("superpowers_trace_owner", default=None)
+class MCPTraceEvent(Base):
+    __tablename__ = "mcp_trace_events"
+    __table_args__ = (
+        Index("ix_mcp_trace_owner_trace", "username", "trace_id", "created_at_ms"),
+        Index("ix_mcp_trace_scope_created", "scope_id", "created_at_ms"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True,
+                                    autoincrement=True)
+    username: Mapped[str] = mapped_column(ForeignKey("users.username"), index=True)
+    environment_id: Mapped[str | None] = mapped_column(ForeignKey("environments.id"), nullable=True)
+    scope_id: Mapped[str | None] = mapped_column(ForeignKey("plugin_data_scopes.id"), nullable=True)
+    trace_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    event: Mapped[dict] = mapped_column(JSON)
+    created_at_ms: Mapped[int] = mapped_column(BigInteger, default=lambda: int(time() * 1000), index=True)
+
+
+class MCPTrace:
+    def __init__(self, engine):
+        self.engine = engine
+
+    @staticmethod
+    def workspace_id(workspace):
+        from pathlib import Path
+
+        return sha256(str(Path(workspace).resolve()).encode()).hexdigest()[:16]
+
+    @contextmanager
+    def call_context(self, username, environment_id, scope_id):
+        token = _trace_owner.set((username, environment_id, scope_id))
+        try:
+            yield
+        finally:
+            _trace_owner.reset(token)
+
+    def append(self, username, environment_id, scope_id, trace_id, event):
+        from dybot.superpowers.engine.trace import sanitize_trace_event
+
+        safe = sanitize_trace_event(event)
+        for field in ("memory_content", "research_content", "query", "error_detail"):
+            safe.pop(field, None)
+        safe.setdefault("trace_id", trace_id)
+        safe.setdefault("timestamp", datetime.now(timezone.utc).isoformat())
+        with Session(self.engine) as db, db.begin():
+            db.add(MCPTraceEvent(username=username, environment_id=environment_id, scope_id=scope_id,
+                                 trace_id=trace_id, event=safe))
+
+    def start(self, username, environment_id, scope_id, business_description):
+        description = business_description.strip()
+        if not description or len(description) > 200:
+            raise ValueError("Business description must contain 1 to 200 characters")
+        trace_id = f"tr-{uuid4().hex}"
+        self.append(username, environment_id, scope_id, trace_id, {
+            "event": "trace.start", "status": "ok", "business_description": description,
+        })
+        return trace_id
+
+    def has_started(self, username, environment_id, scope_id, trace_id):
+        with Session(self.engine) as db:
+            return db.scalar(select(MCPTraceEvent.id).where(
+                MCPTraceEvent.username == username,
+                MCPTraceEvent.environment_id == environment_id,
+                MCPTraceEvent.scope_id == scope_id,
+                MCPTraceEvent.trace_id == trace_id,
+                MCPTraceEvent.event["event"].as_string() == "trace.start",
+            ).limit(1)) is not None
+
+    def record_call(self, username, environment_id, scope_id, trace_id, tool, status, duration_ms, error_code):
+        event = {"event": "tool.end", "trace_id": trace_id, "tool": tool, "status": status,
+                 "duration_ms": duration_ms}
+        if error_code is not None:
+            event["error_code"] = error_code
+        self.append(username, environment_id, scope_id, trace_id, event)
+
+    def record_http_call(self, username, environment_id, scope_id, trace_id, tool, status, duration_ms,
+                         error_code=None):
+        event = {"event": "http.tool_call", "trace_id": trace_id, "tool": tool, "status": status,
+                 "duration_ms": duration_ms}
+        if error_code is not None:
+            event["error_code"] = error_code
+        self.append(username, environment_id, scope_id, trace_id, event)
+
+    def list(self, username, *, start_ms=None, end_ms=None, environment_id=None, trace_id=None,
+             scope_id=None, limit=500):
+        latest = func.max(MCPTraceEvent.created_at_ms)
+        statement = (
+            select(
+                MCPTraceEvent.environment_id,
+                Environment.name.label("environment_name"),
+                MCPTraceEvent.scope_id,
+                DataScope.project.label("project"),
+                MCPTraceEvent.trace_id,
+                func.max(case(
+                    (MCPTraceEvent.event["event"].as_string() == "trace.start",
+                     MCPTraceEvent.event["business_description"].as_string()),
+                    else_=None,
+                )).label("business_description"),
+                func.min(MCPTraceEvent.created_at_ms).label("first_at_ms"),
+                latest.label("last_at_ms"),
+                func.count(MCPTraceEvent.id).label("event_count"),
+            )
+            .outerjoin(Environment, Environment.id == MCPTraceEvent.environment_id)
+            .outerjoin(DataScope, DataScope.id == MCPTraceEvent.scope_id)
+            .outerjoin(ScopeMember, and_(ScopeMember.scope_id == MCPTraceEvent.scope_id,
+                                         ScopeMember.username == username))
+            .outerjoin(User, User.username == ScopeMember.username)
+            .outerjoin(EnvironmentGrant, and_(EnvironmentGrant.username == username,
+                                              EnvironmentGrant.environment_id == MCPTraceEvent.environment_id))
+            .where(
+                MCPTraceEvent.username == username,
+                MCPTraceEvent.trace_id.is_not(None),
+                or_(
+                    MCPTraceEvent.scope_id.is_(None),
+                    and_(
+                        DataScope.environment_id == MCPTraceEvent.environment_id,
+                        ScopeMember.username == username,
+                        User.active.is_(True),
+                        EnvironmentGrant.environment_id == MCPTraceEvent.environment_id,
+                    ),
+                ),
+            )
+        )
+        if start_ms is not None:
+            statement = statement.where(MCPTraceEvent.created_at_ms >= start_ms)
+        if end_ms is not None:
+            statement = statement.where(MCPTraceEvent.created_at_ms < end_ms)
+        if environment_id is not None:
+            statement = statement.where(MCPTraceEvent.environment_id == environment_id)
+        if trace_id is not None:
+            statement = statement.where(MCPTraceEvent.trace_id == trace_id,
+                                        MCPTraceEvent.scope_id == scope_id)
+            if environment_id is None:
+                statement = statement.where(MCPTraceEvent.environment_id.is_(None))
+        statement = (
+            statement.group_by(
+                MCPTraceEvent.environment_id, Environment.name, MCPTraceEvent.scope_id, DataScope.project,
+                MCPTraceEvent.trace_id,
+            )
+            .order_by(latest.desc())
+            .limit(limit)
+        )
+        with Session(self.engine) as db:
+            return [dict(row._mapping) for row in db.execute(statement)]
+
+    def read(self, username, environment_id, scope_id, trace_id, *, after=0, limit=200, exact_context=False):
+        with Session(self.engine) as db:
+            statement = select(MCPTraceEvent).where(
+                MCPTraceEvent.username == username,
+                MCPTraceEvent.trace_id == trace_id,
+            )
+            if environment_id is not None:
+                statement = statement.where(MCPTraceEvent.environment_id == environment_id)
+            elif exact_context:
+                statement = statement.where(MCPTraceEvent.environment_id.is_(None))
+            if scope_id is not None:
+                statement = statement.where(MCPTraceEvent.scope_id == scope_id)
+            elif environment_id is not None or exact_context:
+                statement = statement.where(MCPTraceEvent.scope_id.is_(None))
+            rows = db.scalars(statement.order_by(MCPTraceEvent.id)
+                              .offset(after).limit(limit)).all()
+            if scope_id is not None and ResearchAnswers._access(db, scope_id, username, environment_id) is None:
+                return []
+            return [dict(row.event, offset=index + after) for index, row in enumerate(rows)]
+
+    def delete(self, username, environment_id, scope_id, trace_id):
+        if not self.list(username, environment_id=environment_id, scope_id=scope_id,
+                         trace_id=trace_id, limit=1):
+            return False
+        statement = delete(MCPTraceEvent).where(
+            MCPTraceEvent.username == username,
+            MCPTraceEvent.trace_id == trace_id,
+        )
+        if environment_id is not None:
+            statement = statement.where(MCPTraceEvent.environment_id == environment_id)
+        else:
+            statement = statement.where(MCPTraceEvent.environment_id.is_(None))
+        if scope_id is not None:
+            statement = statement.where(MCPTraceEvent.scope_id == scope_id)
+        else:
+            statement = statement.where(MCPTraceEvent.scope_id.is_(None))
+        with Session(self.engine) as db, db.begin():
+            result = db.execute(statement)
+            return result.rowcount > 0
+
+    def delete_many(self, username, traces):
+        predicates = []
+        for item in traces:
+            environment_id = item["environment_id"]
+            scope_id = item["scope_id"]
+            trace_id = item["trace_id"]
+            if not self.list(username, environment_id=environment_id, scope_id=scope_id,
+                             trace_id=trace_id, limit=1):
+                continue
+            predicates.append(and_(
+                MCPTraceEvent.username == username,
+                MCPTraceEvent.environment_id.is_(None) if environment_id is None
+                else MCPTraceEvent.environment_id == environment_id,
+                MCPTraceEvent.scope_id.is_(None) if scope_id is None
+                else MCPTraceEvent.scope_id == scope_id,
+                MCPTraceEvent.trace_id == trace_id,
+            ))
+        if not predicates:
+            return 0
+        with Session(self.engine) as db, db.begin():
+            deleted_count = 0
+            for start in range(0, len(predicates), 100):
+                result = db.execute(delete(MCPTraceEvent).where(or_(*predicates[start:start + 100])))
+                deleted_count += result.rowcount
+            return deleted_count

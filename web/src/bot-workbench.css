@@ -1,0 +1,80 @@
+.bot-workbench {
+  min-height: 100vh;
+  background: #f6f8fa;
+}
+
+.bot-header {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+  min-height: 56px;
+  padding: 8px clamp(16px, 3vw, 40px);
+  border-bottom: 1px solid #dce2e9;
+  background: #fff;
+}
+
+.bot-header h1.ant-typography {
+  margin: 0;
+  font-size: 20px;
+  color: #172033;
+}
+
+.bot-header h1 .anticon {
+  color: #2459a9;
+}
+
+.bot-nav,
+.bot-account {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bot-nav a {
+  padding: 6px 8px;
+  color: #455365;
+}
+
+.bot-nav a[aria-current="page"] {
+  border-radius: 4px;
+  background: #eaf2ff;
+  color: #17437e;
+  font-weight: 600;
+}
+
+.bot-account {
+  margin-inline-start: auto;
+}
+
+.bot-account .ant-typography {
+  max-width: 12ch;
+}
+
+.bot-main {
+  max-width: 1600px;
+  margin-inline: auto;
+  padding: 12px clamp(12px, 2vw, 32px) 24px;
+}
+
+.bot-main:has(> .tb-page) {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.bot-main .ant-pro-page-container-children-container {
+  padding-inline: 0;
+}
+
+@media (max-width: 600px) {
+  .bot-header {
+    gap: 4px 12px;
+  }
+
+  .bot-nav {
+    order: 1;
+    flex-basis: 100%;
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "mcpServers": {
+    "dybot-http": {
+      "url": "${DYBOT_MCP_URL}",
+      "headers": {
+        "Authorization": "Bearer ${DYBOT_MCP_TOKEN}"
+      },
+      "env_vars": [
+        "DYBOT_MCP_URL",
+        "DYBOT_MCP_TOKEN"
+      ]
+    },
+    "dybot-memory": {
+      "command": "./mcp-server/start.sh",
+      "args": [],
+      "cwd": ".",
+      "startup_timeout_sec": 60,
+      "env_vars": [
+        "DY_WORKSPACE_ROOT",
+        "DYBOT_MCP_URL",
+        "DYBOT_MCP_TOKEN",
+        "DY_KNOWLEDGE_EMBEDDING_PROVIDER",
+        "DY_KNOWLEDGE_EMBEDDING_URL",
+        "DY_KNOWLEDGE_EMBEDDING_TOKEN",
+        "DY_KNOWLEDGE_EMBEDDING_MODEL",
+        "EMBEDDING_URL",
+        "EMBEDDING_MODEL",
+        "EMBEDDING_TOKEN"
+      ]
+    }
+  }
+}

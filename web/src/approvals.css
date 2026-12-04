@@ -1,0 +1,231 @@
+.approval-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+
+.approval-picker {
+  display: grid;
+  grid-template-columns: auto minmax(140px, 220px) auto minmax(180px, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.approval-picker > .ant-select {
+  min-width: 0;
+}
+
+.approval-picker > label {
+  color: #445166;
+  font-weight: 500;
+}
+
+.approval-editor {
+  border-radius: 8px;
+}
+
+.approval-list-error {
+  margin-top: 12px;
+}
+
+.approval-editor .ant-card-body {
+  min-width: 0;
+}
+
+.approval-editor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin-bottom: 8px;
+}
+
+.approval-editor-header h4.ant-typography {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+
+.approval-editor-header .ant-tag {
+  margin-inline-end: 0;
+}
+
+.approval-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+
+.approval-canvas {
+  display: block;
+  width: 100%;
+  height: clamp(340px, 58vh, 670px);
+  border: 1px solid #dce4ee;
+  border-radius: 8px;
+  background: #f6f8fc;
+}
+
+.approval-canvas-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 8px;
+}
+
+.approval-canvas-workspace.is-editing {
+  grid-template-columns: 136px minmax(0, 1fr) 248px;
+  border: 1px solid #dce4ee;
+  background: #fff;
+}
+
+.approval-canvas-workspace.is-editing .approval-canvas {
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.approval-native-palette,
+.approval-native-properties {
+  min-width: 0;
+  padding: 12px;
+}
+
+.approval-native-palette {
+  border-inline-end: 1px solid #dce4ee;
+}
+
+.approval-native-palette > .ant-typography {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.approval-native-palette .ant-btn {
+  justify-content: flex-start;
+  padding-inline: 4px;
+}
+
+.approval-native-properties {
+  border-inline-start: 1px solid #dce4ee;
+  overflow-wrap: anywhere;
+}
+
+.approval-native-properties > .ant-typography {
+  display: block;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid #dce4ee;
+}
+
+.approval-native-properties .ant-form-item {
+  margin-bottom: 12px;
+}
+
+@media (max-width: 850px) {
+  .approval-canvas-workspace.is-editing {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .approval-native-palette {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    align-items: center;
+    border-inline-end: 0;
+    border-bottom: 1px solid #dce4ee;
+  }
+
+  .approval-native-palette > .ant-typography { margin-bottom: 0; }
+  .approval-native-palette .ant-btn { width: auto; }
+  .approval-native-properties { border-inline-start: 0; border-top: 1px solid #dce4ee; }
+}
+
+.approval-trace-canvas {
+  height: 360px;
+}
+
+.approval-canvas-issues {
+  color: #885117;
+  overflow-wrap: anywhere;
+}
+
+.approval-workbench textarea.approval-json,
+.approval-panel pre {
+  font-family: Consolas, 'Courier New', monospace;
+}
+
+.approval-panel pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.approval-trial-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
+
+.approval-trial-inputs:empty {
+  display: none;
+}
+
+.approval-trial-inputs > label,
+.approval-trial-inputs > .approval-trial-field {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.approval-trial-inputs .ant-select {
+  width: 100%;
+}
+
+.approval-trial-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 12px;
+}
+
+.approval-branch {
+  display: grid;
+  gap: 2px;
+  margin-block: 8px;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid #bacbd4;
+  overflow-wrap: anywhere;
+}
+
+.approval-branch ul {
+  margin: 0;
+  padding-inline-start: 18px;
+}
+
+.approval-branch .ant-tag {
+  margin-inline-start: 6px;
+}
+
+.approval-trial-results details {
+  margin-top: 8px;
+}
+
+.approval-trial-results summary {
+  cursor: pointer;
+  color: #465c78;
+}
+
+@media (max-width: 850px) {
+  .approval-picker {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .approval-picker > button {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+

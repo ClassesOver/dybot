@@ -6,6 +6,7 @@ import os
 import re
 from hashlib import sha256
 from pathlib import Path
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 import httpx
@@ -17,6 +18,16 @@ from dybot.plugin_management.project_data.research_templates import keys
 from dybot.runtime.runner import CheckError, odoo_base_url
 
 MAX_LINE_BYTES = 1024 * 1024
+MAX_ROTATION_STATE_ENTRIES = 500
+
+
+def trace_base_url(url):
+    parsed = urlsplit(url)
+    if (parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+            and parsed.username is None and parsed.password is None
+            and not parsed.query and not parsed.fragment):
+        return url.rstrip("/")
+    return odoo_base_url(url)
 
 
 def trace_metadata(raw):
@@ -65,7 +76,7 @@ def sync_open_trace(client, source_id, log):
         cursor = response.json()["cursor"]
         if cursor < lines[-1]["end"]:
             raise ValueError("Center did not acknowledge the submitted batch")
-        log.seek(lines[-1]["end"])
+        log.seek(max(cursor, lines[-1]["end"]))
 
 
 def sync_rotated_trace(client, source_id, path, state_path):
@@ -92,11 +103,11 @@ def sync_rotated_trace(client, source_id, path, state_path):
         return entry["source_id"]
 
     for candidate in sorted(path.parent.iterdir()):
-        if not pattern.fullmatch(candidate.name):
+        if not pattern.fullmatch(candidate.name) or not candidate.is_file():
             continue
         try:
             log = candidate.open("rb")
-        except FileNotFoundError:
+        except (FileNotFoundError, IsADirectoryError, PermissionError):
             continue
         with log:
             stat = os.fstat(log.fileno())
@@ -138,6 +149,16 @@ def sync_rotated_trace(client, source_id, path, state_path):
             response.raise_for_status()
             entry["unavailable"] = True
             write_atomic(state_path, json.dumps(state).encode())
+    if len(files) > MAX_ROTATION_STATE_ENTRIES:
+        stale_keys = [
+            key for key, item in files.items()
+            if item.get("unavailable") and item.get("generation") not in seen
+        ]
+        overflow = len(files) - MAX_ROTATION_STATE_ENTRIES
+        for key in stale_keys[:overflow]:
+            files.pop(key, None)
+        if stale_keys[:overflow]:
+            write_atomic(state_path, json.dumps(state).encode())
     return cursors
 
 
@@ -151,7 +172,7 @@ def main():
     args = parser.parse_args()
     try:
         token = os.environ[args.token_ref]
-        with httpx.Client(base_url=odoo_base_url(args.endpoint), timeout=30,
+        with httpx.Client(base_url=trace_base_url(args.endpoint), timeout=30,
                           headers={"Authorization": f"Bearer {token}"}) as client:
             if args.rotation_state:
                 print(json.dumps(sync_rotated_trace(client, args.source_id, args.file, args.rotation_state)))

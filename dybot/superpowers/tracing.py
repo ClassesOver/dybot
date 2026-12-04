@@ -51,11 +51,13 @@ class MCPTrace:
             _trace_owner.reset(token)
 
     def append(self, username, environment_id, scope_id, trace_id, event):
-        from dybot.superpowers.engine.trace import sanitize_trace_event
+        from dybot.superpowers.engine.trace import redact, sanitize_trace_event
 
         safe = sanitize_trace_event(event)
-        for field in ("memory_content", "research_content", "query", "error_detail"):
+        for field in ("memory_content", "research_content", "query"):
             safe.pop(field, None)
+        if isinstance(safe.get("error_detail"), str):
+            safe["error_detail"] = redact(safe["error_detail"])[:2000]
         safe.setdefault("trace_id", trace_id)
         safe.setdefault("timestamp", datetime.now(timezone.utc).isoformat())
         with Session(self.engine) as db, db.begin():
@@ -137,10 +139,6 @@ class MCPTrace:
                 ),
             )
         )
-        if start_ms is not None:
-            statement = statement.where(MCPTraceEvent.created_at_ms >= start_ms)
-        if end_ms is not None:
-            statement = statement.where(MCPTraceEvent.created_at_ms < end_ms)
         if environment_id is not None:
             statement = statement.where(MCPTraceEvent.environment_id == environment_id)
         if trace_id is not None:
@@ -148,14 +146,15 @@ class MCPTrace:
                                         MCPTraceEvent.scope_id == scope_id)
             if environment_id is None:
                 statement = statement.where(MCPTraceEvent.environment_id.is_(None))
-        statement = (
-            statement.group_by(
-                MCPTraceEvent.environment_id, Environment.name, MCPTraceEvent.scope_id, DataScope.project,
-                MCPTraceEvent.trace_id,
-            )
-            .order_by(latest.desc())
-            .limit(limit)
+        statement = statement.group_by(
+            MCPTraceEvent.environment_id, Environment.name, MCPTraceEvent.scope_id, DataScope.project,
+            MCPTraceEvent.trace_id,
         )
+        if start_ms is not None:
+            statement = statement.having(latest >= start_ms)
+        if end_ms is not None:
+            statement = statement.having(func.min(MCPTraceEvent.created_at_ms) < end_ms)
+        statement = statement.order_by(latest.desc()).limit(limit)
         with Session(self.engine) as db:
             return [dict(row._mapping) for row in db.execute(statement)]
 
@@ -201,10 +200,15 @@ class MCPTrace:
 
     def delete_many(self, username, traces):
         predicates = []
+        seen = set()
         for item in traces:
             environment_id = item["environment_id"]
             scope_id = item["scope_id"]
             trace_id = item["trace_id"]
+            key = (environment_id, scope_id, trace_id)
+            if key in seen:
+                continue
+            seen.add(key)
             if not self.list(username, environment_id=environment_id, scope_id=scope_id,
                              trace_id=trace_id, limit=1):
                 continue
@@ -219,8 +223,9 @@ class MCPTrace:
         if not predicates:
             return 0
         with Session(self.engine) as db, db.begin():
-            deleted_count = 0
-            for start in range(0, len(predicates), 100):
-                result = db.execute(delete(MCPTraceEvent).where(or_(*predicates[start:start + 100])))
-                deleted_count += result.rowcount
-            return deleted_count
+            deleted_traces = 0
+            for predicate in predicates:
+                result = db.execute(delete(MCPTraceEvent).where(predicate))
+                if result.rowcount > 0:
+                    deleted_traces += 1
+            return deleted_traces

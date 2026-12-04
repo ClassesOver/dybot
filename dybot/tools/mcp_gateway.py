@@ -188,9 +188,11 @@ class MCPGateway:
                 response_body.extend(message.get("body", b""))
             await send(message)
             if message.get("type") == "http.response.body" and not message.get("more_body", False):
-                self._record_http_trace(request_body, response_body, response_status,
-                                        credential, environment_id, data_scope,
-                                        round((monotonic() - started) * 1000))
+                await run_in_threadpool(
+                    self._record_http_trace, request_body, response_body, response_status,
+                    credential, environment_id, data_scope,
+                    round((monotonic() - started) * 1000),
+                )
 
         await self.app(scope, traced_receive, traced_send)
 
@@ -212,13 +214,18 @@ class MCPGateway:
                 continue
             arguments = params.get("arguments")
             trace_id = arguments.get("trace_id") if isinstance(arguments, dict) else None
-            result = by_id.get(item.get("id"), {}).get("result", {})
-            tool_status = "error" if isinstance(result, dict) and result.get("isError") else "ok"
+            response_item = by_id.get(item.get("id"), {})
+            rpc_error = response_item.get("error") if isinstance(response_item, dict) else None
+            result = response_item.get("result", {}) if isinstance(response_item, dict) else {}
+            is_tool_error = rpc_error is not None or (isinstance(result, dict) and bool(result.get("isError")))
+            tool_status = "error" if is_tool_error else "ok"
+            rpc_error_code = rpc_error.get("code") if isinstance(rpc_error, dict) and isinstance(rpc_error.get("code"), int) else None
+            error_code = status_code if status_code != 200 else rpc_error_code
             try:
                 self.trace.record_http_call(
                     credential.username, environment_id, data_scope, trace_id, params["name"],
                     tool_status if status_code == 200 else "error", duration_ms,
-                    error_code=status_code if status_code != 200 else None,
+                    error_code=error_code,
                 )
             except Exception:
                 import logging

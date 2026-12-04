@@ -406,20 +406,20 @@ def _sanitized_env(
     return child
 
 
-def _redact_secrets(content: bytes, secret_values) -> bytes:
+def _redact_secrets(content: bytes, secret_values, *, resolve_env: bool = True) -> bytes:
     for value in secret_values:
-        secret = os.environ.get(value, value)
+        secret = os.environ.get(value, value) if resolve_env else value
         if secret:
             encoded = secret.encode("utf-8")
             content = content.replace(encoded, b"*" * len(encoded))
     return content
 
 
-def _secret_overlap(secret_values) -> int:
+def _secret_overlap(secret_values, *, resolve_env: bool = True) -> int:
     return max((
         len(secret.encode("utf-8"))
         for value in secret_values
-        if (secret := os.environ.get(value, value))
+        if (secret := (os.environ.get(value, value) if resolve_env else value))
     ), default=0)
 
 
@@ -462,6 +462,7 @@ def execute_odoo_e2e_pytest(
     trace: tuple[str, str] | None = None,
     timeout: int = E2E_PYTEST_TIMEOUT,
     log: bytearray | None = None,
+    log_lock=None,
     junit: bytearray | None = None,
     rpc_calls: list[dict] | None = None,
     extra_artifacts: dict[str, bytes] | None = None,
@@ -561,9 +562,20 @@ def execute_odoo_e2e_pytest(
             command, cwd=str(work_dir), env=child_env,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=os.name != "nt",
         ) as process:
+            def _append_log(data: bytes, capture_limit: int):
+                if log_lock is not None:
+                    with log_lock:
+                        remaining = max(0, capture_limit - len(log))
+                        if remaining:
+                            log.extend(data[:remaining])
+                else:
+                    remaining = max(0, capture_limit - len(log))
+                    if remaining:
+                        log.extend(data[:remaining])
+
             def capture():
-                capture_limit = MAX_PYTEST_LOG_BYTES + _secret_overlap(secret_values)
-                overlap = _secret_overlap(secret_values)
+                overlap = _secret_overlap(secret_values, resolve_env=False)
+                capture_limit = MAX_PYTEST_LOG_BYTES + overlap
                 pending = bytearray()
                 for block in iter(lambda: process.stdout.read(8192), b""):
                     if log is None:
@@ -571,22 +583,15 @@ def execute_odoo_e2e_pytest(
                     pending.extend(block)
                     if overlap and len(pending) > overlap:
                         flush_len = len(pending) - overlap
-                        redacted = _redact_secrets(bytes(pending), secret_values)
-                        safe = redacted[:flush_len]
-                        remaining = max(0, capture_limit - len(log))
-                        if remaining:
-                            log.extend(safe[:remaining])
-                        del pending[:flush_len]
+                        redacted = _redact_secrets(bytes(pending), secret_values, resolve_env=False)
+                        _append_log(redacted[:flush_len], capture_limit)
+                        pending[:] = redacted[flush_len:]
                     elif not overlap:
-                        remaining = max(0, capture_limit - len(log))
-                        if remaining:
-                            log.extend(bytes(pending)[:remaining])
+                        _append_log(bytes(pending), capture_limit)
                         pending.clear()
                 if log is not None and pending:
-                    redacted = _redact_secrets(bytes(pending), secret_values)
-                    remaining = max(0, capture_limit - len(log))
-                    if remaining:
-                        log.extend(redacted[:remaining])
+                    redacted = _redact_secrets(bytes(pending), secret_values, resolve_env=False)
+                    _append_log(redacted, capture_limit)
 
             reader = Thread(target=capture)
             reader.start()
@@ -620,14 +625,21 @@ def execute_odoo_e2e_pytest(
                         rpc_calls.append(parsed)
 
         if log is not None:
-            redacted_log = _redact_secrets(bytes(log), secret_values)
-            log.clear()
-            log.extend(redacted_log[:MAX_PYTEST_LOG_BYTES])
+            if log_lock is not None:
+                with log_lock:
+                    redacted_log = _redact_secrets(bytes(log), secret_values, resolve_env=False)
+                    log.clear()
+                    log.extend(redacted_log[:MAX_PYTEST_LOG_BYTES])
+            else:
+                redacted_log = _redact_secrets(bytes(log), secret_values, resolve_env=False)
+                log.clear()
+                log.extend(redacted_log[:MAX_PYTEST_LOG_BYTES])
 
         if not cancelled and junit is not None and junit_path.exists():
             with junit_path.open("rb") as output:
                 junit.extend(_redact_secrets(
-                    output.read(MAX_PYTEST_REPORT_BYTES + _secret_overlap(secret_values) + 1), secret_values,
+                    output.read(MAX_PYTEST_REPORT_BYTES + _secret_overlap(secret_values, resolve_env=False) + 1),
+                    secret_values, resolve_env=False,
                 )[:MAX_PYTEST_REPORT_BYTES + 1])
 
         if extra_artifacts is not None and artifacts_dir.exists():
@@ -639,7 +651,7 @@ def execute_odoo_e2e_pytest(
                     continue
                 content = path.read_bytes()[:512 * 1024]
                 if path.suffix.lower() in (".txt", ".log", ".json", ".html", ".xml", ".csv"):
-                    content = _redact_secrets(content, secret_values)[:512 * 1024]
+                    content = _redact_secrets(content, secret_values, resolve_env=False)[:512 * 1024]
                 extra_artifacts[path.name] = content
 
         return e2e_receipt(exit_code, digest, cancelled=cancelled)

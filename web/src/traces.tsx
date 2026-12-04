@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { RangePickerProps } from 'antd/es/date-picker'
 import { Alert, App, Button, Collapse, DatePicker, Drawer, Popconfirm, Select, Space, Typography } from 'antd'
 import { DeleteOutlined, HistoryOutlined, ReloadOutlined } from '@ant-design/icons'
-import { request, type Environment } from './client'
+import { request, type Environment, type Session } from './client'
 import { CodeChip, StatusPill } from './workbench-ui'
 import { ScrollTable, PageLoading, PlatformHeader, SimpleEmpty } from './platform-ui'
 
@@ -52,7 +52,7 @@ function statusTone(status?: string) {
   return 'neutral' as const
 }
 
-export function TraceRecords({ environments }: { environments: Environment[] }) {
+export function TraceRecords({ environments, session }: { environments: Environment[]; session: Session }) {
   const { message } = App.useApp()
   const [items, setItems] = useState<TraceSummary[]>([])
   const [loading, setLoading] = useState(true)
@@ -187,7 +187,7 @@ export function TraceRecords({ environments }: { environments: Environment[] }) 
     {
       title: '状态', dataIndex: 'status', width: 110,
       render: (value: string | undefined, row: TraceEvent) => {
-        const endEvent = row.event === 'tool.start'
+        const endEvent = row.event === 'tool.start' && row.span_id
           ? events.find(event => event.event === 'tool.end' && event.span_id === row.span_id)
           : undefined
         const status = endEvent?.status ?? value
@@ -197,7 +197,7 @@ export function TraceRecords({ environments }: { environments: Environment[] }) 
     {
       title: '耗时', dataIndex: 'duration_ms', width: 90,
       render: (value: number | undefined, row: TraceEvent) => {
-        const endEvent = row.event === 'tool.start'
+        const endEvent = row.event === 'tool.start' && row.span_id
           ? events.find(event => event.event === 'tool.end' && event.span_id === row.span_id)
           : undefined
         const duration = endEvent?.duration_ms ?? value
@@ -211,7 +211,10 @@ export function TraceRecords({ environments }: { environments: Environment[] }) 
     if (row.environment_id) query.set('environment_id', row.environment_id)
     if (row.scope_id) query.set('scope_id', row.scope_id)
     try {
-      await request<void>(`/superpowers/traces/${encodeURIComponent(row.trace_id)}?${query}`, { method: 'DELETE' })
+      await request<void>(`/superpowers/traces/${encodeURIComponent(row.trace_id)}?${query}`, {
+        method: 'DELETE',
+        headers: { 'X-CSRF-Token': session.csrf_token },
+      })
       setRefreshVersion(value => value + 1)
       if (selectedTrace && selectedTrace.trace_id === row.trace_id
         && selectedTrace.environment_id === row.environment_id && selectedTrace.scope_id === row.scope_id) {
@@ -229,13 +232,17 @@ export function TraceRecords({ environments }: { environments: Environment[] }) 
     try {
       const result = await request<{ deleted_count: number }>('/superpowers/traces', {
         method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token },
         body: JSON.stringify({ traces: selectedRows.map(row => ({
           trace_id: row.trace_id,
           environment_id: row.environment_id,
           scope_id: row.scope_id,
         })) }),
       })
+      if (selectedTrace && selectedRows.some(row => row.trace_id === selectedTrace.trace_id
+        && row.environment_id === selectedTrace.environment_id && row.scope_id === selectedTrace.scope_id)) {
+        setSelectedTrace(undefined)
+      }
       setSelectedTraceKeys([])
       setRefreshVersion(value => value + 1)
       message.success(`已删除 ${result.deleted_count} 条跟踪记录`)
@@ -279,7 +286,7 @@ export function TraceRecords({ environments }: { environments: Environment[] }) 
       <Button size="small" icon={<ReloadOutlined />} loading={loading} onClick={() => setRefreshVersion(value => value + 1)}>刷新</Button>
     </>} />
     {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
-    {loading && items.length === 0 ? <PageLoading /> : groups.length === 0
+    {loading && items.length === 0 ? <PageLoading /> : items.length === 0
       ? <div className="tb-panel tb-panel-body"><SimpleEmpty description={environmentId || dateRange ? '所选条件下没有跟踪记录' : '暂无跟踪记录'} />
         {(environmentId || dateRange) && <Button size="small" onClick={() => { setEnvironmentId(undefined); setDateRange(null) }}>重置筛选</Button>}
       </div>

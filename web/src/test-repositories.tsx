@@ -1,7 +1,8 @@
+import { ScrollTable, SimpleEmpty } from './platform-ui'
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Alert, App, Button, Checkbox, Descriptions, Dropdown, Empty, Form, Input, InputNumber, Modal, Popconfirm, Select,
-  Space, Spin, Table, Tooltip, Typography,
+  Alert, App, Button, Checkbox, Descriptions, Dropdown, Form, Input, InputNumber, Modal, Popconfirm, Select,
+  Space, Spin, Tooltip, Typography,
 } from 'antd'
 import {
   BellOutlined, CheckOutlined, EditOutlined, PlayCircleOutlined, PlusOutlined, SearchOutlined,
@@ -63,7 +64,7 @@ type WorkflowAnalytics = {
   p95_duration_ms: number | null
   trend: { batch_id: string; conclusion: string; duration_ms: number | null }[]
   flaky_tests: {
-    environment_id: string; kind: string; case_id: string | null; assertion_id: string | null
+    environment_id: string; script_id: string; kind: string; case_id: string | null; assertion_id: string | null
     test_name: string | null; runs: number; flips: number; failures: number
   }[]
 }
@@ -558,7 +559,7 @@ export function TestRepositories({
 
         {visibleScripts.length === 0 ? (
           <div style={{ padding: '44px 16px' }}>
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={
+            <SimpleEmpty description={
               caseScripts.length === 0 ? '该用例暂无关联脚本'
                 : query ? '没有匹配的脚本' : '没有符合所选状态的脚本'
             }>
@@ -568,7 +569,7 @@ export function TestRepositories({
                 scriptForm.resetFields()
                 setNewScriptOpen(true)
               }}>新建首个脚本</Button>}
-            </Empty>
+            </SimpleEmpty>
           </div>
         ) : (
           <div className="tb-case-list">
@@ -684,7 +685,7 @@ export function TestRepositories({
 
         <div className="tb-ide-inspector-body" style={{ display: 'flex', flexDirection: 'column' }}>
           {!selectedPath ? (
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="从左侧选择或新建自动化脚本，直接在此预览与在线编辑源码" />
+            <SimpleEmpty description="从左侧选择或新建自动化脚本，直接在此预览与在线编辑源码" />
           ) : (
             <Spin spinning={sourceLoading}>
               {inlineEditing ? (
@@ -740,7 +741,7 @@ export function TestRepositories({
 
         {workflows.length === 0 ? (
           <div style={{ padding: '44px 16px' }}>
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
+            <SimpleEmpty
               description={activeScripts.length ? '暂无 CI 工作流' : '请先在「自动化脚本」创建至少一个脚本'}>
               {canEditScripts && activeScripts.length > 0 && (
                 <Button size="small" type="primary" icon={<ThunderboltOutlined />} loading={busy}
@@ -748,7 +749,7 @@ export function TestRepositories({
                   一键生成全量回归巡检
                 </Button>
               )}
-            </Empty>
+            </SimpleEmpty>
           </div>
         ) : (
           <div className="tb-case-list" style={{ flex: 1 }}>
@@ -831,7 +832,7 @@ export function TestRepositories({
 
         <div className="tb-ide-inspector-body" key={workflowId}>
           {!workflow ? (
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="选择左侧工作流或点击「一键巡检」自动生成回归工作流" />
+            <SimpleEmpty description="选择左侧工作流或点击「一键巡检」自动生成回归工作流" />
           ) : <>
             <div className="tb-meta-grid">
               <div className="tb-meta-cell">
@@ -895,7 +896,7 @@ export function TestRepositories({
               </div>
             )}
 
-            <Table rowKey="id" size="small" dataSource={history} scroll={{ x: 680 }} pagination={{ pageSize: 8, hideOnSinglePage: true }}
+            <ScrollTable rowKey="id" size="small" dataSource={history} scroll={{ x: 680 }} pagination={{ pageSize: 8, hideOnSinglePage: true }}
               locale={{ emptyText: '尚无执行记录，点击右上角「运行工作流」一键触发执行' }}
               columns={[
                 { title: '批次', render: (_, row) => <Button type="link" size="small" style={{ paddingInline: 0 }} onClick={() => onOpenRun(row.id)}><span className="tb-rev-chip">{row.id.slice(0, 10)}</span></Button> },
@@ -1071,8 +1072,8 @@ export function TestRepositories({
 
     <Modal className="environment-form-modal" title={`告警投递记录 · ${workflow?.name ?? ''}`} open={deliveriesOpen}
       onCancel={() => setDeliveriesOpen(false)} footer={null} width={760}>
-      <Table<WebhookDelivery> rowKey="id" size="small" loading={deliveriesLoading} dataSource={deliveries}
-        pagination={{ pageSize: 10, hideOnSinglePage: true }} locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无告警投递记录" /> }} columns={[
+      <ScrollTable<WebhookDelivery> rowKey="id" size="small" loading={deliveriesLoading} dataSource={deliveries}
+        pagination={{ pageSize: 10, hideOnSinglePage: true }} locale={{ emptyText: <SimpleEmpty description="暂无告警投递记录" /> }} columns={[
           {
             title: '事件', dataIndex: 'event', render: v => (
               <StatusPill tone={v === 'workflow_recovered' ? 'passed' : v === 'workflow_reconciling' ? 'warn' : v === 'workflow_test' ? 'running' : 'failed'} dot={false}>

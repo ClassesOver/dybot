@@ -21,24 +21,26 @@ from dybot.plugin_management.releases import PluginReleases
 from dybot.plugin_management.routes import register_plugin_routes
 from dybot.plugin_management.project_data.project_memory import ProjectMemory
 from dybot.plugin_management.tracing.remote_trace import RemoteTrace
+from dybot.superpowers.routes import register_superpowers_routes
+from dybot.superpowers.tracing import MCPTrace
 from dybot.plugin_management.project_data.research_answers import ResearchAnswers
 from dybot.plugin_management.project_data.research_templates import ResearchTemplates
 from dybot.plugin_management.project_data.research_workbooks import ResearchWorkbooks
 from dybot.runtime.store import RequestConflict, Store
 from dybot.envs_management.routes import register_environment_routes
 from dybot.testbot.batches import Batches
-from dybot.testbot.cases import Cases
+from dybot.testbot.case_store import Cases
 from dybot.testbot.routes import register_testbot_routes
 from dybot.testbot.scheduler import TestbotScheduler
 from dybot.tools import FunctionCallingService
 from dybot.tools.mcp_gateway import MCPGateway, bound_environment, mcp_binding, mcp_data_scope, mcp_user
-from dybot.wkfbot.drafts import Drafts
-from dybot.wkfbot.routes import register_wkfbot_routes
+from dybot.wkf.drafts import Drafts
+from dybot.wkf.routes import register_wkf_routes
 from dybot.plugin_management.workspace.backup import WorkspaceBackups
 from dybot.plugin_management.workspace.restore import WorkspaceRestore
 from dybot.routes.artifacts import register_artifact_routes
 from dybot.routes.catalog import register_catalog_routes
-from dybot.routes.runtime import CheckRequest, RunResult, register_runtime_routes
+from dybot.routes.runtime import RunResult, register_runtime_routes
 from dybot.routes.session import COOKIE, register_session_routes
 
 
@@ -53,6 +55,7 @@ def create_app(store=None, *, function_calling: FunctionCallingService | None = 
     backups = WorkspaceBackups(store.engine)
     restores = WorkspaceRestore(store.engine)
     trace = RemoteTrace(store.engine)
+    mcp_trace = MCPTrace(store.engine)
     plugin_drafts = PluginDrafts(store.engine)
     plugin_releases = PluginReleases(store.engine)
     plugin_deployments = PluginDeployments(store.engine)
@@ -63,7 +66,8 @@ def create_app(store=None, *, function_calling: FunctionCallingService | None = 
 
     gateway = MCPGateway(
         identify=store.identify, catalog=catalog, resolve_plugin=plugin_deployments.resolve,
-        scope_environment=answers.scope_environment, function_calling=function_calling,
+        scope_for_environment=answers.scope_for_environment,
+        function_calling=function_calling, trace=mcp_trace,
     )
     mcp = gateway.server
     scheduler = TestbotScheduler.from_env(batches)
@@ -94,6 +98,10 @@ def create_app(store=None, *, function_calling: FunctionCallingService | None = 
             raise HTTPException(403, "Invalid CSRF token")
         return credential
 
+    @app.get("/api/mcp/config")
+    def web_mcp_config(credential=Depends(web_user)):
+        return {"public_host": os.getenv("DYBOT_PUBLIC_HOST", "").strip().rstrip("/")}
+
     def environment_admin(credential=Depends(web_user)):
         if not store.is_environment_admin(credential.username):
             raise HTTPException(403, "Environment administrator permission required")
@@ -123,7 +131,7 @@ def create_app(store=None, *, function_calling: FunctionCallingService | None = 
             raise ValueError("Artifact not found")
         return item[1]
 
-    register_wkfbot_routes(
+    register_wkf_routes(
         app, mcp, drafts=drafts,
         web_user=web_user, web_write=web_write, mcp_user=mcp_user, bound_environment=bound_environment,
     )
@@ -139,6 +147,8 @@ def create_app(store=None, *, function_calling: FunctionCallingService | None = 
         web_user=web_user, web_write=web_write, file_user=file_user,
         mcp_user=mcp_user, bound_environment=bound_environment, mcp_data_scope=mcp_data_scope,
     )
+    register_superpowers_routes(app, mcp, engine=store.engine, trace=mcp_trace, web_user=web_user,
+                                identify=store.identify)
 
     register_catalog_routes(
         app, catalog=catalog, plugin_deployments=plugin_deployments, web_user=web_user,
@@ -173,26 +183,6 @@ def create_app(store=None, *, function_calling: FunctionCallingService | None = 
         return [row for row in rows if row["id"] == environment_id] if environment_id else rows
 
     @mcp.tool()
-    def environment_check_start(request_id: str, environment_id: str | None = None) -> RunResult:
-        """Queue an idempotent read-only Odoo connection check."""
-        binding = mcp_binding.get()
-        if environment_id is None:
-            environment_id = bound_environment()
-        if environment_id is None:
-            raise ValueError("Environment ID is required")
-        if bound_environment() not in (None, environment_id):
-            raise ValueError("Environment does not match connection binding")
-        CheckRequest(request_id=request_id)
-        try:
-            run = store.start_check(mcp_user.get(), environment_id, request_id,
-                                    binding_id=binding[0] if binding else None)
-        except RequestConflict:
-            raise ValueError("Request ID already used for a different environment or binding")
-        if run is None:
-            raise ValueError("Environment not found")
-        return RunResult.model_validate(run)
-
-    @mcp.tool()
     def mcp_tool_collection_start(data: CollectionRequest) -> RunResult:
         """Queue collection of operator-approved output fields from a private MCP tool."""
         if mcp_data_scope.get() is not None:
@@ -215,6 +205,13 @@ def create_app(store=None, *, function_calling: FunctionCallingService | None = 
 
     app.add_route("/mcp", gateway, methods=["GET", "POST", "DELETE"])
 
+    class GroupedMCPRoute:
+        async def __call__(self, scope, receive, send):
+            rewritten = {**scope, "path": "/mcp", "raw_path": b"/mcp"}
+            await gateway(rewritten, receive, send, use_environment_project=scope["path"].endswith("/dybot/mcp"))
+
+    app.add_route("/{prefix:path}/mcp", GroupedMCPRoute(), methods=["GET", "POST", "DELETE"])
+
     frontend = Path(os.getenv("DYBOT_WEB_DIST", "web/dist"))
     if (frontend / "index.html").is_file() and (frontend / "assets").is_dir():
         app.mount("/assets", StaticFiles(directory=frontend / "assets"), name="assets")
@@ -226,12 +223,16 @@ def create_app(store=None, *, function_calling: FunctionCallingService | None = 
         @app.get("/approvals/", include_in_schema=False)
         @app.get("/environments", include_in_schema=False)
         @app.get("/environments/", include_in_schema=False)
-        @app.get("/settings/mcp", include_in_schema=False)
-        @app.get("/settings/mcp/", include_in_schema=False)
+        @app.get("/users", include_in_schema=False)
+        @app.get("/users/", include_in_schema=False)
+        @app.get("/traces", include_in_schema=False)
+        @app.get("/traces/", include_in_schema=False)
+        @app.get("/project-memory", include_in_schema=False)
+        @app.get("/project-memory/", include_in_schema=False)
+        @app.get("/mcp/manage", include_in_schema=False)
+        @app.get("/mcp/manage/", include_in_schema=False)
         @app.get("/wkf", include_in_schema=False)
         @app.get("/wkf/", include_in_schema=False)
-        @app.get("/wkfbot", include_in_schema=False)
-        @app.get("/wkfbot/", include_in_schema=False)
         @app.get("/testbot", include_in_schema=False)
         @app.get("/testbot/", include_in_schema=False)
         def workbench():

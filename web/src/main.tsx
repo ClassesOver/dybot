@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  Alert, App, Avatar, Button, Card, ConfigProvider, Drawer, Empty, Form, Input, Layout,
+  Alert, App, Avatar, Button, Card, ConfigProvider, Drawer, Form, Input, Layout,
   Skeleton, Spin, Statistic, Tooltip, Typography,
 } from 'antd'
 import {
@@ -12,16 +12,20 @@ import zhCN from 'antd/locale/zh_CN'
 import 'antd/dist/reset.css'
 import { request, type Environment, type Run, type Session } from './client'
 import { EnvironmentsManagement } from './envs-management'
+import { UsersManagement } from './users-management'
 import { requestWorkbenchNavigation } from './navigation'
 import { AppSidebar, BrandMark, getPageMeta, pages, SidebarToggleIcon, type PageKey } from './sidebar'
 import { StatusPill } from './workbench-ui'
+import { PageLoading, SimpleEmpty } from './platform-ui'
 import './bot-workbench.css'
 import './workbench.css'
 import './testbot.css'
 
-const Approvals = lazy(() => import('./wkfbot').then(module => ({ default: module.Approvals })))
+const Approvals = lazy(() => import('./wkf').then(module => ({ default: module.Approvals })))
 const Testbot = lazy(() => import('./testbot').then(module => ({ default: module.Testbot })))
 const McpCatalog = lazy(() => import('./mcp-catalog').then(module => ({ default: module.McpCatalog })))
+const TraceRecords = lazy(() => import('./traces').then(module => ({ default: module.TraceRecords })))
+const ProjectMemory = lazy(() => import('./project-memory'))
 
 type BatchSummary = {
   id: string
@@ -55,6 +59,11 @@ function getGreeting(): string {
   if (hour < 14) return '中午好'
   if (hour < 18) return '下午好'
   return '晚上好'
+}
+
+function logoutFromWorkbench(logout: () => void) {
+  if (!requestWorkbenchNavigation()) return
+  logout()
 }
 
 function Overview({ environments, onNavigate, session }: {
@@ -100,7 +109,7 @@ function Overview({ environments, onNavigate, session }: {
     <div className="overview-content-grid">
       <Card className="overview-card" title="最近的测试批次" extra={<Button type="link" onClick={() => onNavigate('/testbot')}>查看全部</Button>}>
         {batches === undefined ? <Skeleton active paragraph={{ rows: 4 }} /> : batches.length === 0
-          ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="还没有测试批次" />
+          ? <SimpleEmpty description="还没有测试批次" />
           : <div className="recent-batches">{batches.slice(0, 6).map(batch => <button className="recent-batch" key={batch.id} onClick={() => onNavigate('/testbot', batch.id)}>
             <span className="recent-batch-icon"><ExperimentOutlined /></span>
             <span className="recent-batch-copy"><strong>测试批次</strong><small>{new Date(batch.created_at * 1000).toLocaleString('zh-CN')} · {batch.submitted_by}</small></span>
@@ -113,7 +122,7 @@ function Overview({ environments, onNavigate, session }: {
       <Card className="overview-card quick-actions-card" title="快捷入口">
         <button className="quick-action" onClick={() => onNavigate('/testbot')}><span className="quick-action-icon green"><SafetyCertificateOutlined /></span><span><strong>测试中心</strong><small>管理用例、工作流和运行记录</small></span><span className="quick-arrow">→</span></button>
         <button className="quick-action" onClick={() => onNavigate('/environments')}><span className="quick-action-icon blue"><DatabaseOutlined /></span><span><strong>环境管理</strong><small>管理 Odoo 连接、访问授权与连通性检查</small></span><span className="quick-arrow">→</span></button>
-        <button className="quick-action" onClick={() => onNavigate('/settings/mcp')}><span className="quick-action-icon purple"><ApiOutlined /></span><span><strong>MCP 管理</strong><small>查看已注册 MCP 服务、工具清单与接入配置</small></span><span className="quick-arrow">→</span></button>
+        <button className="quick-action" onClick={() => onNavigate('/mcp/manage')}><span className="quick-action-icon purple"><ApiOutlined /></span><span><strong>MCP服务</strong><small>查看已注册 MCP 服务、工具清单与接入配置</small></span><span className="quick-arrow">→</span></button>
       </Card>
     </div>
   </div>
@@ -161,7 +170,7 @@ function Workbench({ session, logout }: { session: Session; logout: () => void }
   const [environmentVersion, setEnvironmentVersion] = useState(0)
   const [serviceHealthy, setServiceHealthy] = useState<boolean>()
   const { group: currentGroup, item: current } = getPageMeta(page)
-  const pageNeedsEnvironments = ['/home', '/approvals', '/testbot', '/environments'].includes(page)
+  const pageNeedsEnvironments = ['/home', '/approvals', '/testbot', '/environments', '/traces'].includes(page)
   const previousLocation = useRef(window.location.pathname + window.location.search)
 
   useEffect(() => {
@@ -234,11 +243,6 @@ function Workbench({ session, logout }: { session: Session; logout: () => void }
     setMobileOpen(false)
   }
 
-  function handleLogout() {
-    if (!requestWorkbenchNavigation()) return
-    logout()
-  }
-
   return <Layout className="app-layout">
     <Drawer rootClassName="mobile-nav-drawer" placement="left" width={268} open={mobileOpen}
       onClose={() => setMobileOpen(false)} title={null} closeIcon={null}>
@@ -248,6 +252,7 @@ function Workbench({ session, logout }: { session: Session; logout: () => void }
         collapsed={false}
         serviceHealthy={serviceHealthy}
         environmentCount={environments.length}
+        canManageUsers={Boolean(session.environment_admin)}
         onNavigate={choosePage}
         onCloseMobile={() => setMobileOpen(false)}
       />
@@ -259,6 +264,7 @@ function Workbench({ session, logout }: { session: Session; logout: () => void }
         collapsed={collapsed}
         serviceHealthy={serviceHealthy}
         environmentCount={environments.length}
+        canManageUsers={Boolean(session.environment_admin)}
         onNavigate={navigate}
         onToggleCollapse={toggleCollapsed}
       />
@@ -300,17 +306,20 @@ function Workbench({ session, logout }: { session: Session; logout: () => void }
             <Avatar size={26}>{session.username.slice(0, 1).toUpperCase()}</Avatar>
             <span className="account-name">{session.username}</span>
           </div>
-          <Button className="topbar-logout" type="text" aria-label="退出" icon={<LogoutOutlined />} onClick={() => void handleLogout()}>退出</Button>
+          <Button className="topbar-logout" type="text" aria-label="退出" icon={<LogoutOutlined />} onClick={() => logoutFromWorkbench(logout)}>退出</Button>
         </div>
       </Layout.Header>
-      <Layout.Content className={['/testbot', '/environments', '/settings/mcp'].includes(page) ? 'app-content app-content-flush' : 'app-content'}>
+      <Layout.Content className={['/testbot', '/mcp/manage', '/environments', '/traces', '/project-memory'].includes(page) ? 'app-content app-content-flush' : 'app-content'}>
         {error && pageNeedsEnvironments && <Alert showIcon type="error" message="环境列表加载失败" description={error} action={<Button onClick={() => setEnvironmentVersion(value => value + 1)}>重试</Button>} style={{ marginBottom: 20 }} />}
-        {loading && pageNeedsEnvironments ? <div className="page-loading"><Spin size="large" /></div>
+        {loading && pageNeedsEnvironments ? <PageLoading />
           : page === '/home' ? <Overview environments={environments} onNavigate={navigate} session={session} />
-            : page === '/approvals' ? <Suspense fallback={<div className="page-loading"><Spin size="large" /></div>}><Approvals session={session} environments={environments} /></Suspense>
-              : page === '/testbot' ? <Suspense fallback={<div className="page-loading"><Spin size="large" /></div>}><Testbot session={session} environments={environments} request={request} /></Suspense>
-                : page === '/settings/mcp' ? <Suspense fallback={<div className="page-loading"><Spin size="large" /></div>}><McpCatalog /></Suspense>
-                  : <EnvironmentsPage session={session} environments={environments} onChanged={() => setEnvironmentVersion(value => value + 1)} run={checkRun} setRun={setCheckRun} />}
+            : page === '/approvals' ? <Suspense fallback={<PageLoading />}><Approvals session={session} environments={environments} /></Suspense>
+              : page === '/testbot' ? <Suspense fallback={<PageLoading />}><Testbot session={session} environments={environments} request={request} /></Suspense>
+                : page === '/mcp/manage' ? <Suspense fallback={<PageLoading />}><McpCatalog /></Suspense>
+                  : page === '/traces' ? <Suspense fallback={<PageLoading />}><TraceRecords environments={environments} /></Suspense>
+                  : page === '/project-memory' ? <Suspense fallback={<PageLoading />}><ProjectMemory /></Suspense>
+                    : page === '/users' && session.environment_admin ? <UsersManagement session={session} />
+                    : <EnvironmentsPage session={session} environments={environments} onChanged={() => setEnvironmentVersion(value => value + 1)} run={checkRun} setRun={setCheckRun} />}
       </Layout.Content>
     </Layout>
   </Layout>
@@ -333,21 +342,17 @@ function BotWorkbench({ session, logout }: { session: Session; logout: () => voi
       .catch((reason: Error) => { if (!controller.signal.aborted) setError(reason.message) })
     return () => controller.abort()
   }, [attempt])
-  function handleLogout() {
-    if (!requestWorkbenchNavigation()) return
-    logout()
-  }
   return <div className="bot-workbench">
     <header className="bot-header"><Typography.Title level={1}><ApartmentOutlined /> {botPages.wkf.title}</Typography.Title>
       <nav className="bot-nav" aria-label="切换工作台">{(Object.keys(botPages) as Bot[]).map(name => <a key={name} href={'/' + name} aria-current={name === 'wkf' ? 'page' : undefined}>{botPages[name].title}</a>)}</nav>
-      <div className="bot-account"><Typography.Text ellipsis title={session.username}>{session.username}</Typography.Text><Button type="text" onClick={handleLogout}>退出</Button></div>
+      <div className="bot-account"><Typography.Text ellipsis title={session.username}>{session.username}</Typography.Text><Button type="text" onClick={() => logoutFromWorkbench(logout)}>退出</Button></div>
     </header>
     <main className="bot-main">{error ? <Alert type="error" showIcon message={error} action={<Button onClick={() => { setError(undefined); setAttempt(value => value + 1) }}>重试</Button>} />
       : environments ? <Suspense fallback={<Spin />}><Approvals session={session} environments={environments} /></Suspense> : <Spin />}</main>
   </div>
 }
 
-const isStandaloneWkf = /^\/(wkf|wkfbot)\/?$/.test(window.location.pathname)
+const isStandaloneWkf = /^\/wkf\/?$/.test(window.location.pathname)
 document.title = isStandaloneWkf ? botPages.wkf.title : 'dybot'
 
 function Dybot() {

@@ -1,3 +1,4 @@
+import { OperationsStrip } from './platform-ui'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { App, Button, Drawer, Select, Space, Typography } from 'antd'
 import {
@@ -9,6 +10,7 @@ import type { TestbotApiRequest } from './run-artifacts'
 import { TestRepositories } from './test-repositories'
 import { TestbotAdminDrawer } from './testbot/admin-ops'
 import { CaseLibraryView } from './testbot/case-library'
+import { StandardCaseLibrary } from './testbot/standard-library'
 import { TestbotOverview } from './testbot/overview'
 import { BatchComposer } from './testbot/run-panels'
 import { TestbotRunsView } from './testbot/runs-view'
@@ -22,6 +24,7 @@ import './testbot.css'
 export type { TestbotApiRequest }
 
 const batchLimit = 32
+const recentBatchPageSize = 20
 
 export function Testbot({ session, environments, request }: {
   session: Session
@@ -34,6 +37,7 @@ export function Testbot({ session, environments, request }: {
     if (params.get('batch')) return 'runs'
     const tab = params.get('tab')
     if (tab === 'cases' || tab === 'library') return 'cases'
+    if (tab === 'standard-library') return 'standard-library'
     if (tab === 'scripts') return 'cases'
     if (tab === 'workflows' || tab === 'repositories') return 'workflows'
     if (tab === 'runs') return 'runs'
@@ -50,6 +54,7 @@ export function Testbot({ session, environments, request }: {
   const [trace, setTrace] = useState<BatchTrace>()
   const [traceError, setTraceError] = useState<string>()
   const [batchDiff, setBatchDiff] = useState<BatchDiff>()
+  const [batchDiffError, setBatchDiffError] = useState<string>()
   const [focusedRunId, setFocusedRunId] = useState<string>()
   const [runFilter, setRunFilter] = useState<RunFilter>('all')
   const [onlyAbnormalAssertions, setOnlyAbnormalAssertions] = useState(false)
@@ -113,8 +118,16 @@ export function Testbot({ session, environments, request }: {
     if (!activeEnvironment && environments[0]) setActiveEnvironmentId(environments[0].id)
   }, [activeEnvironment, environments])
 
+  function updateBatchUrl(batchId?: string) {
+    const url = new URL(window.location.href)
+    if (batchId) url.searchParams.set('batch', batchId)
+    else url.searchParams.delete('batch')
+    window.history.replaceState(window.history.state, '', url)
+  }
+
   function switchEnvironment(id: string, silent = false) {
     if (id === activeEnvironmentId) return
+    updateBatchUrl()
     setActiveEnvironmentId(id)
     setCases([])
     setBatch(undefined)
@@ -163,12 +176,12 @@ export function Testbot({ session, environments, request }: {
     setRecentBatchesLoading(true)
     setRecentBatchesError(undefined)
     try {
-      const query = new URLSearchParams({ limit: '20' })
+      const query = new URLSearchParams({ limit: String(recentBatchPageSize + 1) })
       if (environmentId) query.set('environment_id', environmentId)
       const items = await request<BatchSummary[]>(`/test-batches?${query}`)
       if (requestId === recentBatchesRequestId.current) {
-        setAllRecentBatches(items)
-        setHasMoreRecentBatches(items.length === 20)
+        setAllRecentBatches(items.slice(0, recentBatchPageSize))
+        setHasMoreRecentBatches(items.length > recentBatchPageSize)
       }
     } catch (cause) {
       if (requestId === recentBatchesRequestId.current) setRecentBatchesError((cause as Error).message)
@@ -188,14 +201,15 @@ export function Testbot({ session, environments, request }: {
     const offset = allRecentBatches.length
     const requestId = ++recentBatchesRequestId.current
     setRecentBatchesLoading(true)
+    setRecentBatchesError(undefined)
     try {
       const query = new URLSearchParams({
-        limit: '20', offset: String(offset), environment_id: activeEnvironmentId,
+        limit: String(recentBatchPageSize + 1), offset: String(offset), environment_id: activeEnvironmentId,
       })
       const items = await request<BatchSummary[]>(`/test-batches?${query}`)
       if (requestId === recentBatchesRequestId.current) {
-        setAllRecentBatches(current => [...current, ...items])
-        setHasMoreRecentBatches(items.length === 20)
+        setAllRecentBatches(current => [...current, ...items.slice(0, recentBatchPageSize)])
+        setHasMoreRecentBatches(items.length > recentBatchPageSize)
       }
     } catch (cause) {
       if (requestId === recentBatchesRequestId.current) setRecentBatchesError((cause as Error).message)
@@ -219,6 +233,8 @@ export function Testbot({ session, environments, request }: {
       return
     }
     const controller = new AbortController()
+    if (trace?.batch_id !== batch.id) setTrace(undefined)
+    setTraceError(undefined)
     request<BatchTrace>('/test-batches/' + encodeURIComponent(batch.id) + '/trace', { signal: controller.signal })
       .then(result => {
         if (!controller.signal.aborted) {
@@ -238,12 +254,25 @@ export function Testbot({ session, environments, request }: {
   useEffect(() => {
     if (!batch?.workflow_id) {
       setBatchDiff(undefined)
+      setBatchDiffError(undefined)
       return
     }
     const controller = new AbortController()
+    if (batchDiff?.batch_id !== batch.id) setBatchDiff(undefined)
+    setBatchDiffError(undefined)
     request<BatchDiff>(`/test-batches/${encodeURIComponent(batch.id)}/diff`, { signal: controller.signal })
-      .then(result => { if (!controller.signal.aborted) setBatchDiff(result) })
-      .catch(() => { if (!controller.signal.aborted) setBatchDiff(undefined) })
+      .then(result => {
+        if (!controller.signal.aborted) {
+          setBatchDiff(result)
+          setBatchDiffError(undefined)
+        }
+      })
+      .catch((cause: Error) => {
+        if (!controller.signal.aborted) {
+          setBatchDiff(undefined)
+          setBatchDiffError(cause.message)
+        }
+      })
     return () => controller.abort()
   }, [batch, request, traceVersion])
 
@@ -254,7 +283,10 @@ export function Testbot({ session, environments, request }: {
   useEffect(() => {
     if (!batch || !hasInFlightRuns || !autoRefresh) return
     const controller = new AbortController()
+    let polling = false
     const timer = window.setInterval(() => {
+      if (polling) return
+      polling = true
       request<TestBatch>('/test-batches/' + encodeURIComponent(batch.id), { signal: controller.signal })
         .then(next => {
           if (controller.signal.aborted) return
@@ -263,6 +295,7 @@ export function Testbot({ session, environments, request }: {
           void refreshRecentBatches()
         })
         .catch(() => undefined)
+        .finally(() => { polling = false })
     }, 2500)
     return () => { controller.abort(); window.clearInterval(timer) }
   }, [autoRefresh, batch, hasInFlightRuns, request])
@@ -282,6 +315,7 @@ export function Testbot({ session, environments, request }: {
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token },
         body: JSON.stringify(payload),
       })
+      updateBatchUrl(created.id)
       setBatch(created)
       setFocusedRunId(created.runs[0]?.id)
       setRunFilter('all')
@@ -318,6 +352,7 @@ export function Testbot({ session, environments, request }: {
         setBatchDiff(undefined)
         setFocusedRunId(undefined)
       }
+      updateBatchUrl(loaded.id)
       setBatch(loaded)
       setRunFilter(filter)
       setTraceVersion(val => val + 1)
@@ -340,6 +375,7 @@ export function Testbot({ session, environments, request }: {
   }
 
   function focusRun(runId: string, tab?: 'assertions' | 'timeline' | 'logs' | 'artifacts') {
+    if (focusedRunId !== runId) setOnlyAbnormalAssertions(false)
     setFocusedRunId(runId)
     if (tab) setInspectorTab(tab)
     setView('runs')
@@ -379,6 +415,7 @@ export function Testbot({ session, environments, request }: {
         },
       )
       setPendingRerun(undefined)
+      updateBatchUrl(created.id)
       setBatch(created)
       setFocusedRunId(created.runs[0]?.id)
       setRunFilter('all')
@@ -514,6 +551,7 @@ export function Testbot({ session, environments, request }: {
           ['cases', '业务用例', <FileTextOutlined aria-hidden />, cases.length > 0 ? cases.length : undefined],
           ['workflows', 'CI 工作流', <ThunderboltOutlined aria-hidden />, undefined],
           ['runs', '运行记录', <PlayCircleOutlined aria-hidden />, recentBatches.length > 0 ? recentBatches.length : undefined],
+          ['standard-library', '标准用例库', <FolderOpenOutlined aria-hidden />, undefined],
         ] as const).map(([key, label, icon, count]) => <button key={key} type="button" aria-current={view === key ? 'page' : undefined}
           className={view === key ? 'is-active' : ''} onClick={() => key === 'runs' ? openRuns() : setView(key)}>
           {icon}<span>{label}</span>
@@ -547,7 +585,7 @@ export function Testbot({ session, environments, request }: {
     </header>
 
     {adminHealth && (adminHealth.reconciling_runs > 0 || adminHealth.webhook_failures_24h > 0) && (
-      <div className={`tb-ops-strip${adminHealth.reconciling_runs > 0 ? '' : ' is-info'}`}>
+      <OperationsStrip className={adminHealth.reconciling_runs > 0 ? undefined : 'is-info'}>
         <div className="tb-ops-strip-left">
           <span className="tb-ops-dot" />
           <strong>平台运维提醒</strong>
@@ -557,7 +595,7 @@ export function Testbot({ session, environments, request }: {
         {activeEnvironmentId && <Space size={6} wrap>
           {adminHealth.reconciling_runs > 0 && <Button size="small" onClick={() => setOpsTab('reconciliations')}>查看本环境待核对运行</Button>}
         </Space>}
-      </div>
+      </OperationsStrip>
     )}
 
     <div className="tb-main">
@@ -601,7 +639,9 @@ export function Testbot({ session, environments, request }: {
         recentBatches={recentBatches}
         recentBatchesLoading={recentBatchesLoading}
         recentBatchesError={recentBatchesError}
+        hasMoreRecentBatches={hasMoreRecentBatches}
         onRefreshBatches={() => void refreshRecentBatches()}
+        onLoadMoreBatches={() => void loadMoreRecentBatches()}
         environmentNames={environmentNames}
         onOpenBatch={id => void find(id)}
         moduleSummary={moduleSummary}
@@ -664,6 +704,8 @@ export function Testbot({ session, environments, request }: {
       />}
 
       {/* CI workflow management remains a separate workspace. */}
+      {view === 'standard-library' && <StandardCaseLibrary request={request} />}
+
       {view === 'workflows' && <TestRepositories
         request={request}
         csrf={session.csrf_token}
@@ -694,12 +736,18 @@ export function Testbot({ session, environments, request }: {
         onSelectBatch={id => void find(id)}
         onRefreshBatch={id => void find(id, runFilter)}
         busy={busy}
+        recentBatches={recentBatches}
+        recentBatchesLoading={recentBatchesLoading}
+        recentBatchesError={recentBatchesError}
+        hasMoreRecentBatches={hasMoreRecentBatches}
+        onLoadMoreBatches={() => void loadMoreRecentBatches()}
         batchCoverage={batchCoverage}
         trace={trace}
         traceError={traceError}
         diagnosticSummary={diagnosticSummary}
         conclusionBanner={conclusionBanner}
         batchDiff={batchDiff}
+        batchDiffError={batchDiffError}
         diffRows={diffRows}
         runFilter={runFilter}
         onRunFilterChange={setRunFilter}

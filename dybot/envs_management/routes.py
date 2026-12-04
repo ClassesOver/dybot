@@ -2,11 +2,21 @@
 
 from __future__ import annotations
 
+import io
+import json
+import os
 import re
+import zipfile
+from datetime import datetime
+from pathlib import Path
 from typing import Literal
+from uuid import uuid4
+from zoneinfo import ZoneInfo
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from dybot.envs_management.service import (
     EnvironmentConflict,
@@ -14,7 +24,9 @@ from dybot.envs_management.service import (
     EnvironmentNotFound,
     EnvironmentValidationError,
 )
-from dybot.wkfbot.odoo import ReadSettings
+from dybot.plugin_management.project_data.research_answers import DataScope, ResearchAnswers, ScopeRegistrationConflict
+from dybot.runtime.store import Environment
+from dybot.wkf.odoo import ReadSettings
 
 MODEL_NAME_RE = re.compile(r"^[a-z_][a-z0-9_.]*$")
 
@@ -113,6 +125,110 @@ def register_environment_routes(app: FastAPI, *, store, environment_admin, web_w
     def list_environments(response: Response, credential=Depends(environment_admin)):
         response.headers["Cache-Control"] = "private, no-store"
         return management.list()
+
+    @app.get("/api/admin/environments/{environment_id}/project")
+    def get_environment_project(
+        environment_id: str,
+        response: Response,
+        credential=Depends(environment_admin),
+    ):
+        response.headers["Cache-Control"] = "private, no-store"
+        with Session(store.engine) as db:
+            if db.get(Environment, environment_id) is None:
+                raise HTTPException(404, "Environment not found")
+            scope = db.scalar(select(DataScope).where(DataScope.environment_id == environment_id))
+            return {"project": scope.project} if scope else None
+
+    @app.post("/api/admin/environments/{environment_id}/project", status_code=201)
+    def create_environment_project(
+        environment_id: str,
+        response: Response,
+        _writer=Depends(web_write),
+        credential=Depends(environment_admin),
+    ):
+        with Session(store.engine) as db:
+            if db.get(Environment, environment_id) is None:
+                raise HTTPException(404, "该环境不存在")
+            project = db.scalar(select(DataScope.project).where(DataScope.environment_id == environment_id))
+            if project is not None:
+                response.status_code = 200
+                return {"project": project}
+
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}", environment_id):
+            raise HTTPException(422, "环境 ID 格式不支持初始化项目")
+        try:
+            ResearchAnswers(store.engine).register_scope(
+                uuid4().hex, environment_id, environment_id, owner=credential.username,
+            )
+        except ScopeRegistrationConflict as exc:
+            with Session(store.engine) as db:
+                if db.get(Environment, environment_id) is None:
+                    raise HTTPException(404, "该环境不存在") from exc
+                project = db.scalar(select(DataScope.project).where(DataScope.environment_id == environment_id))
+                if project is not None:
+                    response.status_code = 200
+                    return {"project": project}
+            raise HTTPException(409, "项目初始化冲突，请重试") from exc
+        except ValueError as exc:
+            raise HTTPException(404, "该环境不存在") from exc
+        return {"project": environment_id}
+
+    @app.get("/api/admin/dybot-plugin")
+    def download_dybot_plugin(
+        request: Request,
+        credential=Depends(environment_admin),
+    ):
+        plugin_root = Path(__file__).resolve().parents[2] / "plugins" / "dybot"
+        if not plugin_root.is_dir():
+            raise HTTPException(500, "dybot plugin package is unavailable")
+
+        generated_at = datetime.now(ZoneInfo("Asia/Shanghai"))
+        public_host = os.getenv("DYBOT_PUBLIC_HOST", "").strip().rstrip("/") or str(request.base_url).rstrip("/")
+        mcp_config = json.loads((plugin_root / ".mcp.json").read_text(encoding="utf-8"))
+        servers = mcp_config["mcpServers"]
+        mcp_url = f"{public_host}/dybot/mcp"
+        http_server = servers["dybot-http"]
+        http_server.update(url=mcp_url, env_vars=["DYBOT_MCP_TOKEN"])
+        servers["wkf"] = {**http_server, "url": f"{public_host}/wkf/mcp"}
+        servers["testbot"] = {**http_server, "url": f"{public_host}/testbot/mcp"}
+        memory = servers["dybot-memory"]
+        memory["args"].extend(["--mcp-url", mcp_url])
+        memory["env_vars"] = [key for key in memory["env_vars"] if key != "DYBOT_MCP_URL"]
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
+            bundle.writestr(".mcp.json", json.dumps(mcp_config, ensure_ascii=False, indent=2))
+            bundle.writestr(".env", f"DYBOT_MCP_URL={mcp_url}\n")
+            for path in sorted(plugin_root.rglob("*")):
+                if not path.is_file() or path.is_symlink():
+                    continue
+                relative = path.relative_to(plugin_root)
+                if relative == Path(".mcp.json"):
+                    continue
+                if any(part in {".git", ".venv", "__pycache__", ".pytest_cache", "tests"} for part in relative.parts):
+                    continue
+                if path.name.lower().startswith(".env"):
+                    continue
+                archive_path = relative
+                if relative == Path("mcp-server/start.sh"):
+                    # Windows 检出也要生成 Unix 宿主可直接执行的启动脚本。
+                    launcher = zipfile.ZipInfo.from_file(path, archive_path)
+                    launcher.create_system = 3
+                    launcher.external_attr = 0o100755 << 16
+                    bundle.writestr(launcher, path.read_bytes().replace(b"\r\n", b"\n"),
+                                    compress_type=zipfile.ZIP_DEFLATED)
+                else:
+                    bundle.write(path, archive_path)
+
+        timestamp = generated_at.strftime("%Y%m%d-%H%M%S")
+        filename = f"dybot-{timestamp}.zip"
+        return Response(
+            content=archive.getvalue(),
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "Cache-Control": "private, no-store",
+            },
+        )
 
     @app.post("/api/admin/environments/probe")
     def probe_environment_payload(

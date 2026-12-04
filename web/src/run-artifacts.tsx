@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Button, Card, Modal, Space, Spin, Table, Typography } from 'antd'
+import { Alert, Button, Card, Modal, Space, Spin, Typography } from 'antd'
+import { ScrollTable } from './platform-ui'
 
 export type TestbotApiRequest = <T>(path: string, init?: RequestInit) => Promise<T>
 
@@ -107,6 +108,8 @@ export function RunArtifacts({ runId, request }: { runId: string; request: Testb
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
+    setItems(undefined)
+    setError(undefined)
     request<RunArtifact[]>('/runs/' + encodeURIComponent(runId) + '/artifacts', { signal: controller.signal })
       .then(rows => {
         if (!controller.signal.aborted) {
@@ -121,7 +124,7 @@ export function RunArtifacts({ runId, request }: { runId: string; request: Testb
   return <Card size="small" title="运行制品" style={{ marginTop: 16 }}
     extra={<Button type="link" loading={loading} onClick={() => { setError(undefined); setRefresh(value => value + 1) }}>刷新</Button>}>
     {error && <Alert type="error" message={error} showIcon action={<Button size="small" onClick={() => { setError(undefined); setRefresh(value => value + 1) }}>重试</Button>} />}
-    <Table rowKey="id" size="small" pagination={false} dataSource={items}
+    <ScrollTable rowKey="id" size="small" pagination={false} dataSource={items}
       loading={loading} locale={{ emptyText: error ? '暂时无法读取制品' : '暂无制品' }} columns={[
         { title: '文件名', dataIndex: 'name', render: (name, row) => {
           const action = previewLabel(row)

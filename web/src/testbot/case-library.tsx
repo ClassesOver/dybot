@@ -1,7 +1,8 @@
+import { ScrollTable, SimpleEmpty } from '../platform-ui'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Alert, App, AutoComplete, Badge, Button, Card, Descriptions, Dropdown, Empty, Form, Input, Modal, Popconfirm, Segmented,
-  Select, Space, Spin, Table, Tabs, Tooltip, Typography,
+  Alert, App, AutoComplete, Badge, Button, Card, Descriptions, Dropdown, Form, Input, Modal, Popconfirm, Segmented,
+  Select, Space, Spin, Tabs, Tooltip, Typography,
 } from 'antd'
 import type { InputRef } from 'antd'
 import {
@@ -69,7 +70,7 @@ function buildAutoE2EScript(testCase: TestCase): { path: string; content: string
       `def test_${slug}(e2e_case, odoo_page, odoo_rpc):`,
       `    """${(testCase.expected || testCase.id).replace(/"/g, "'")}"""`,
       stepComments || '    # TODO: implement the business operation and assertions',
-      '    uid, execute = odoo_rpc(role=e2e_case.role)',
+      '    uid, execute = odoo_rpc()',
       '    assert uid is not None',
       '    pytest.fail("脚本模板尚未实现业务操作和断言")',
       '',
@@ -126,7 +127,6 @@ export function CaseLibraryView({
   const [restoringRev, setRestoringRev] = useState<number>()
   const [caseEditor, setCaseEditor] = useState<Omit<TestCase, 'status'>>()
   const [caseForm] = Form.useForm()
-  const [registeredRoles, setRegisteredRoles] = useState<string[]>([])
   const [savingCase, setSavingCase] = useState(false)
   const [generatingScript, setGeneratingScript] = useState(false)
   const [saveCaseError, setSaveCaseError] = useState<string>()
@@ -137,21 +137,6 @@ export function CaseLibraryView({
   useEffect(() => { setSelectedModule(initialModule) }, [initialModule])
   useEffect(() => { setStatusFilter(initialFilter) }, [initialFilter])
 
-  useEffect(() => {
-    if (!caseEditor || !environmentId) return
-    const controller = new AbortController()
-    setRegisteredRoles([])
-    request<{ role: string }[]>(`/environments/${encodeURIComponent(environmentId)}/test-roles`, { signal: controller.signal })
-      .then(items => {
-        if (controller.signal.aborted) return
-        setRegisteredRoles(items.map(item => item.role))
-        if (caseEditor.revision === 0 && items.length === 1 && !caseForm.isFieldTouched('role')) {
-          caseForm.setFieldValue('role', items[0].role)
-        }
-      })
-      .catch(() => { /* 目录暂不可用时仍可从历史角色选择或手动填写。 */ })
-    return () => controller.abort()
-  }, [caseEditor, caseForm, environmentId, request])
 
   useEffect(() => {
     if (!showDeleted || !environmentId) {
@@ -191,7 +176,7 @@ export function CaseLibraryView({
     if (keyword.trim()) {
       const q = keyword.trim().toLowerCase()
       return item.id.toLowerCase().includes(q) || (item.module ?? '').toLowerCase().includes(q)
-        || (item.role ?? '').toLowerCase().includes(q) || (item.steps ?? '').toLowerCase().includes(q)
+        || (item.steps ?? '').toLowerCase().includes(q)
     }
     return true
   }), [displayRows, keyword, selectedModule, statusFilter])
@@ -283,11 +268,6 @@ export function CaseLibraryView({
   }, [environmentId, keyword, selectedModule, statusFilter])
 
   const staleRefCount = references?.scripts.filter(item => item.stale).length ?? 0
-  const knownRoles = useMemo(
-    () => Array.from(new Set([...registeredRoles, ...rows.flatMap(item => item.role ? [item.role] : [])]))
-      .map(value => ({ value, label: `${value} · ${registeredRoles.includes(value) ? '已登记' : '历史用例'}` })),
-    [registeredRoles, rows],
-  )
   const knownModules = useMemo(
     () => Array.from(new Set(rows.map(item => item.module).filter((m): m is string => Boolean(m)))).sort(),
     [rows],
@@ -306,7 +286,6 @@ export function CaseLibraryView({
       id: computeNextCaseId(defaultMod, rows),
       revision: 0,
       module: defaultMod,
-      role: registeredRoles[0] ?? 'default',
     })
   }
 
@@ -417,12 +396,12 @@ export function CaseLibraryView({
           <Spin spinning={busy}>
             {filtered.length === 0 ? (
               <div style={{ padding: '48px 16px' }}>
-                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
+                <SimpleEmpty
                   description={keyword || statusFilter !== 'all' ? '没有匹配的业务用例' : '当前模块暂无业务用例'}>
                   {!keyword && environmentId && <Button size="small" type="primary" icon={<PlusOutlined />} onClick={newCase}>
                     新建首条用例
                   </Button>}
-                </Empty>
+                </SimpleEmpty>
               </div>
             ) : (
               <div className="tb-case-list" role="listbox" aria-label="业务用例列表">
@@ -450,7 +429,6 @@ export function CaseLibraryView({
                     <div className="tb-case-row-foot">
                       <span>{row.module || '未分模块'}</span>
                       <span>·</span>
-                      <span>{row.role || 'default'}</span>
                     </div>
                   </button>
                 })}
@@ -522,7 +500,7 @@ export function CaseLibraryView({
           </div>
 
           <div className="tb-ide-inspector-body">
-            {!activeCase ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="选择左侧用例查看不可变修订、断言定义与绑定脚本" /> : (
+            {!activeCase ? <SimpleEmpty description="选择左侧用例查看不可变修订、断言定义与绑定脚本" /> : (
               <Spin spinning={contextLoading}>
                 {activeCase.deleted && <Alert type="info" showIcon style={{ marginBottom: 12 }}
                   message={`该用例已在修订 r${activeCase.revision} 标记删除`}
@@ -540,19 +518,7 @@ export function CaseLibraryView({
                           <span className="tb-meta-label">业务模块</span>
                           <span className="tb-meta-val">{activeCase.module ?? '—'}</span>
                         </div>
-                        <div className="tb-meta-cell">
-                          <span className="tb-meta-label">执行角色</span>
-                          <span className="tb-meta-val">{activeCase.role ?? '—'}</span>
-                        </div>
-                        <div className="tb-meta-cell">
-                          <span className="tb-meta-label">角色凭据</span>
-                          <span className="tb-meta-val">
-                            {context ? (context.role.registered
-                              ? <StatusPill tone="passed">已登记 · #{context.role.company_id}</StatusPill>
-                              : <StatusPill tone="warn">未登记</StatusPill>) : '—'}
-                          </span>
-                        </div>
-                        <div className="tb-meta-cell">
+                                                        <div className="tb-meta-cell">
                           <span className="tb-meta-label">写槽互斥</span>
                           <span className="tb-meta-val">
                             {context ? (context.environment.write_database_registered
@@ -670,12 +636,12 @@ export function CaseLibraryView({
                   {
                     key: 'history',
                     label: `修订历史与恢复 (${history?.revisions.length ?? 0})`,
-                    children: <Table rowKey="revision" size="small" loading={historyLoading} pagination={false}
+                    children: <ScrollTable rowKey="revision" size="small" loading={historyLoading} pagination={false}
                       dataSource={history?.revisions ?? []}
                       expandable={{
                         rowExpandable: rev => !rev.deleted,
                         expandedRowRender: rev => <Descriptions size="small" column={1} styles={{ label: { whiteSpace: 'nowrap' } }} items={[
-                          { key: 'meta', label: '模块 / 角色', children: `${rev.module ?? '—'} · ${rev.role ?? '—'}` },
+                          { key: 'meta', label: 'Module', children: rev.module ?? '?' },
                           { key: 'pre', label: '前置条件', children: rev.preconditions || '无' },
                           { key: 'steps', label: '步骤', children: <span style={{ whiteSpace: 'pre-wrap' }}>{rev.steps}</span> },
                           { key: 'exp', label: '预期', children: rev.expected || '待补充' },
@@ -769,7 +735,7 @@ export function CaseLibraryView({
       onCancel={() => { if (!savingCase) { setCaseEditor(undefined); setSaveCaseError(undefined) } }}
     >
       {caseEditor && <Form<{
-        id: string; module: string; role: string; preconditions?: string; steps: string; expected?: string; assertionsJson?: string
+        id: string; module: string; preconditions?: string; steps: string; expected?: string; assertionsJson?: string
       }>
         layout="vertical"
         form={caseForm}
@@ -777,7 +743,6 @@ export function CaseLibraryView({
         initialValues={{
           id: caseEditor.id,
           module: caseEditor.module,
-          role: caseEditor.role,
           preconditions: caseEditor.preconditions,
           steps: caseEditor.steps,
           expected: caseEditor.expected,
@@ -807,7 +772,6 @@ export function CaseLibraryView({
               id: caseEditor.revision === 0 ? values.id?.trim() || caseEditor.id : caseEditor.id,
               expected_revision: caseEditor.revision,
               module: values.module.trim(),
-              role: values.role.trim(),
               preconditions: values.preconditions?.trim() ?? '',
               steps: values.steps.trim(),
               expected: values.expected?.trim() ?? '',
@@ -844,32 +808,8 @@ export function CaseLibraryView({
               <Input maxLength={120} placeholder="点选下方常用模块或直接输入" />
             </AutoComplete>
           </Form.Item>
-          <Form.Item name="role" label="执行角色（默认继承环境账号）" rules={[{ required: true, whitespace: true }]}>
-            <AutoComplete options={knownRoles.length ? knownRoles : [{ value: 'default', label: 'default · 环境默认账号' }]} filterOption>
-              <Input maxLength={120} placeholder="默认 default" />
-            </AutoComplete>
-          </Form.Item>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: -8, marginBottom: 12 }}>
-          <div className="tb-quick-chips">
-            <Typography.Text type="secondary" style={{ fontSize: 11.5, lineHeight: '22px' }}>模块快选：</Typography.Text>
-            {Array.from(new Set([...knownModules, ...COMMON_ODOO_MODULES])).slice(0, 8).map(mod => (
-              <button key={mod} type="button" className="tb-quick-chip" onClick={() => {
-                caseForm.setFieldValue('module', mod)
-                if (caseEditor.revision === 0 && !caseForm.isFieldTouched('id')) {
-                  caseForm.setFieldValue('id', computeNextCaseId(mod, rows))
-                }
-              }}>{mod}</button>
-            ))}
-          </div>
-          <div className="tb-quick-chips">
-            <Typography.Text type="secondary" style={{ fontSize: 11.5, lineHeight: '22px' }}>角色快选：</Typography.Text>
-            {Array.from(new Set(['default', ...registeredRoles])).slice(0, 5).map(role => (
-              <button key={role} type="button" className="tb-quick-chip" onClick={() => caseForm.setFieldValue('role', role)}>
-                {role === 'default' ? 'default (默认)' : role}
-              </button>
-            ))}
-          </div>
         </div>
         {caseEditor.revision === 0 && <div style={{ marginBottom: 12 }}>
           <div className="tb-quick-chips">

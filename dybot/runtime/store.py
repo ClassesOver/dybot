@@ -50,7 +50,7 @@ class Credential(Base):
     digest: Mapped[str] = mapped_column(String(64), primary_key=True)
     username: Mapped[str] = mapped_column(ForeignKey("users.username"))
     kind: Mapped[str]
-    expires_at: Mapped[int]
+    expires_at: Mapped[int | None] = mapped_column(nullable=True)
     csrf_token: Mapped[str | None]
     environment_id: Mapped[str | None] = mapped_column(
         ForeignKey("environments.id", name="fk_credentials_environment_id")
@@ -164,13 +164,14 @@ class Store:
                 return False
             return bool(user and user.active)
 
-    def issue(self, username, kind, *, environment_id=None):
+    def issue(self, username, kind, *, environment_id=None, lifetime=None):
         secret = secrets.token_urlsafe(32)
         csrf = secrets.token_urlsafe(32) if kind == "web" else None
-        lifetime = 8 * 3600 if kind == "web" else 30 * 86400
+        if kind == "web":
+            lifetime = 8 * 3600
         with Session(self.engine) as db, db.begin():
             token_digest = digest(secret)
-            expires_at = int(time.time()) + lifetime
+            expires_at = int(time.time()) + lifetime if lifetime is not None else None
             if environment_id is None:
                 db.add(Credential(digest=token_digest, username=username, kind=kind,
                                   csrf_token=csrf, expires_at=expires_at))
@@ -201,7 +202,7 @@ class Store:
             return db.scalar(
                 select(Credential).join(User).where(
                     Credential.digest == digest(secret), Credential.kind == kind,
-                    Credential.expires_at > int(time.time()), User.active.is_(True),
+                    or_(Credential.expires_at.is_(None), Credential.expires_at > int(time.time())), User.active.is_(True),
                     or_(Credential.environment_id.is_(None), environment_allowed),
                 )
             )
@@ -216,8 +217,9 @@ class Store:
         with Session(self.engine) as db:
             rows = db.execute(select(Credential.digest, Credential.expires_at).where(
                 Credential.username == username, Credential.kind == "mcp",
-                Credential.environment_id == environment_id, Credential.expires_at > int(time.time()),
-            ).order_by(Credential.expires_at.desc(), Credential.digest))
+                Credential.environment_id == environment_id,
+                or_(Credential.expires_at.is_(None), Credential.expires_at > int(time.time())),
+            ).order_by(Credential.expires_at.desc().nulls_first(), Credential.digest))
             return [{"id": identifier, "expires_at": expires} for identifier, expires in rows]
 
     def revoke_environment_token(self, username, environment_id, identifier):
@@ -278,7 +280,7 @@ class Store:
                 except IntegrityError:
                     run = db.scalars(query).one()
             if (run.tool_collection is not None or run.environment_id != environment_id
-                    or (binding_id is not None and run.binding_id != binding_id)):
+                    or run.binding_id != binding_id):
                 raise RequestConflict
             return run.public()
 

@@ -81,15 +81,21 @@ async def discover_resources(session, capabilities):
         seen_cursors.add(cursor)
 
 
+def canonical_json(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def _schema_digest(schemas):
+    return sha256(canonical_json(schemas).encode()).hexdigest()
+
+
 def tool_schema_digest(tools):
     schemas = {name: [tool.inputSchema, tool.outputSchema] for name, tool in tools.items()}
-    canonical = json.dumps(schemas, sort_keys=True, separators=(",", ":"), allow_nan=False)
-    return sha256(canonical.encode()).hexdigest()
+    return _schema_digest(schemas)
 
 
 def resource_schema_digest(resources):
-    canonical = json.dumps(resources, sort_keys=True, separators=(",", ":"), allow_nan=False)
-    return sha256(canonical.encode()).hexdigest()
+    return _schema_digest(resources)
 
 
 async def _discover_contract(endpoint, token_ref):

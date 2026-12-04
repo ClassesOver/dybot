@@ -159,7 +159,6 @@ export type TestCase = {
   id: string
   revision: number
   module?: string
-  role?: string
   username?: string
   status: string
   deleted?: boolean
@@ -203,7 +202,6 @@ export type CaseReferences = {
 export type CaseContext = {
   case: TestCase & { assertions: { id: string; expected: unknown }[] }
   environment: { id: string; name: string; write_database_registered: boolean }
-  role: { name: string; registered: boolean; company_id: number | null }
   scripts: {
     script_id: string; revision: string; sha256: string; path?: string | null
     repository_id?: string | null; active: boolean
@@ -234,7 +232,7 @@ export type TestbotHealthSummary = {
   webhook_failures_24h: number
 }
 
-export type ViewKey = 'overview' | 'cases' | 'workflows' | 'runs'
+export type ViewKey = 'overview' | 'cases' | 'standard-library' | 'workflows' | 'runs'
 export type AssetsSubTab = 'cases' | 'scripts' | 'workflows'
 export type RunFilter = 'all' | 'issues' | 'passed' | 'reconciling'
 

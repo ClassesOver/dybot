@@ -2,6 +2,8 @@
 
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
+import json
+from time import monotonic
 from urllib.parse import parse_qs
 
 from mcp.server.fastmcp import FastMCP
@@ -17,6 +19,7 @@ mcp_user: ContextVar[str] = ContextVar("mcp_user")
 mcp_binding: ContextVar[tuple[str, str] | None] = ContextVar("mcp_binding", default=None)
 mcp_data_scope: ContextVar[str | None] = ContextVar("mcp_data_scope", default=None)
 mcp_environment: ContextVar[str | None] = ContextVar("mcp_environment", default=None)
+mcp_token_environment: ContextVar[str | None] = ContextVar("mcp_token_environment", default=None)
 
 
 def bound_environment():
@@ -32,12 +35,14 @@ def _function_context():
 
 
 class MCPGateway:
-    def __init__(self, *, identify, catalog, resolve_plugin, scope_environment, function_calling=None):
+    def __init__(self, *, identify, catalog, resolve_plugin, scope_for_environment, function_calling=None,
+                 trace=None):
         self.identify = identify
         self.catalog = catalog
         self.resolve_plugin = resolve_plugin
-        self.scope_environment = scope_environment
-        self.proxy = MCPProxy(catalog)
+        self.scope_for_environment = scope_for_environment
+        self.trace = trace
+        self.proxy = MCPProxy(catalog, call_trace=self._record_proxy_trace)
 
         settings = {"name": "dybot", "host": "0.0.0.0", "stateless_http": True, "json_response": True}
         self.server = (FastMCP(**settings) if function_calling is None
@@ -51,7 +56,7 @@ class MCPGateway:
         async with self.server.session_manager.run():
             yield
 
-    async def __call__(self, scope, receive, send):
+    async def __call__(self, scope, receive, send, *, use_environment_project=False):
         headers = Headers(scope=scope)
         if headers.get("origin"):
             await JSONResponse({"detail": "Browser origins are not allowed"}, 403)(scope, receive, send)
@@ -70,11 +75,14 @@ class MCPGateway:
         environment_id = token_environment
         query = scope.get("query_string", b"")
         if query:
+            if use_environment_project:
+                await JSONResponse({"detail": "Use the environment MCP token without query parameters"}, 400)(scope, receive, send)
+                return
             try:
                 parameters = parse_qs(query.decode("ascii"), strict_parsing=True,
                                       keep_blank_values=True, max_num_fields=1)
                 parameter_name = next(iter(parameters))
-                if parameter_name not in ("binding_id", "service_id", "data_scope_id", "environment_id"):
+                if parameter_name not in ("binding_id", "service_id", "environment_id"):
                     raise ValueError("Invalid MCP binding query")
                 (identifier,) = parameters[parameter_name]
                 if not 1 <= len(identifier) <= 80:
@@ -126,14 +134,6 @@ class MCPGateway:
                         )
                     return
                 binding = identifier, environment_id
-            elif parameter_name == "data_scope_id":
-                environment_id = await run_in_threadpool(
-                    self.scope_environment, credential.username, identifier,
-                )
-                if environment_id is None or token_environment not in (None, environment_id):
-                    await JSONResponse({"detail": "Data scope not found"}, 404)(scope, receive, send)
-                    return
-                data_scope = identifier
             else:
                 environment_id = identifier
         if environment_id is not None and (
@@ -142,14 +142,95 @@ class MCPGateway:
         ):
             await JSONResponse({"detail": "Environment not found"}, 404)(scope, receive, send)
             return
+        if use_environment_project:
+            if token_environment is None:
+                await JSONResponse({"detail": "Environment token required"}, 403)(scope, receive, send)
+                return
+            data_scope = await run_in_threadpool(self.scope_for_environment, credential.username, token_environment)
+            if data_scope is None:
+                await JSONResponse({"detail": "Environment project not found"}, 404)(scope, receive, send)
+                return
         context = mcp_user.set(credential.username)
         binding_context = mcp_binding.set(binding)
         data_scope_context = mcp_data_scope.set(data_scope)
         environment_context = mcp_environment.set(environment_id)
+        token_environment_context = mcp_token_environment.set(token_environment)
         try:
-            await self.app(scope, receive, send)
+            await self._call_with_trace(scope, receive, send, credential, environment_id, data_scope)
         finally:
+            mcp_token_environment.reset(token_environment_context)
             mcp_environment.reset(environment_context)
             mcp_data_scope.reset(data_scope_context)
             mcp_binding.reset(binding_context)
             mcp_user.reset(context)
+
+    async def _call_with_trace(self, scope, receive, send, credential, environment_id, data_scope):
+        if self.trace is None or scope.get("method") != "POST":
+            await self.app(scope, receive, send)
+            return
+
+        request_body = bytearray()
+        response_body = bytearray()
+        started = monotonic()
+        response_status = 200
+
+        async def traced_receive():
+            message = await receive()
+            if message.get("type") == "http.request":
+                request_body.extend(message.get("body", b""))
+            return message
+
+        async def traced_send(message):
+            nonlocal response_status
+            if message.get("type") == "http.response.start":
+                response_status = message.get("status", 200)
+            if message.get("type") == "http.response.body":
+                response_body.extend(message.get("body", b""))
+            await send(message)
+            if message.get("type") == "http.response.body" and not message.get("more_body", False):
+                self._record_http_trace(request_body, response_body, response_status,
+                                        credential, environment_id, data_scope,
+                                        round((monotonic() - started) * 1000))
+
+        await self.app(scope, traced_receive, traced_send)
+
+    def _record_http_trace(self, request_body, response_body, status_code, credential, environment_id,
+                           data_scope, duration_ms):
+        try:
+            request = json.loads(request_body)
+            responses = json.loads(response_body)
+        except (UnicodeError, ValueError):
+            return
+        requests = request if isinstance(request, list) else [request]
+        responses = responses if isinstance(responses, list) else [responses]
+        by_id = {item.get("id"): item for item in responses if isinstance(item, dict)}
+        for item in requests:
+            if not isinstance(item, dict) or item.get("method") != "tools/call":
+                continue
+            params = item.get("params")
+            if not isinstance(params, dict) or not isinstance(params.get("name"), str):
+                continue
+            arguments = params.get("arguments")
+            trace_id = arguments.get("trace_id") if isinstance(arguments, dict) else None
+            result = by_id.get(item.get("id"), {}).get("result", {})
+            tool_status = "error" if isinstance(result, dict) and result.get("isError") else "ok"
+            try:
+                self.trace.record_http_call(
+                    credential.username, environment_id, data_scope, trace_id, params["name"],
+                    tool_status if status_code == 200 else "error", duration_ms,
+                    error_code=status_code if status_code != 200 else None,
+                )
+            except Exception:
+                import logging
+                logging.getLogger(__name__).exception("Could not persist HTTP MCP tool trace")
+
+    def _record_proxy_trace(self, username, environment_id, tool_name, trace_id, status_code, duration_ms):
+        if self.trace is None or tool_name is None:
+            return
+        try:
+            self.trace.record_http_call(username, environment_id, None, trace_id, tool_name,
+                                        "ok" if status_code == 200 else "error", duration_ms,
+                                        error_code=status_code if status_code != 200 else None)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception("Could not persist upstream MCP tool trace")

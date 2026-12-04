@@ -17,12 +17,14 @@ def test_project_memory_history_confirmation_and_resume(tmp_path, monkeypatch):
     command.upgrade(Config("alembic.ini"), "head")
     store = Store(url)
     store.add_environment("a", "A", "https://odoo.example", "a", "odoo", "PASSWORD")
+    store.add_environment("b", "B", "https://odoo.example", "b", "odoo", "PASSWORD")
     for username in ("alice", "reader", "bob"):
         store.add_user(username, "test-password")
         store.grant_environment(username, "a")
+        store.grant_environment(username, "b")
     roles = ResearchAnswers(store.engine)
     roles.register_scope("scope-a", "project-a", "a")
-    roles.register_scope("scope-b", "project-b", "a")
+    roles.register_scope("scope-b", "project-b", "b")
     roles.grant("scope-a", "alice", True)
     roles.grant("scope-a", "reader", False)
     roles.grant("scope-b", "alice", True)
@@ -31,12 +33,12 @@ def test_project_memory_history_confirmation_and_resume(tmp_path, monkeypatch):
         memory.register_file("scope-a", filename)
     memory.register_file("scope-b", "notes.md")
 
-    tokens = {username: store.issue(username, "mcp")[0] for username in ("alice", "reader", "bob")}
+    tokens = {(username, env): store.issue(username, "mcp", environment_id=env)[0]
+              for username in ("alice", "reader", "bob") for env in ("a", "b")}
     with TestClient(create_app(store), base_url="https://testserver") as api:
-        def rpc_response(username, operation, *, endpoint=None, **arguments):
-            scope_id = arguments.get("scope_id", "scope-a")
-            endpoint = endpoint or f"/mcp?data_scope_id={scope_id}"
-            return api.post(endpoint, headers={"Authorization": f"Bearer {tokens[username]}",
+        def rpc_response(username, operation, *, endpoint="/dybot/mcp", environment=None, **arguments):
+            environment = environment or arguments.get("scope_id", "scope-a").removeprefix("scope-")
+            return api.post(endpoint, headers={"Authorization": f"Bearer {tokens[username, environment]}",
                                                "Accept": "application/json, text/event-stream"},
                             json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                                   "params": {"name": f"project_memory_{operation}", "arguments": {
@@ -60,16 +62,16 @@ def test_project_memory_history_confirmation_and_resume(tmp_path, monkeypatch):
         })["structuredContent"]
         assert rpc("alice", "get", scope_id="scope-a", filename="notes.md")["structuredContent"] == first
         assert rpc("alice", "get", scope_id="scope-b", filename="notes.md")["structuredContent"] == other_project
-        assert rpc("reader", "get", endpoint="/mcp?data_scope_id=scope-a",
+        assert rpc("reader", "get", environment="a",
                    scope_id="scope-b", filename="notes.md")["isError"]
-        assert rpc("alice", "get", endpoint="/mcp?data_scope_id=scope-a",
+        assert rpc("alice", "get", environment="a",
                    scope_id="scope-a", filename="notes.md")["structuredContent"] == first
-        assert rpc("alice", "get", endpoint="/mcp?data_scope_id=scope-a",
+        assert rpc("alice", "get", environment="a",
                    scope_id="scope-b", filename="notes.md")["isError"]
-        assert rpc("alice", "get", endpoint="/mcp?data_scope_id=scope-b",
+        assert rpc("alice", "get", environment="b",
                    scope_id="scope-b", filename="notes.md")["structuredContent"] == other_project
-        denied_scope = api.post("/mcp?data_scope_id=scope-b",
-                                headers={"Authorization": f"Bearer {tokens['reader']}",
+        denied_scope = api.post("/dybot/mcp",
+                                headers={"Authorization": f"Bearer {tokens['reader', 'b']}",
                                          "Accept": "application/json, text/event-stream"},
                                 json={"jsonrpc": "2.0", "id": 2, "method": "tools/call",
                                       "params": {"name": "project_memory_get", "arguments": {

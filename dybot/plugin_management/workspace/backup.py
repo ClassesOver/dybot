@@ -73,15 +73,13 @@ class WorkspaceBackups:
         self.engine = engine
 
     def rebuild_index(self, scope_id, root, verify_key):
-        from dybot.plugin_management.project_data.research_answers import DataScope, ResearchAnswers
+        from dybot.plugin_management.project_data.research_answers import DataScope, ResearchAnswers, lock_data_scope
         from dybot.plugin_management.project_data.research_templates import keys
 
         keys.validate_python(scope_id)
         key = Ed25519PublicKey.from_public_bytes(bytes.fromhex(verify_key))
         with Session(self.engine) as db, db.begin():
-            scope = db.scalar(update(DataScope).where(DataScope.id == scope_id).values(
-                project=DataScope.project,
-            ).returning(DataScope))
+            scope = lock_data_scope(db, scope_id)
             # Lock the Runner row so acknowledgements cannot advance during index repair.
             runner = db.scalar(update(BackupRunner).where(BackupRunner.scope_id == scope_id).values(
                 acknowledged=BackupRunner.acknowledged,
@@ -132,15 +130,15 @@ class WorkspaceBackups:
 
     def backfill(self, scope_id):
         from dybot.plugin_management.project_data.project_memory import MemoryRevision
-        from dybot.plugin_management.project_data.research_answers import AnswerRevision, DataScope, ResearchAnswers, ScopeArtifact
+        from dybot.plugin_management.project_data.research_answers import (
+            AnswerRevision, DataScope, ResearchAnswers, ScopeArtifact, lock_data_scope,
+        )
         from dybot.plugin_management.project_data.research_definition import TemplateDefinition
         from dybot.plugin_management.project_data.research_templates import ResearchRevision
         from dybot.plugin_management.project_data.research_workbooks import WorkbookExport
 
         with Session(self.engine) as db, db.begin():
-            scope = db.scalar(update(DataScope).where(DataScope.id == scope_id).values(
-                project=DataScope.project,
-            ).returning(DataScope))
+            scope = lock_data_scope(db, scope_id)
             if scope is None:
                 raise ValueError("Unknown data scope")
             manifest = BackupEvent.manifest
@@ -192,16 +190,14 @@ class WorkspaceBackups:
             return added
 
     def register(self, scope_id, runner_id, token):
-        from dybot.plugin_management.project_data.research_answers import DataScope
+        from dybot.plugin_management.project_data.research_answers import DataScope, lock_data_scope
         from dybot.plugin_management.project_data.research_templates import keys
 
         keys.validate_python(runner_id)
         if len(token) < 32:
             raise ValueError("Runner credential must contain at least 32 characters")
         with Session(self.engine) as db, db.begin():
-            scope = db.scalar(update(DataScope).where(DataScope.id == scope_id).values(
-                project=DataScope.project,
-            ).returning(DataScope.id))
+            scope = lock_data_scope(db, scope_id)
             if scope is None:
                 raise ValueError("Unknown data scope")
             runner = db.get(BackupRunner, scope_id)

@@ -27,7 +27,7 @@ from dybot.plugin_management.drafts import DraftChanges, PluginBaseline, PluginD
 from dybot.plugin_management.releases import RELEASE_CHECKS, PluginReleases
 from dybot.plugin_management.project_data.research_answers import ResearchAnswers, ScopeMember
 from dybot.runtime.runner import run_cycle, run_once, run_test_once
-from dybot.runtime.store import EnvironmentGrant, Run, Store
+from dybot.runtime.store import EnvironmentGrant, RequestConflict, Run, Store
 from dybot.testbot.batches import Batches, ODOO_CHECK, ODOO_CHECK_REVISION
 
 
@@ -48,6 +48,7 @@ def test_mcp_catalog_respects_environment_grants_and_binding_scope(tmp_path, mon
     store.grant_environment("bob", "b")
     alice, _ = store.issue("alice", "mcp")
     bob, _ = store.issue("bob", "mcp")
+    monkeypatch.setenv("DYBOT_PUBLIC_HOST", "https://dybot.example.com/")
 
     with TestClient(create_app(store), base_url="https://testserver") as api:
         def rpc(token, method, params, path="/mcp"):
@@ -60,7 +61,9 @@ def test_mcp_catalog_respects_environment_grants_and_binding_scope(tmp_path, mon
         assert api.get(tools_path).status_code == 401
         assert api.post("/api/session", json={"username": "bob", "password": "bob-password"}).is_success
         listed = api.get(tools_path).json()
+        assert api.get("/api/mcp/config").json() == {"public_host": "https://dybot.example.com"}
         published = rpc(bob, "tools/list", {}).json()["result"]["tools"]
+        assert "environment_check_start" not in {tool["name"] for tool in published}
         assert {item["name"]: item["description"] for item in listed} == {
             tool["name"]: tool["description"] for tool in published if tool["name"].startswith("test_")
         }
@@ -68,6 +71,7 @@ def test_mcp_catalog_respects_environment_grants_and_binding_scope(tmp_path, mon
 
         uri = {"uri": "dybot://mcp/catalog"}
         result = rpc(bob, "resources/read", uri).json()["result"]
+        assert rpc(bob, "resources/read", uri, "/team/mcp").json()["result"] == result
         categories = json.loads(result["contents"][0]["text"])
         services = [service for category in categories for service in category["services"]]
         assert [binding["id"] for service in services for binding in service["bindings"]] == ["check-b"]
@@ -78,13 +82,12 @@ def test_mcp_catalog_respects_environment_grants_and_binding_scope(tmp_path, mon
         assert rpc(alice, "resources/read", uri, "/mcp?binding_id=check-a&data_scope_id=scope-a").status_code == 400
         assert rpc(alice, "resources/read", uri, "/mcp?unknown=value").status_code == 400
         assert rpc(alice, "resources/read", uri, "/mcp?binding_id=check-a&binding_id=check-b").status_code == 400
-        start = {"name": "environment_check_start", "arguments": {"environment_id": "b", "request_id": "x"}}
-        assert rpc(alice, "tools/call", start, path_a).json()["result"]["isError"]
-        accepted = rpc(alice, "tools/call", start).json()["result"]["structuredContent"]
+        accepted = store.start_check("alice", "b", "x")
         read = {"name": "run_get", "arguments": {"run_id": accepted["id"]}}
         assert rpc(alice, "tools/call", read, path_a).json()["result"]["isError"]
-        start["arguments"] = {"environment_id": "a", "request_id": "bound-check"}
-        queued = rpc(alice, "tools/call", start, path_a).json()["result"]["structuredContent"]
+        queued = store.start_check("alice", "a", "bound-check", binding_id="check-a")
+        with pytest.raises(RequestConflict):
+            store.start_check("alice", "a", "bound-check")
         target = {"environment_id": "a", "script_id": ODOO_CHECK, "revision": ODOO_CHECK_REVISION}
         single = {"name": "test_run_start", "arguments": {
             "environment_id": "a", "script_id": ODOO_CHECK,
@@ -96,11 +99,12 @@ def test_mcp_catalog_respects_environment_grants_and_binding_scope(tmp_path, mon
         submitted = rpc(alice, "tools/call", batch_start, path_a).json()["result"]
         assert not submitted["isError"], submitted
         queued_batch = json.loads(submitted["content"][0]["text"])
+        assert rpc(alice, "tools/call", batch_start).json()["result"]["isError"]
         assert catalog.set_binding_enabled("check-a", False, expected_revision=1)
         assert rpc(alice, "resources/read", uri, path_a).status_code == 404
         assert rpc(alice, "tools/call", read, "/mcp?binding_id=check-b").json()["result"]["structuredContent"] == accepted
         assert catalog.set_binding_enabled("check-a", True, expected_revision=2)
-        assert rpc(alice, "tools/call", start, path_a).json()["result"]["structuredContent"] == queued
+        assert store.start_check("alice", "a", "bound-check", binding_id="check-a") == queued
         replay = rpc(alice, "tools/call", single, path_a).json()["result"]["structuredContent"]
         assert replay == {"run_id": queued_batch["runs"][0]["id"], "batch_id": queued_batch["id"]}
         probed = []
@@ -135,16 +139,12 @@ def test_mcp_catalog_respects_environment_grants_and_binding_scope(tmp_path, mon
         assert run_test_once(store, probe)
         assert probed == ["b", "a", "a"]
         assert store.get_run("alice", started["run_id"])["result"]["result"] == "passed"
-        fresh = rpc(alice, "tools/call", {
-            **start, "arguments": {**start["arguments"], "request_id": "fresh-bound-check"},
-        }, path_a).json()["result"]["structuredContent"]
+        fresh = store.start_check("alice", "a", "fresh-bound-check", binding_id="check-a")
         assert run_once(store, probe)
         assert probed == ["b", "a", "a", "a"]
         assert store.get_run("alice", fresh["id"])["status"] == "succeeded"
         scoped, _ = store.issue("bob", "mcp", environment_id="b")
-        auto = rpc(scoped, "tools/call", {"name": "environment_check_start",
-                                         "arguments": {"request_id": "token-check"}})
-        assert auto.json()["result"]["structuredContent"]["environment_id"] == "b"
+        assert store.start_check("bob", "b", "token-check")["environment_id"] == "b"
 
 
 def test_private_mcp_binding_forwards_live_http_and_isolates_sessions(tmp_path, monkeypatch, caplog):

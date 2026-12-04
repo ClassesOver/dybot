@@ -20,8 +20,11 @@ from dybot.runtime.store import (
     ENVIRONMENT_PASSWORD_REF, Base, Environment, EnvironmentGrant, Run, User,
     check_binding, check_binding_changed, encrypt_environment_password, run_visible_to,
 )
-from dybot.testbot.cases import CaseRevision
-from dybot.testbot.reports import AssertionPlan, CasePlan, Evidence, RunInput, RunOutcome, canonical, evaluate_batch, render_html, render_junit
+from dybot.testbot.case_store import CaseRevision
+from dybot.testbot.reports import (
+    AssertionPlan, CasePlan, Evidence, RunInput, RunOutcome, canonical, case_plan_for_revision,
+    evaluate_batch, render_html, render_junit,
+)
 
 
 class Target(BaseModel):
@@ -30,6 +33,8 @@ class Target(BaseModel):
     script_id: str = Field(min_length=1, max_length=80)
     revision: str = Field(min_length=1, max_length=80)
     stage: int = Field(default=1, strict=True, ge=1, le=16)
+    odoo_user_uid: int | None = Field(default=None, exclude=True, strict=True, ge=1)
+    odoo_user_login: str | None = Field(default=None, exclude=True, min_length=1, max_length=254)
 
     def snapshot(self) -> dict[str, object]:
         base: dict[str, object] = {
@@ -39,6 +44,9 @@ class Target(BaseModel):
         }
         if self.stage != 1:
             base["stage"] = self.stage
+        if self.odoo_user_uid is not None:
+            base["odoo_user_uid"] = self.odoo_user_uid
+            base["odoo_user_login"] = self.odoo_user_login
         return base
 
 
@@ -198,6 +206,8 @@ class BatchRun(Base):
     completion_digest: Mapped[str | None] = mapped_column(String(64))
     stage: Mapped[int] = mapped_column(default=1, server_default="1")
     retry_count: Mapped[int] = mapped_column(default=0, server_default="0")
+    odoo_user_uid: Mapped[int | None] = mapped_column(nullable=True)
+    odoo_user_login: Mapped[str | None] = mapped_column(String(254), nullable=True)
 
 
 class TestRunEvent(Base):
@@ -458,7 +468,6 @@ class Batches:
             if item.content.get("deleted"):
                 return None
             case = item.public()
-            role = db.get(EnvironmentRole, (environment_id, case["role"]))
             database_registered = db.get(EnvironmentDatabase, environment_id) is not None
             plan = canonical({"id": case_id, "revision": target_revision, "assertions": case["assertions"]})
             repository_scripts = {
@@ -475,8 +484,6 @@ class Batches:
                 "case": case,
                 "environment": {"id": environment_id, "name": environment_name,
                                 "write_database_registered": database_registered},
-                "role": {"name": case["role"], "registered": role is not None,
-                         "company_id": role.company_id if role else None},
                 "scripts": [
                     {"script_id": script.id, "revision": script.revision, "sha256": script.digest,
                      "active": repository_scripts.get(script.id, (None, None, True))[2],
@@ -512,14 +519,7 @@ class Batches:
             cases = []
             for ref in sorted(data.cases, key=lambda item: item.case_id):
                 item = db.get(CaseRevision, (data.environment_id, ref.case_id, ref.revision))
-                if item is None:
-                    raise ValueError(f"Case revision not found: {ref.case_id} r{ref.revision}")
-                if item.content.get("deleted"):
-                    raise ValueError(f"Case revision is deleted: {ref.case_id} r{ref.revision}")
-                assertions = item.content.get("assertions")
-                if not assertions:
-                    raise ValueError(f"Case revision has no assertions: {ref.case_id} r{ref.revision}")
-                cases.append(CasePlan(id=item.case_id, revision=item.revision, assertions=assertions))
+                cases.append(case_plan_for_revision(item, ref.case_id, ref.revision))
             frozen = self._save_script(db, data.script_id, data.revision, data.sha256,
                                        tuple(cases), "manual", data.environment_id)
             return {"environment_id": data.environment_id, "script_id": data.script_id,
@@ -623,13 +623,13 @@ class Batches:
                                                  Batch.request_id == request_id)).one()
             if batch.request_digest != digest:
                 raise BatchConflict("Request ID already used for different batch targets")
-            if binding is not None and any(script.executor == ODOO_CHECK for script in scripts.values()):
+            if any(script.executor == ODOO_CHECK for script in scripts.values()):
                 check_routes = db.scalars(
                     select(Run.binding_id).join(BatchRun, BatchRun.run_id == Run.id)
                     .join(Script, (Script.id == BatchRun.script_id) & (Script.revision == BatchRun.revision))
                     .where(BatchRun.batch_id == batch.id, Script.executor == ODOO_CHECK)
                 )
-                if any(route != binding.id for route in check_routes):
+                if any(route != binding_id for route in check_routes):
                     raise BatchConflict("Request ID already used with a different check binding")
             return self._get(db, username, batch.id, bound_environment)
         if not workflow_repository_active or any(not head.active or not active for head, active in managed):
@@ -647,7 +647,9 @@ class Batches:
                        binding_revision=check_route.revision if check_route else None))
             db.flush()
             db.add(BatchRun(run_id=run_id, batch_id=identifier, script_id=target.script_id,
-                            revision=target.revision, stage=target.stage, retry_count=0))
+                            revision=target.revision, stage=target.stage, retry_count=0,
+                            odoo_user_uid=target.odoo_user_uid,
+                            odoo_user_login=target.odoo_user_login))
             self._record_event(db, run_id, "run_created", details={
                 "status": status,
                 "script_id": target.script_id,
@@ -692,6 +694,41 @@ class Batches:
                 for item, path in rows
             ]
 
+    def list_odoo_users(self, username, environment_id, bound_environment=None):
+        if bound_environment is not None and bound_environment != environment_id:
+            return None
+        with Session(self.engine) as db:
+            allowed = db.scalar(select(EnvironmentGrant.environment_id).join(User).where(
+                EnvironmentGrant.username == username,
+                EnvironmentGrant.environment_id == environment_id,
+                User.active.is_(True),
+            ))
+            environment = db.get(Environment, environment_id) if allowed else None
+            if environment is None or not environment.active:
+                return None
+            db.expunge(environment)
+        from dybot.runtime.runner import odoo_rpc
+        with odoo_rpc(environment, login=environment.login) as (_, execute):
+            users = execute("res.users", "search_read", [[("active", "=", True)]], {
+                "fields": ["id", "login", "name"], "order": "name, login", "limit": 500,
+            })
+        return [
+            {"id": item["id"], "login": item["login"], "name": item["name"]}
+            for item in users if type(item.get("id")) is int and item.get("login")
+        ]
+
+    def resolve_odoo_user(self, username, environment_id, selector, bound_environment=None):
+        users = self.list_odoo_users(username, environment_id, bound_environment)
+        if users is None:
+            return None
+        exact_login = [user for user in users if user["login"].casefold() == selector.strip().casefold()]
+        matches = exact_login or [user for user in users if user["name"].casefold() == selector.strip().casefold()]
+        if len(matches) == 1:
+            return matches[0]
+        if len(matches) > 1:
+            raise ValueError("Odoo user name is ambiguous; use the exact login")
+        raise ValueError("Odoo user not found in the authorized environment")
+
     def list_batches(self, username, bound_environment=None, *, limit=20, workflow_id=None,
                      environment_id=None, offset=0):
         if not 1 <= limit <= 50:
@@ -716,9 +753,11 @@ class Batches:
                 select(Batch, func.min(Run.created_at))
                 .join(BatchRun, BatchRun.batch_id == Batch.id)
                 .join(Run, Run.id == BatchRun.run_id)
+                .outerjoin(TestRunEvent, (TestRunEvent.run_id == Run.id) & (TestRunEvent.kind == "run_created"))
                 .where(~Batch.id.in_(disallowed))
                 .group_by(Batch.id)
-                .order_by(func.max(Run.created_at).desc(), Batch.id.desc())
+                .order_by(func.coalesce(func.min(TestRunEvent.occurred_at_ms),
+                                        func.min(Run.created_at).cast(BigInteger) * 1000).desc(), Batch.id.desc())
                 .limit(limit)
                 .offset(offset)
             )
@@ -1096,6 +1135,7 @@ class Batches:
             "rpc_calls": sum(run["rpc"]["calls"] for run in runs),
             "rpc_errors": sum(run["rpc"]["errors"] for run in runs),
             "issues": sum(len(run["issues"]) for run in runs),
+            "issue_runs": sum(bool(run["issues"]) for run in runs),
         }
         if summary["pending"] or summary["reconciling"]:
             conclusion = "pending"
@@ -1490,7 +1530,11 @@ class Batches:
                 case_data[case.id] = {**rev.content, "id": case.id, "revision": case.revision}
         slot = db.scalar(select(WriteSlot).where(WriteSlot.run_id == run_id))
         reference = slot.reference if slot is not None else f"E2E-{run_id}"
-        return script.content.encode("utf-8"), script.digest, cases, roles, case_roles, case_data, reference
+        run_link = db.get(BatchRun, run_id)
+        selected_user = None
+        if run_link.odoo_user_uid is not None:
+            selected_user = {"id": run_link.odoo_user_uid, "login": run_link.odoo_user_login}
+        return script.content.encode("utf-8"), script.digest, cases, roles, case_roles, case_data, reference, selected_user
 
     def e2e_pytest_context(self, claim):
         with Session(self.engine) as db:

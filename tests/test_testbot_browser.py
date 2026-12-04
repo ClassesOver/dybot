@@ -15,7 +15,7 @@ from dybot.artifacts import ArtifactConflict
 from dybot.runtime.runner import CheckError, run_cycle
 from dybot.runtime.store import Store
 from dybot.testbot.batches import BatchConflict, Batches, Completion, RoleSettings, Target
-from dybot.testbot.browser import verified_odoo_page, verified_run_page
+from dybot.testbot.browser import verified_odoo_page, verified_odoo_session, verified_run_page
 from dybot.testbot.reports import AssertionPlan, CasePlan, Evidence
 
 
@@ -99,8 +99,10 @@ def test_verified_page_requires_browser_and_rpc_agreement(monkeypatch, override,
     response.json.return_value = {"result": identity}
     check = Mock(ok=True, url=base + "/web/session/get_session_info")
     check.json.return_value = {"result": {**identity, **override}}
+    destroyed = Mock(ok=True, url=base + "/web/session/destroy")
+    destroyed.json.return_value = {"result": True}
     context = Mock()
-    context.request.post.side_effect = [response, check]
+    context.request.post.side_effect = [response, check, destroyed]
     page = context.new_page.return_value
     page.url = base + route
     browser = Mock()
@@ -126,6 +128,42 @@ def test_verified_page_requires_browser_and_rpc_agreement(monkeypatch, override,
     assert all(call.kwargs["max_redirects"] == 0 for call in context.request.post.call_args_list)
     if route == "/web":
         check.dispose.assert_called_once_with()
+
+
+def test_verified_odoo_session_switches_selected_user_and_destroys_session():
+    base = "https://odoo.example/acceptance"
+    environment = SimpleNamespace(
+        url=base, database="test_db", login="admin", password="admin-password",
+    )
+    responses = []
+    for path, result in (
+        ("/web/session/authenticate", {"uid": 1}),
+        ("/web/dataset/call_kw", [17]),
+        ("/web/dataset/call_kw", {"type": "ir.actions.act_url", "url": "/web"}),
+        ("/web/session/get_session_info", {
+            "db": "test_db", "uid": 42, "company_id": 4, "username": "buyer",
+        }),
+        ("/web/dataset/call_kw", [{"id": 42}]),
+        ("/web/session/destroy", True),
+    ):
+        response = Mock(ok=True, url=base + path)
+        response.json.return_value = {"result": result}
+        responses.append(response)
+    context = Mock()
+    context.request.post.side_effect = responses
+
+    with verified_odoo_session(
+        context, environment, selected_odoo_user={"id": 42, "login": "buyer"},
+    ) as (uid, execute):
+        assert uid == 42
+        assert execute("res.users", "read", [[42]], {"fields": ["id"]}) == [{"id": 42}]
+
+    calls = context.request.post.call_args_list
+    assert calls[0].args[0] == base + "/web/session/authenticate"
+    assert calls[1].kwargs["data"]["params"]["model"] == "dy.switch.user"
+    assert calls[1].kwargs["data"]["params"]["method"] == "create"
+    assert calls[2].kwargs["data"]["params"]["method"] == "confirm"
+    assert calls[-1].args[0] == base + "/web/session/destroy"
 
 
 def test_verified_run_page_uses_role_from_run_environment(tmp_path, monkeypatch):

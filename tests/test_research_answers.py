@@ -26,11 +26,15 @@ def test_scoped_attachments_and_confirmed_answer_replay(tmp_path, monkeypatch):
     command.upgrade(Config("alembic.ini"), "head")
     store = Store(url)
     store.add_environment("a", "A", "https://odoo.example", "a", "odoo", "PASSWORD")
+    store.add_environment("b", "B", "https://odoo.example", "b", "odoo", "PASSWORD")
     for username in ("alice", "bob"):
         store.add_user(username, "test-password")
         store.grant_environment(username, "a")
-    alice, _ = store.issue("alice", "mcp")
-    bob, _ = store.issue("bob", "mcp")
+        store.grant_environment(username, "b")
+    alice, _ = store.issue("alice", "mcp", environment_id="a")
+    alice_b, _ = store.issue("alice", "mcp", environment_id="b")
+    bob_a, _ = store.issue("bob", "mcp", environment_id="a")
+    bob, _ = store.issue("bob", "mcp", environment_id="b")
     templates = ResearchTemplates(store.engine)
     definition = {
         "title": "Claims",
@@ -42,10 +46,10 @@ def test_scoped_attachments_and_confirmed_answer_replay(tmp_path, monkeypatch):
     templates.publish("expenses", "project-a", "expense", 0, original)
     templates.activate("a", "expenses", 1, 0)
     templates.publish("expenses-b", "project-b", "expense", 0, original)
-    templates.activate("a", "expenses-b", 1, 0)
+    templates.activate("b", "expenses-b", 1, 0)
     answers = ResearchAnswers(store.engine)
     answers.register_scope("scope-a", "project-a", "a")
-    answers.register_scope("scope-b", "project-b", "a")
+    answers.register_scope("scope-b", "project-b", "b")
     answers.grant("scope-a", "alice", True)
     answers.grant("scope-b", "bob", True)
     answers.grant("scope-b", "alice", True)
@@ -59,13 +63,12 @@ def test_scoped_attachments_and_confirmed_answer_replay(tmp_path, monkeypatch):
         def auth(token):
             return {"Authorization": f"Bearer {token}"}
 
-        def rpc_response(token, name, arguments, endpoint=None):
-            endpoint = endpoint or f"/mcp?data_scope_id={arguments.get('scope_id', 'scope-a')}"
+        def rpc_response(token, name, arguments, endpoint="/dybot/mcp"):
             return api.post(endpoint, headers={**auth(token), "Accept": "application/json, text/event-stream"},
                             json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                                   "params": {"name": name, "arguments": arguments}})
 
-        def rpc(token, name, arguments, endpoint=None):
+        def rpc(token, name, arguments, endpoint="/dybot/mcp"):
             return rpc_response(token, name, arguments, endpoint).json()["result"]
 
         def save(request_id, expected, items=None, confirm=False, *, answer_id="sheet"):
@@ -90,23 +93,23 @@ def test_scoped_attachments_and_confirmed_answer_replay(tmp_path, monkeypatch):
             "request_id": "scope-b-cross-attachment", "expected_revision": 0, "template_id": "expenses-b",
             "items": {"claim": {"value": 10, "attachments": [artifact]}},
         }}
-        assert rpc(alice, "research_answer_save", scope_b_answer)["isError"]
+        assert rpc(alice_b, "research_answer_save", scope_b_answer)["isError"]
         scope_b_answer["change"]["request_id"] = "scope-b-own-attachment"
         scope_b_answer["change"]["items"]["claim"]["attachments"] = [foreign]
-        scope_b_saved = rpc(alice, "research_answer_save", scope_b_answer)["structuredContent"]
+        scope_b_saved = rpc(alice_b, "research_answer_save", scope_b_answer)["structuredContent"]
         assert scope_b_saved["scope_id"] == "scope-b" and scope_b_saved["items"]["claim"]["attachments"] == [foreign]
         assert rpc(alice, "research_answer_get", {
             "scope_id": "scope-a", "answer_id": "sheet",
         }, endpoint="/mcp")["isError"]
-        assert rpc(alice, "research_answer_get", {
+        assert rpc(alice_b, "research_answer_get", {
             "scope_id": "scope-b", "answer_id": "sheet",
         })["structuredContent"] == scope_b_saved
-        pinned = "/mcp?data_scope_id=scope-a"
+        pinned = "/dybot/mcp"
         assert rpc(alice, "research_answer_get", {
             "scope_id": "scope-b", "answer_id": "sheet",
         }, endpoint=pinned)["isError"]
         assert rpc(alice, "research_answer_save", scope_b_answer, endpoint=pinned)["isError"]
-        assert rpc_response(bob, "research_answer_get", {
+        assert rpc_response(bob_a, "research_answer_get", {
             "scope_id": "scope-a", "answer_id": "sheet",
         }).status_code == 404
         assert save("draft", 0, {"claim": {"value": 10}})["structuredContent"]["revision"] == 1
@@ -144,7 +147,7 @@ def test_scoped_attachments_and_confirmed_answer_replay(tmp_path, monkeypatch):
         tool = "research_workbook_stage"
         assert rpc(alice, tool, {**request, "scope_id": "scope-b"}, endpoint=pinned)["isError"]
         assert rpc(alice, tool, {**request, "artifact_id": other_id})["isError"]
-        assert rpc_response(bob, tool, request).status_code == 404
+        assert rpc_response(bob_a, tool, request).status_code == 404
         while True:
             backup = backups.next("scope-a", runner_token, key.private_bytes_raw().hex())["entry"]
             assert backup is not None
@@ -181,7 +184,7 @@ def test_scoped_attachments_and_confirmed_answer_replay(tmp_path, monkeypatch):
         assert save("confirm", 4, confirm=True)["isError"]
         args = {"scope_id": "scope-a", "answer_id": "sheet", "revision": 3}
         assert rpc(alice, "research_answer_get", args)["structuredContent"] == confirmed
-        assert rpc_response(bob, "research_answer_get", args).status_code == 404
+        assert rpc_response(bob_a, "research_answer_get", args).status_code == 404
         assert save("draft-4", 4, {"claim": {"value": 20, "attachments": [artifact]}})["structuredContent"]["revision"] == 5
 
         while True:

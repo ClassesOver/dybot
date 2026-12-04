@@ -1,10 +1,9 @@
 """Artifact download routes."""
 
-from urllib.parse import quote
-
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 
 from dybot.artifacts import MAX_ARTIFACT_TAIL_BYTES, ArtifactIntegrityError
+from dybot.responses import private_attachment_response
 
 
 def register_artifact_routes(app: FastAPI, *, artifacts, catalog, file_user):
@@ -38,12 +37,7 @@ def register_artifact_routes(app: FastAPI, *, artifacts, catalog, file_user):
         if item is None:
             raise HTTPException(404, "Artifact not found")
         metadata, content = item
-        filename = quote(metadata["name"], safe="")
-        return Response(content, media_type="application/octet-stream", headers={
-            "Content-Disposition": f"attachment; filename*=UTF-8''{filename}",
-            "Cache-Control": "private, no-store",
-            "X-Content-Type-Options": "nosniff",
-        })
+        return private_attachment_response(content, metadata["name"])
 
     @app.get("/api/artifacts/{artifact_id}/tail")
     def read_artifact_tail(

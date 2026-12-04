@@ -11,15 +11,15 @@ from dybot.plugin_management.tracing import remote_trace
 from dybot.plugin_management.workspace import backup as workspace_backup
 from dybot.plugin_management.workspace import restore as workspace_restore
 from dybot.tools import catalog
-from dybot.wkfbot.drafts import Workflow
-from dybot.wkfbot.odoo import ApprovalPublication
+from dybot.wkf.drafts import Workflow
+from dybot.wkf.odoo import ApprovalPublication
 from dybot.artifacts import ArtifactIntegrityError, Blob
 from dybot.plugin_management.deployments import PluginSelection
 from dybot.plugin_management.releases import PluginRelease, PluginReleaseCheck, PluginTestReport
 from dybot.plugin_management.project_data.project_memory import MemoryRevision
 from dybot.plugin_management.project_data.research_templates import ResearchArtifact
 from dybot.runtime.store import Base, Run
-from dybot.testbot import cases
+from dybot.testbot import case_store
 from dybot.testbot.batches import Script, WriteSlot
 from dybot.testbot.replica_records import ReplicaJob
 from dybot.testbot.reports import canonical

@@ -11,7 +11,13 @@ export function RunTimeline({ runId, request, version }: { runId: string; reques
   const [events, setEvents] = useState<TestRunEvent[]>()
   const [error, setError] = useState<string>()
   useEffect(() => {
+    setEvents(undefined)
+    setError(undefined)
+  }, [runId])
+
+  useEffect(() => {
     const controller = new AbortController()
+    setError(undefined)
     request<{ run_id: string; events: TestRunEvent[] }>(
       '/test-runs/' + encodeURIComponent(runId) + '/events',
       { signal: controller.signal },
@@ -88,6 +94,7 @@ export function RunLiveLogs({
 
   useEffect(() => {
     seqRef.current = 0
+    followTail.current = true
     setChunks([])
     setTotalBytes(0)
     setError(undefined)
@@ -96,28 +103,32 @@ export function RunLiveLogs({
 
   useEffect(() => {
     let active = true
+    let polling = false
     const controller = new AbortController()
 
     async function poll() {
+      if (polling) return
+      polling = true
       try {
-        const res = await request<RunLogsResponse>(
-          `/test-runs/${encodeURIComponent(runId)}/logs?after_sequence=${seqRef.current}`,
-          { signal: controller.signal },
-        )
-        if (!active || controller.signal.aborted) return
-        if (res.chunks.length > 0) {
-          seqRef.current = res.next_sequence
-          setChunks(prev => {
-            const seen = new Set(prev.map(item => `${item.attempt_id}:${item.sequence}`))
-            const added = res.chunks.filter(item => !seen.has(`${item.attempt_id}:${item.sequence}`))
-            return added.length ? [...prev, ...added] : prev
-          })
-        }
-        setTotalBytes(res.total_bytes)
+        let latestSequence = seqRef.current
+        do {
+          const res = await request<RunLogsResponse>(
+            `/test-runs/${encodeURIComponent(runId)}/logs?after_sequence=${seqRef.current}`,
+            { signal: controller.signal },
+          )
+          if (!active || controller.signal.aborted) return
+          if (res.chunks.length > 0) {
+            seqRef.current = res.next_sequence
+            setChunks(prev => [...prev, ...res.chunks])
+          }
+          latestSequence = res.latest_sequence
+          setTotalBytes(res.total_bytes)
+        } while (!isActive && seqRef.current < latestSequence)
         setError(undefined)
       } catch (cause) {
         if (active && !controller.signal.aborted) setError((cause as Error).message)
       } finally {
+        polling = false
         if (active && !controller.signal.aborted) setLoading(false)
       }
     }

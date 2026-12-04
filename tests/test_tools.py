@@ -28,7 +28,7 @@ from dybot.tools import mcp_client
 from dybot.tools.mcp_client import McpClientAdapter
 from dybot.tools.mcp_contract import upstream_session
 from dybot.runtime.store import Environment, Store
-from dybot.wkfbot.drafts import Drafts
+from dybot.wkf.drafts import Drafts
 
 INPUT = {
     "type": "object", "properties": {"message": {"type": "string"}},
@@ -354,8 +354,8 @@ def test_hrp_authorization_codes_pin_mcp_environment(tmp_path, monkeypatch):
         assert issue("c").status_code == 404
         tokens = {environment: issue(environment).json()["token"] for environment in ("a", "b")}
 
-        def call(token, name, arguments=None, query=""):
-            return client.post("/mcp" + query, headers={
+        def call(token, name, arguments=None, query="", endpoint="/mcp"):
+            return client.post(endpoint + query, headers={
                 "Authorization": f"Bearer {token}", "Accept": "application/json, text/event-stream",
             }, json={
                 "jsonrpc": "2.0", "id": 1, "method": "tools/call",
@@ -374,8 +374,8 @@ def test_hrp_authorization_codes_pin_mcp_environment(tmp_path, monkeypatch):
         assert call(tokens["a"], "current_environment", query="?environment_id=b").status_code == 404
         assert call(tokens["a"], "current_environment", query="?binding_id=check-b").status_code == 404
         assert call(tokens["a"], "current_environment", query="?binding_id=upstream-b").status_code == 404
-        assert call(tokens["a"], "current_environment", query="?data_scope_id=scope-b").status_code == 404
-        assert call(tokens["a"], "current_environment", query="?data_scope_id=scope-a").json()["result"][
+        assert call(tokens["a"], "current_environment", query="?data_scope_id=scope-b").status_code == 400
+        assert call(tokens["a"], "current_environment", endpoint="/dybot/mcp").json()["result"][
             "structuredContent"
         ] == {"environment_id": "a"}
         header_a = {"Authorization": f"Bearer {tokens['a']}"}

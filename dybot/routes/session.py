@@ -19,6 +19,10 @@ class RevokeRequest(BaseModel):
     token: str = Field(min_length=1, max_length=128)
 
 
+class EnvironmentTokenRequest(BaseModel):
+    expires_in_days: int | None = Field(default=None, ge=1)
+
+
 def register_session_routes(app: FastAPI, *, store, web_user, web_write):
     login_limit = int(os.getenv("DYBOT_LOGIN_RATE_LIMIT", "30"))
     login_limiter = SlidingWindowLimiter(max_calls=max(1, login_limit), window_seconds=60.0)
@@ -57,10 +61,13 @@ def register_session_routes(app: FastAPI, *, store, web_user, web_write):
         response.delete_cookie(COOKIE, httponly=True, secure=secure_cookie, samesite="strict")
 
     @app.post("/api/environments/{environment_id}/mcp-tokens", status_code=201)
-    def issue_environment_token(environment_id: str, response: Response, credential=Depends(web_write)):
+    def issue_environment_token(environment_id: str, response: Response,
+                                data: EnvironmentTokenRequest = EnvironmentTokenRequest(),
+                                credential=Depends(web_write)):
         response.headers["Cache-Control"] = "no-store"
         try:
-            token, _ = store.issue(credential.username, "mcp", environment_id=environment_id)
+            lifetime = data.expires_in_days * 86400 if data.expires_in_days is not None else None
+            token, _ = store.issue(credential.username, "mcp", environment_id=environment_id, lifetime=lifetime)
         except PermissionError as exc:
             raise HTTPException(404, "Environment not found") from exc
         return {"token": token, "environment_id": environment_id}

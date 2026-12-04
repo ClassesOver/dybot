@@ -4,10 +4,10 @@ import re
 from hashlib import sha256
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import ForeignKey, ForeignKeyConstraint, String, Text, UniqueConstraint, select, update
+from sqlalchemy import ForeignKey, ForeignKeyConstraint, String, Text, UniqueConstraint, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from dybot.plugin_management.project_data.research_answers import DataScope, ResearchAnswers
+from dybot.plugin_management.project_data.research_answers import DataScope, ResearchAnswers, lock_data_scope
 from dybot.runtime.store import Base
 from dybot.testbot.batches import fingerprint
 from dybot.plugin_management.workspace.backup import queue_backup
@@ -72,9 +72,7 @@ class ProjectMemory:
         if stem in {"CON", "PRN", "AUX", "NUL"} or re.fullmatch(r"(COM|LPT)[1-9]", stem):
             raise ValueError("Expected a portable Markdown filename")
         with Session(self.engine) as db, db.begin():
-            scope = db.scalar(update(DataScope).where(DataScope.id == scope_id).values(
-                project=DataScope.project,
-            ).returning(DataScope.id))
+            scope = lock_data_scope(db, scope_id)
             if scope is None:
                 raise ValueError("Unknown data scope")
             names = db.scalars(select(MemoryFile.filename).where(MemoryFile.scope_id == scope_id)).all()

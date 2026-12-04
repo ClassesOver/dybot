@@ -1,4 +1,5 @@
-import { Alert, Button, Empty, Skeleton, Space, Tooltip, Typography } from 'antd'
+import { SimpleEmpty, WorkbenchPanelHeader } from '../platform-ui'
+import { Alert, Button, Skeleton, Space, Tooltip, Typography } from 'antd'
 import { FolderOpenOutlined, ReloadOutlined } from '@ant-design/icons'
 import {
   CoverageBar, StatusPill, executorLabels, formatDurationMs, formatRelativeTime,
@@ -8,14 +9,17 @@ import {
 export type ModuleCoverageSummary = { module: string; total: number; ready: number }
 
 export function TestbotOverview({
-  recentBatches, recentBatchesLoading, recentBatchesError, onRefreshBatches,
+  recentBatches, recentBatchesLoading, hasMoreRecentBatches, recentBatchesError,
+  onRefreshBatches, onLoadMoreBatches,
   environmentNames, onOpenBatch,
   moduleSummary, casesBusy, casesError, onBrowseModule, hasEnvironment,
 }: {
   recentBatches: BatchSummary[]
   recentBatchesLoading: boolean
+  hasMoreRecentBatches: boolean
   recentBatchesError?: string
   onRefreshBatches: () => void
+  onLoadMoreBatches: () => void
   environmentNames: Record<string, string>
   onOpenBatch: (batchId: string) => void
   moduleSummary: ModuleCoverageSummary[]
@@ -27,14 +31,14 @@ export function TestbotOverview({
   return <div className="tb-overview-bento">
     {/* Left: Full-width Interactive Recent Test Runs Feed */}
     <div className="tb-panel">
-      <div className="tb-panel-head">
+      <WorkbenchPanelHeader>
         <div className="tb-panel-title">
           <span>最近测试批次</span>
           <span className="tb-nav-count">{recentBatches.length}</span>
         </div>
         <Button size="small" type="text" icon={<ReloadOutlined />} loading={recentBatchesLoading}
           onClick={onRefreshBatches}>刷新</Button>
-      </div>
+      </WorkbenchPanelHeader>
 
       {recentBatchesError && <div className="tb-panel-body">
         <Alert type="error" showIcon closable message="近期批次读取失败" description={recentBatchesError} />
@@ -44,11 +48,11 @@ export function TestbotOverview({
         <div className="tb-panel-body"><Skeleton active paragraph={{ rows: 4 }} /></div>
       ) : recentBatches.length === 0 ? (
         <div className="tb-panel-body" style={{ paddingBlock: 36 }}>
-          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={recentBatchesError ? '暂无可显示的批次' : hasEnvironment ? '暂无测试批次记录' : '当前账号暂无可用测试环境'} />
+          <SimpleEmpty description={recentBatchesError ? '暂无可显示的批次' : hasEnvironment ? '暂无测试批次记录' : '当前账号暂无可用测试环境'} />
         </div>
       ) : (
         <div className="tb-feed-list">
-          {recentBatches.slice(0, 10).map(row => {
+          {recentBatches.map(row => {
             const tone = row.cancelling ? 'warn'
               : row.conclusion === 'passed' ? 'passed'
                 : row.conclusion === 'reconciling' ? 'warn'
@@ -107,20 +111,25 @@ export function TestbotOverview({
 
             </button>
           })}
+          {hasMoreRecentBatches && <div style={{ display: 'flex', justifyContent: 'center', padding: 10 }}>
+            <Button size="small" loading={recentBatchesLoading} onClick={onLoadMoreBatches}>
+              加载更早记录
+            </Button>
+          </div>}
         </div>
       )}
     </div>
 
     {/* Right: Module Assertion Readiness */}
     <div className="tb-panel">
-      <div className="tb-panel-head">
+      <WorkbenchPanelHeader>
         <div className="tb-panel-title">
           <span>模块断言覆盖与缺口</span>
           <span className="tb-nav-count">{moduleSummary.length}</span>
         </div>
         {hasEnvironment && <Button size="small" type="text" icon={<FolderOpenOutlined />}
           onClick={() => onBrowseModule('ALL', 'all')}>用例库</Button>}
-      </div>
+      </WorkbenchPanelHeader>
 
       {casesBusy && moduleSummary.length === 0 ? (
         <div className="tb-panel-body"><Skeleton active paragraph={{ rows: 3 }} /></div>
@@ -128,7 +137,7 @@ export function TestbotOverview({
         <div className="tb-panel-body"><Alert type="error" showIcon message="用例覆盖数据读取失败" description={casesError} /></div>
       ) : moduleSummary.length === 0 ? (
         <div className="tb-panel-body" style={{ paddingBlock: 36 }}>
-          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={hasEnvironment ? '当前环境尚未登记业务用例' : '暂无可统计的用例'} />
+          <SimpleEmpty description={hasEnvironment ? '当前环境尚未登记业务用例' : '暂无可统计的用例'} />
         </div>
       ) : (
         <div>

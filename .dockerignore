@@ -7,3 +7,8 @@ __pycache__
 code
 code.zip
 web/node_modules
+plugins/**/.venv
+plugins/**/__pycache__
+plugins/**/.pytest_cache
+plugins/**/.env*
+plugins/**/tests

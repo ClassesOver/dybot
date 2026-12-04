@@ -9,7 +9,7 @@ from dybot.plugin_management.tracing import remote_trace
 from dybot.plugin_management.workspace import backup as workspace_backup, restore as workspace_restore
 from dybot.tools import catalog
 from dybot.plugin_management import deployments, drafts as plugin_drafts, releases
-from dybot.wkfbot import drafts
+from dybot.wkf import drafts
 from dybot.runtime.store import Base
 from dybot.testbot import batches, cases, replica_records  # Register Testbot models.
 

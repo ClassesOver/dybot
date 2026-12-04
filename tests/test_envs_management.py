@@ -1,6 +1,9 @@
+import re
+
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
+
 import pytest
 from sqlalchemy.orm import Session
 
@@ -76,12 +79,24 @@ def test_environment_admin_can_manage_environment_lifecycle(tmp_path, monkeypatc
             "id": "hrp-a", "name": "HRP A", "url": "https://hrp-a.example",
             "database": "hrp_a", "login": "reader", "password_configured": True, "active": True,
         }
-        created = web.post("/api/admin/environments", headers=admin_csrf, json={
+        new_environment = {
             "id": "hrp-b", "name": "HRP B", "url": "https://hrp-b.example",
-            "database": "hrp_b", "login": "reader", "password": "correct horse battery staple",
-        })
+            "database": "hrp_b", "login": "reader", "password": "correct horse battery staple", "grant_self": True,
+        }
+        created = web.post("/api/admin/environments", headers=admin_csrf, json=new_environment)
         assert created.status_code == 201
+        assert web.get("/api/admin/environments/hrp-b/project").json() == {"project": "hrp-b"}
+        assert web.get("/api/plugin-scopes").json()[0]["can_write"] is True
+        duplicate = web.post("/api/admin/environments", headers=admin_csrf,
+                             json={**new_environment, "name": "Different environment name"})
+        assert duplicate.status_code == 409
+        assert duplicate.json()["detail"] == "Environment ID already exists"
+        for invalid_id in ("-hrp-c", "a" * 81):
+            invalid = web.post("/api/admin/environments", headers=admin_csrf,
+                               json={**new_environment, "id": invalid_id})
+            assert invalid.status_code == 422
         with Session(store.engine) as db:
+            assert db.get(Environment, "hrp-b").name == "HRP B"
             assert db.get(EnvironmentDatabase, "hrp-b").physical_database == "hrp_b"
             default_role = db.get(EnvironmentRole, ("hrp-b", "default"))
             assert default_role.login == "reader"
@@ -103,6 +118,7 @@ def test_environment_admin_can_manage_environment_lifecycle(tmp_path, monkeypatc
         reader_login = web.post("/api/session", json={"username": "reader", "password": "reader-password"})
         reader_csrf = {"X-CSRF-Token": reader_login.json()["csrf_token"]}
         assert web.get("/api/environments").json() == []
+
         assert web.post("/api/environments/hrp-a/check", headers=reader_csrf,
                         json={"request_id": "after-disable"}).status_code == 404
         assert store.claim_check()[2:] == (None, "environment_disabled")
@@ -124,6 +140,98 @@ def test_environment_admin_can_manage_environment_lifecycle(tmp_path, monkeypatc
         }).status_code == 200
         web.post("/api/session", json={"username": "reader", "password": "reader-password"})
         assert web.get("/api/environments").json() == [{"id": "hrp-a", "name": "HRP A renamed"}]
+
+
+def test_universal_dybot_plugin_uses_the_environment_token(tmp_path, monkeypatch):
+    import io
+    import json
+    import zipfile
+    from dybot.plugin_management.project_data.research_answers import ResearchAnswers, ScopeRegistrationConflict
+
+    monkeypatch.delenv("DYBOT_PUBLIC_HOST", raising=False)
+    url = f"sqlite:///{tmp_path / 'plugin-bundle.db'}"
+    monkeypatch.setenv("DYBOT_DATABASE_URL", url)
+    command.upgrade(Config("alembic.ini"), "head")
+    store = Store(url)
+    store.add_user("admin", "admin-password")
+    store.add_user("reader", "reader-password")
+    store.set_environment_admin("admin", True)
+    for env in ("uat", "other"):
+        store.add_environment(env, env, "https://odoo.example", env, "reader", "PASSWORD_REF")
+        store.grant_environment("admin", env)
+    store.grant_environment("reader", "uat")
+
+    with TestClient(create_app(store), base_url="https://testserver") as web:
+        bundle_path = "/api/admin/dybot-plugin"
+        assert web.get(bundle_path).status_code == 401
+        reader = web.post("/api/session", json={"username": "reader", "password": "reader-password"})
+        reader_headers = {"X-CSRF-Token": reader.json()["csrf_token"]}
+        assert web.get(bundle_path).status_code == 403
+        assert web.post("/api/admin/environments/uat/project", headers=reader_headers).status_code == 403
+        admin = web.post("/api/session", json={"username": "admin", "password": "admin-password"})
+        admin_headers = {"X-CSRF-Token": admin.json()["csrf_token"]}
+        response = web.get(bundle_path)
+        assert response.status_code == 200
+        assert re.fullmatch(r'attachment; filename="dybot-\d{8}-\d{6}\.zip"', response.headers["content-disposition"])
+        assert b"PASSWORD_REF" not in response.content
+        with zipfile.ZipFile(io.BytesIO(response.content)) as bundle:
+            servers = json.loads(bundle.read(".mcp.json"))["mcpServers"]
+            assert ".codex-plugin/plugin.json" in bundle.namelist()
+            assert "environment.json" not in bundle.namelist()
+            assert not any("/tests/" in name for name in bundle.namelist())
+            assert "skills/README.md" in bundle.namelist()
+            launcher = bundle.getinfo("mcp-server/start.sh")
+            assert launcher.create_system == 3 and (launcher.external_attr >> 16) & 0o111
+            assert bundle.read(launcher).startswith(b"#!/usr/bin/env bash\n")
+            assert bundle.read(".env") == b"DYBOT_MCP_URL=https://testserver/dybot/mcp\n"
+        for server, route in (("dybot-http", "dybot"), ("wkf", "wkf"), ("testbot", "testbot")):
+            assert servers[server]["url"] == f"https://testserver/{route}/mcp"
+            assert servers[server]["headers"]["Authorization"] == "Bearer ${DYBOT_MCP_TOKEN}"
+            assert servers[server]["env_vars"] == ["DYBOT_MCP_TOKEN"]
+        assert servers["dybot-memory"]["args"] == ["--mcp-url", servers["dybot-http"]["url"]]
+        assert "DY_WORKSPACE_ROOT" in servers["dybot-memory"]["env_vars"]
+        assert "DYBOT_MCP_URL" not in servers["dybot-memory"]["env_vars"]
+
+        workspace_root = tmp_path / "projects"
+        workspace_root.mkdir()
+        monkeypatch.setenv("DYBOT_WORKSPACES_ROOT", str(workspace_root))
+
+        def rpc(token, endpoint, method, params=None):
+            return web.post(endpoint, headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+                            json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}})
+
+        for env in ("uat", "other"):
+            token, _ = store.issue("admin", "mcp", environment_id=env)
+            path = f"/api/admin/environments/{env}/project"
+            assert web.get(path).json() is None
+            assert rpc(token, servers["dybot-http"]["url"], "tools/list").status_code == 404
+            assert web.post(path).status_code == 403
+            initialized = web.post(path, headers=admin_headers)
+            assert initialized.status_code == 201
+            assert initialized.json() == {"project": env}
+            assert web.get(path).json() == initialized.json()
+            assert web.post(path, headers=admin_headers).status_code == 200
+            result = rpc(token, servers["dybot-http"]["url"], "tools/call", {
+                "name": "dy_odoo_environment_info", "arguments": {"trace_id": f"from-{env}"},
+            }).json()["result"]
+            assert json.loads(result["content"][0]["text"])["environment"] == env
+            for server, tool in (("wkf", "workflow_list"), ("testbot", "test_repository_list")):
+                listed = rpc(token, servers[server]["url"], "tools/list")
+                assert tool in {item["name"] for item in listed.json()["result"]["tools"]}
+            assert rpc(token, "/dybot/mcp?data_scope_id=old", "tools/list").status_code == 400
+            assert rpc(token, "/mcp?data_scope_id=old", "tools/list").status_code == 400
+        with pytest.raises(ScopeRegistrationConflict):
+            ResearchAnswers(store.engine).register_scope("another", "another", "uat")
+
+        reader_token, _ = store.issue("reader", "mcp", environment_id="uat")
+        assert rpc(reader_token, servers["dybot-http"]["url"], "tools/list").status_code == 404
+        assert web.get("/api/admin/environments/uat/dybot-plugin").status_code == 404
+        monkeypatch.setenv("DYBOT_PUBLIC_HOST", "https://public.example/platform/")
+        with zipfile.ZipFile(io.BytesIO(web.get(bundle_path).content)) as bundle:
+            servers = json.loads(bundle.read(".mcp.json"))["mcpServers"]
+            assert servers["dybot-http"]["url"] == "https://public.example/platform/dybot/mcp"
+            assert servers["wkf"]["url"] == "https://public.example/platform/wkf/mcp"
+            assert servers["testbot"]["url"] == "https://public.example/platform/testbot/mcp"
 
 
 def test_environment_password_is_encrypted_and_used_by_connection_probe(tmp_path, monkeypatch):
@@ -194,6 +302,16 @@ def test_environment_changes_revoke_only_affected_mcp_codes(tmp_path, monkeypatc
                      "params": {"name": "environment_list", "arguments": {}}})
 
         token_a, token_b = issue("a"), issue("b")
+        unlimited_response = web.post(
+            "/api/environments/a/mcp-tokens", json={"expires_in_days": None}, headers=headers,
+        )
+        assert unlimited_response.status_code == 201
+        unlimited_token = unlimited_response.json()["token"]
+        token_rows = web.get("/api/environments/a/mcp-tokens")
+        assert token_rows.status_code == 200
+        assert any(row["expires_at"] is None for row in token_rows.json())
+        assert store.identify(unlimited_token, "mcp") is not None
+        assert call(unlimited_token).status_code == 200
         update_a(name="HRP A")
         assert call(token_a).status_code == 200
         update_a(active=False)
@@ -291,10 +409,13 @@ def test_environment_admin_can_delete_environment_with_safety_checks(tmp_path, m
                 id="repository-script-env-busy", repository_id=repository.id,
                 path="tests/test_example.py", current_revision=1, active=True,
             ))
-        # Complete the run so it's historical, not in-flight
         run_id = batch["runs"][0]["id"]
         with Session(store.engine) as db, db.begin():
             from dybot.runtime.store import Run
+            db.get(Run, run_id).status = "test_staged"
+        assert web.delete("/api/admin/environments/env-busy", headers=admin_csrf).status_code == 409
+        # Complete the run so it's historical, not in-flight
+        with Session(store.engine) as db, db.begin():
             run_row = db.get(Run, run_id)
             assert run_row is not None
             run_row.status = "passed"

@@ -6,7 +6,7 @@ dybot 是面向多套 Odoo 12 环境的工作台。三个业务入口为「审�
 
 ## 启动开发环境
 
-Testbot 和 WKF 共用 dybot 的 FastAPI、登录会话、环境授权、数据库及 MCP 入口。业务源码分别位于 `dybot/testbot/` 和 `dybot/wkfbot/`。启动后访问 `/testbot` 进入测试中心，或访问 `/wkf` 进入审批流程编排。旧入口 `/wkfbot` 仍可访问。两个入口可通过顶部导航切换，使用同一个账号和会话。
+Testbot 和 WKF 共用 dybot 的 FastAPI、登录会话、环境授权、数据库及 MCP 入口。业务源码分别位于 `dybot/testbot/` 和 `dybot/wkf/`。启动后访问 `/testbot` 进入测试中心，或访问 `/wkf` 进入审批流程编排。两个入口可通过顶部导航切换，使用同一个账号和会话。
 
 在仓库根目录执行。使用 Python 3.12、uv、Node.js 22 或以上版本及 PostgreSQL 16。
 
@@ -60,14 +60,23 @@ Odoo E2E 的 Playwright 浏览器默认使用 Chromium。需要本机 Google Chr
 
 本地函数和外部 Streamable HTTP MCP 工具可通过同一基础包注册和调用，选定的函数可发布到现有的 `/mcp`。[Tools 接入说明](docs/tools.md)
 
-工作台的「设置 → MCP 管理」按服务展示连接地址。客户端使用目标环境的 MCP 授权码连接，Testbot 和内置 Odoo 环境检查共用 `/mcp`，外部服务使用 `/mcp?service_id=<服务编号>`。服务端根据授权码确定账号和环境，并查找该账号在该环境可用的外部服务部署。展开服务可查看工具或部署记录。已有客户端仍可使用旧的绑定地址，运维人员可通过 `dybot://mcp/catalog` 查看部署绑定。
+工作台 MCP 管理页位于 `/mcp/manage`，按服务展示连接地址。客户端使用目标环境的 MCP 授权码连接，Testbot 使用 `/mcp`，外部服务使用 `/mcp?service_id=<服务编号>`。服务端根据授权码确定账号和环境，并查找该账号在该环境可用的外部服务部署。展开服务可查看工具或部署记录。已有客户端仍可使用旧的绑定地址，运维人员可通过 `dybot://mcp/catalog` 查看部署绑定。
 
 ```sh
 uv run --locked python -m dybot.admin bind-mcp check-a environment-check acceptance-a
 uv run --locked python -m dybot.admin set-mcp-binding check-a disabled 1
 ```
 
-绑定建立后，可用 `/mcp?binding_id=check-a` 将该连接限定到验收 A。数据工具 MCP 连接可用 `/mcp?data_scope_id=scope-a` 固定到一个已授权的数据范围，答卷、工作簿回填和项目记忆工具只能访问该范围；未固定范围时这些工具拒绝调用。设置绑定状态时传入当前修订，避免覆盖并发变更。第三方 MCP 服务转发与完整业务模块的状态见[验收记录](docs/acceptance.md)。
+绑定建立后，可用 `/mcp?binding_id=check-a` 将该连接限定到验收 A。答卷、工作簿回填和项目调研工具通过 `/dybot/mcp` 接入，使用环境授权码连接该环境的唯一项目。设置绑定状态时传入当前修订，避免覆盖并发变更。第三方 MCP 服务转发与完整业务模块的状态见[验收记录](docs/acceptance.md)。
+
+## dybot Superpowers 插件
+
+插件位于 plugins/dybot，非 MCP 内容沿用原插件。普通工具和 Trace 通过 dybot HTTP MCP 提供，本地 MCP 保留 Memory；首期 dy_research_answers_import 暂留本地以兼容客户端路径。
+
+环境管理页可以下载包含 Wkf、Testbot 和 Dybot MCP 连接的通用插件包。宿主使用绑定 Odoo 环境的 Bearer 授权码接入 `/dybot/mcp`，每个环境只绑定一个项目。Compose 使用 dybot-answers 持久卷保存正式答卷，API 在首次授权访问时建立项目目录。Superpowers 写工具使用 grant-plugin-scope 的 write 权限。
+
+Superpowers 工具分组见 GET /api/mcp/superpowers/tools。插件配置 DYBOT_MCP_URL 和 DYBOT_MCP_TOKEN。详细连接说明见 plugins/dybot/docs/http-mcp.md。
+
 
 ## 运行制品
 
@@ -180,11 +189,11 @@ MCP `research_answer_save` 接收 `scope_id`、`answer_id` 和 `change`。草稿
 
 将回填后的文件按上文上传，再调用 MCP `research_workbook_stage(scope_id, export_id, artifact_id, request_id)` 生成待确认草稿。导出登记固定答卷与模板修订。导出后若答卷已更新，需从当前修订重新导出。确认仍使用 `research_answer_save`。
 
-### 项目记忆
+### 项目调研
 
 管理员通过 `uv run --locked python -m dybot.admin register-project-memory-file SCOPE_ID FILENAME.md` 为范围登记原生记忆文件名。成员权限沿用项目数据范围授权。
 
-MCP `project_memory_save` 的 `change` 包含 `request_id`、`expected_revision`、`expected_content`、`content` 和 `confirmed`。首次保存使用版本 `0` 和原文 `null`，后续写入需同时匹配当前版本和原文。相同请求重传返回原修订。使用 `project_memory_get` 读取当前或历史修订，使用 `project_memory_changes` 从上次保存的 `cursor` 继续读取记忆变更。浏览器会话可通过「插件研发与发布 → 项目记忆」或 `/api/plugin-scopes/{scope_id}/memory`、`/api/plugin-scopes/{scope_id}/memory/{filename}` 查看列表、历史和读写，写入要求 CSRF 令牌。
+MCP `project_memory_save` 的 `change` 包含 `request_id`、`expected_revision`、`expected_content`、`content` 和 `confirmed`。首次保存使用版本 `0` 和原文 `null`，后续写入需同时匹配当前版本和原文。相同请求重传返回原修订。使用 `project_memory_get` 读取当前或历史修订，使用 `project_memory_changes` 从上次保存的 `cursor` 继续读取记忆变更。浏览器会话可通过「插件研发与发布 → 项目调研」或 `/api/plugin-scopes/{scope_id}/memory`、`/api/plugin-scopes/{scope_id}/memory/{filename}` 查看列表、历史和读写，写入要求 CSRF 令牌。
 
 ### 中心库恢复核对
 
@@ -197,7 +206,7 @@ uv run --locked python -m dybot.admin audit-center-recovery --compare center-inv
 
 审批核对列表包含工作流 ID、环境 ID、Odoo 模型名和中心草稿的当前修订。按环境使用工作台的发布状态查询核对 Odoo 生效修订，再与现场记录比较。
 
-核对命令重新计算制品、项目记忆和仓库测试脚本源码的内容摘要，对比审批与答卷修订、模板生效记录及插件指针。新采集的 PostgreSQL 清单同时核对索引定义及有效、就绪状态。已有清单的核对范围以采集时记录的字段为准。差异会使比较命令以非零状态退出。输出同时列出需核对的审批流程、插件生效版本、未结束的历史副本作业、写入占用和在途/取消中的测试 Runner 租约。恢复人员据此核对实际 Odoo 发布状态和历史作业，再确认开放写入。
+核对命令重新计算制品、项目调研和仓库测试脚本源码的内容摘要，对比审批与答卷修订、模板生效记录及插件指针。新采集的 PostgreSQL 清单同时核对索引定义及有效、就绪状态。已有清单的核对范围以采集时记录的字段为准。差异会使比较命令以非零状态退出。输出同时列出需核对的审批流程、插件生效版本、未结束的历史副本作业、写入占用和在途/取消中的测试 Runner 租约。恢复人员据此核对实际 Odoo 发布状态和历史作业，再确认开放写入。
 
 ### 工作区增量备份
 
@@ -347,8 +356,9 @@ uv run --locked python -m dybot.testbot.admin complete RUN_ID outcome.json
 
 对于通用的 Odoo 业务 E2E 回归（任意模块：采购、销售、库存、财务、审批及自定义 addon），推荐直接通过测试仓库保存关联了规范化用例的 Python 脚本（`executor="odoo-e2e-pytest"`），由 `dybot.runtime.runner` 自动领取、自动加物理库写槽锁并运行隔离的 `pytest` + Playwright 子进程：
 - 在测试函数上使用 `@pytest.mark.case("CASE-ID")` 绑定规范化用例；
+- 用例通过 `e2e_case` fixture 以对象形式注入，直接读取 `e2e_case.id`、`e2e_case.module`、`e2e_case.preconditions`、`e2e_case.steps`、`e2e_case.expected` 和 `e2e_case.assertions`，不要调用 `e2e_case()`；
 - 对每条业务断言调用 `record_assertion(assertion_id, actual)` 上报实际值。断言 ID 必须存在于该用例冻结修订中，未上报的断言会显示为未验证；pytest 测试通过本身不会再被当作所有业务断言通过；
-- 直接注入受控 Fixture `odoo_page(role?)`（完成 RPC 与 `/web/session` 双重身份及 `company_id` 核验的 Playwright 页面）、`odoo_rpc(role?)`（自动携带 W3C `traceparent` 与脱敏耗时采集的 JSON-RPC 会话）和 `e2e_context`（含唯一测试引用号 `reference`）；
+- 直接注入受控 Fixture `odoo_page()`（完成 RPC 与 `/web/session` 双重身份及 `company_id` 核验的 Playwright 页面）、`odoo_rpc()`（自动携带 W3C `traceparent` 与脱敏耗时采集的 JSON-RPC 会话）和 `e2e_context`（含唯一测试引用号 `reference`）；
 - 运行结束后直接根据 `pytest --junitxml` 结果判定各业务用例状态并归档 `pytest.log`、`pytest.junit.xml`、`report.html` 与 `report.junit.xml`。
 
 离线 pytest 检查接受一个已登记 SHA-256 的 Python 测试文件，以及 Linux 执行主机上已准备好的、包含 pytest 的镜像摘要。容器断网执行，只读挂载测试文件。退出码和镜像摘要归档为运行制品，正式业务报告仍由独立取证生成。
@@ -418,7 +428,9 @@ codex mcp add dybot-testbot --url https://dybot.example.internal/mcp --bearer-to
 以下是创建可自动执行的 Python 脚本时传给 `test_repository_script_save` 的参数。
 
 ```json
-{"repository_id":"<仓库 ID>","data":{"path":"tests/test_amount.py","expected_revision":0,"content":"def test_amount():\n    assert 2 * 100 == 200\n"}}
+{"repository_id":"<仓库 ID>","data":{"path":"tests/test_amount.py","expected_revision":0,"content":"def test_amount():
+    assert 2 * 100 == 200
+"}}
 ```
 
 更新前先读取源码和 `current_revision`，再用相同 `path`、完整新源码和该修订号调用 `test_repository_script_save`。若收到修订冲突，重新读取并合并修改。只改源码时省略 `cases`，原用例修订和断言会保留。需要更换关联时，传入 `cases`，每项包含 `case_id` 和 `revision`。对 `.py` 显式传入 `"cases": []` 会切换到离线 pytest，`.json` 至少需要一个用例修订。

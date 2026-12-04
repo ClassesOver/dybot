@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Tooltip } from 'antd'
 import {
-  BranchesOutlined, CloseOutlined, DatabaseOutlined, ExperimentOutlined, HomeOutlined, KeyOutlined,
+  BranchesOutlined, CloseOutlined, DatabaseOutlined, ExperimentOutlined, FolderOpenOutlined, HistoryOutlined, HomeOutlined, KeyOutlined, TeamOutlined,
 } from '@ant-design/icons'
 
 export type NavItem = {
@@ -12,7 +12,7 @@ export type NavItem = {
 }
 
 export type NavGroup = {
-  readonly id: 'workspace' | 'platform'
+  readonly id: 'workspace' | 'memory' | 'platform'
   readonly label: string
   readonly items: readonly NavItem[]
 }
@@ -21,15 +21,19 @@ export const pages = [
   { key: '/home', label: '工作台概览', icon: <HomeOutlined /> },
   { key: '/approvals', label: '审批流程', icon: <BranchesOutlined />, hidden: true },
   { key: '/testbot', label: '测试中心', icon: <ExperimentOutlined /> },
+  { key: '/project-memory', label: '文件浏览', icon: <FolderOpenOutlined /> },
   { key: '/environments', label: '环境管理', icon: <DatabaseOutlined /> },
-  { key: '/settings/mcp', label: 'MCP 管理', icon: <KeyOutlined /> },
+  { key: '/users', label: '用户管理', icon: <TeamOutlined />, hidden: true },
+  { key: '/mcp/manage', label: 'MCP服务', icon: <KeyOutlined /> },
+  { key: '/traces', label: '跟踪记录', icon: <HistoryOutlined /> },
 ] as const
 
 export type PageKey = typeof pages[number]['key']
 
 export const navGroups: readonly NavGroup[] = [
   { id: 'workspace', label: '工作空间', items: pages.slice(0, 3) },
-  { id: 'platform', label: '平台设置', items: pages.slice(3) },
+  { id: 'memory', label: '项目调研', items: [pages[3]] },
+  { id: 'platform', label: '平台设置', items: pages.slice(4) },
 ]
 
 export function getPageMeta(page: PageKey) {
@@ -79,6 +83,7 @@ export function AppSidebar({
   collapsed,
   serviceHealthy,
   environmentCount,
+  canManageUsers,
   onNavigate,
   onToggleCollapse,
   onCloseMobile,
@@ -88,6 +93,7 @@ export function AppSidebar({
   collapsed: boolean
   serviceHealthy?: boolean
   environmentCount: number
+  canManageUsers?: boolean
   onNavigate: (page: PageKey) => void
   onToggleCollapse?: () => void
   onCloseMobile?: () => void
@@ -149,7 +155,7 @@ export function AppSidebar({
 
       <nav className="sb-nav" aria-label="主导航">
         {navGroups.map((group, groupIndex) => {
-          const visibleItems = group.items.filter(item => !item.hidden)
+          const visibleItems = group.items.filter(item => !item.hidden || (item.key === '/users' && canManageUsers))
           return (
             <section className="sb-group" key={group.id} aria-label={group.label}>
               {isRail ? (

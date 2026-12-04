@@ -15,12 +15,23 @@ COPY pyproject.toml uv.lock ./
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     uv sync --locked --no-dev --no-install-project --no-cache
 
+RUN sed -i -E \
+      -e 's#https?://deb.debian.org/debian-security#https://repo.huaweicloud.com/debian-security#g' \
+      -e 's#https?://deb.debian.org/debian#https://repo.huaweicloud.com/debian#g' \
+      -e 's#https?://security.debian.org/debian-security#https://repo.huaweicloud.com/debian-security#g' \
+      /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends libreoffice-writer python3-uno fontconfig fonts-noto-cjk \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY alembic.ini ./
 COPY dybot ./dybot
+COPY plugins/dybot ./plugins/dybot
 COPY migrations ./migrations
 COPY scripts ./scripts
 COPY web/dist ./web/dist
 
+RUN install -d -m 0750 -o 10001 -g 10001 /var/lib/dybot/workspaces
 USER 10001:10001
 EXPOSE 8000
 ENTRYPOINT []

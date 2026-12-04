@@ -259,7 +259,7 @@ def run_odoo_e2e_pytest_once(store, *, runner_id=None, sweep_cancellations=True)
     if claim.environment is None:
         completion = Completion(outcome="not_executed", diagnostic=claim.diagnostic)
     else:
-        package, digest, cases, roles, case_roles, case_data, reference = batches.e2e_pytest_context(claim)
+        package, digest, cases, roles, case_roles, case_data, reference, selected_odoo_user = batches.e2e_pytest_context(claim)
         stopped = Event()
         flush_log = _make_log_flusher(batches, claim, log)
 
@@ -281,6 +281,7 @@ def run_odoo_e2e_pytest_once(store, *, runner_id=None, sweep_cancellations=True)
             receipt = execute_odoo_e2e_pytest(
                 package, digest, claim.environment,
                 roles=roles, case_roles=case_roles, case_data=case_data, reference=reference,
+                selected_odoo_user=selected_odoo_user,
                 trace=(claim.batch_id, claim.attempt_id[:16]),
                 timeout=claim.timeout_seconds or E2E_PYTEST_TIMEOUT,
                 log=log, junit=junit, rpc_calls=rpc_calls,

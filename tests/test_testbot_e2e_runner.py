@@ -26,8 +26,9 @@ from sqlalchemy.orm import Session
 from dybot.api import create_app
 from dybot.runtime.runner import run_cycle
 from dybot.runtime.store import Environment, EnvironmentGrant, Run, Store, encrypt_environment_password
-from dybot.testbot.batches import Batches, Completion, EnvironmentDatabase, RoleSettings, WriteSlot
+from dybot.testbot.batches import Batches, Completion, EnvironmentDatabase, RoleSettings, Target, WriteSlot
 from dybot.testbot.e2e_runner import (
+    CONFTEST_SOURCE,
     MAX_PYTEST_LOG_BYTES,
     _redact_secrets,
     _sanitized_env,
@@ -36,6 +37,19 @@ from dybot.testbot.e2e_runner import (
     e2e_completion,
 )
 from dybot.testbot.reports import AssertionPlan, CasePlan, Evidence
+
+
+def test_e2e_case_fixture_value_explains_that_it_is_not_callable():
+    from dataclasses import dataclass
+
+    start = CONFTEST_SOURCE.index("@dataclass(frozen=True)\nclass E2ECase:")
+    end = CONFTEST_SOURCE.index("\n\ndef _append_rpc", start)
+    namespace = {"dataclass": dataclass}
+    exec(CONFTEST_SOURCE[start:end], namespace)
+    case = namespace["E2ECase"]("CASE-1", 1, "sales", "sales", "", "Create an order", "Order is confirmed", ())
+
+    with pytest.raises(TypeError, match=r"fixture object.*without parentheses"):
+        case()
 
 
 @contextmanager
@@ -77,6 +91,9 @@ def mock_odoo_https_server(tmp_path: Path, *, database: str = "erp_uat"):
         ("warehouse-user", "warehouse-secret"): {"uid": 12, "company_id": 4},
     }
     sessions: dict[str, dict] = {}
+    switch_events = []
+    destroy_events = []
+    switch_wizards = {}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -105,7 +122,8 @@ def mock_odoo_https_server(tmp_path: Path, *, database: str = "erp_uat"):
                     self._json({"jsonrpc": "2.0", "id": req_id, "error": {"message": "Auth failed"}})
                     return
                 sid = f"sid-{account['uid']}"
-                info = {"db": database, "uid": account["uid"], "company_id": account["company_id"]}
+                info = {"db": database, "uid": account["uid"], "company_id": account["company_id"],
+                        "username": params.get("login")}
                 sessions[sid] = info
                 self._json({"jsonrpc": "2.0", "id": req_id, "result": info}, cookie=f"session_id={sid}; Path=/; Secure")
                 return
@@ -122,6 +140,46 @@ def mock_odoo_https_server(tmp_path: Path, *, database: str = "erp_uat"):
                     self._json({"jsonrpc": "2.0", "id": req_id, "error": {"message": "No session"}})
                 else:
                     self._json({"jsonrpc": "2.0", "id": req_id, "result": info})
+                return
+
+            if self.path == "/web/session/destroy":
+                cookie_header = self.headers.get("Cookie") or ""
+                for part in cookie_header.split(";"):
+                    key, _, value = part.strip().partition("=")
+                    if key == "session_id":
+                        destroy_events.append(sessions.pop(value, None))
+                self._json({"jsonrpc": "2.0", "id": req_id, "result": True})
+                return
+
+            if self.path == "/web/dataset/call_kw":
+                cookie_header = self.headers.get("Cookie") or ""
+                sid = next((part.strip().split("=", 1)[1] for part in cookie_header.split(";")
+                            if part.strip().startswith("session_id=")), "")
+                session = sessions.get(sid)
+                model = params.get("model")
+                method = params.get("method")
+                args = params.get("args") or []
+                if session is None or model != "dy.switch.user":
+                    self._json({"jsonrpc": "2.0", "id": req_id, "error": {"message": "Denied"}})
+                    return
+                if method == "create":
+                    wizard_id = len(switch_wizards) + 1
+                    switch_wizards[wizard_id] = args[0][0]["user_id"]
+                    self._json({"jsonrpc": "2.0", "id": req_id, "result": [wizard_id]})
+                    return
+                if method == "confirm":
+                    target_uid = switch_wizards[args[0][0]]
+                    target_login, account = next((login, account) for (login, _), account in accounts.items()
+                                                 if account["uid"] == target_uid)
+                    new_sid = f"sid-{target_uid}-switched-{len(switch_events) + 1}"
+                    sessions.pop(sid, None)
+                    sessions[new_sid] = {"db": database, "uid": target_uid,
+                                         "company_id": account["company_id"], "username": target_login}
+                    switch_events.append(target_uid)
+                    self._json({"jsonrpc": "2.0", "id": req_id, "result": True},
+                               cookie=f"session_id={new_sid}; Path=/; Secure")
+                    return
+                self._json({"jsonrpc": "2.0", "id": req_id, "error": {"message": "Unsupported"}})
                 return
 
             if self.path == "/jsonrpc":
@@ -239,7 +297,11 @@ def mock_odoo_https_server(tmp_path: Path, *, database: str = "erp_uat"):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield f"https://127.0.0.1:{port}", cert_path, records
+        yield f"https://127.0.0.1:{port}", cert_path, records, {
+            "switch_events": switch_events,
+            "destroy_events": destroy_events,
+            "sessions": sessions,
+        }
     finally:
         server.shutdown()
         server.server_close()
@@ -251,7 +313,7 @@ def test_mcp_authoring_and_generic_odoo_e2e_pytest_end_to_end(tmp_path, monkeypa
     monkeypatch.setenv("DYBOT_ENCRYPTION_KEY", "test-encryption-key")
     command.upgrade(Config("alembic.ini"), "head")
 
-    with mock_odoo_https_server(tmp_path) as (odoo_url, cert_path, odoo_records):
+    with mock_odoo_https_server(tmp_path) as (odoo_url, cert_path, odoo_records, session_events):
         monkeypatch.setenv("SSL_CERT_FILE", str(cert_path))
         store = Store(url)
         store.add_user("ai-author", "test-password")
@@ -342,10 +404,10 @@ def test_mcp_authoring_and_generic_odoo_e2e_pytest_end_to_end(tmp_path, monkeypa
                         "purchase", "buyer", "Create RFQ via RPC, confirm in Odoo web form, assert state == purchase"
                     )
                     assert e2e_case.expected == "Purchase order reaches purchase state"
-                    uid, execute = odoo_rpc()
+                    uid, execute = odoo_rpc("buyer")
                     assert uid == 11
                     po_id = execute("purchase.order", "create", [{"partner_ref": e2e_context.reference}], {})
-                    page = odoo_page()
+                    page = odoo_page("buyer")
                     page.goto(f"{e2e_context.base_url}/web#id={po_id}&model=purchase.order&view_type=form")
                     page.locator('button[name="button_confirm"]').click()
                     expect(page.locator("#status-badge")).to_have_text("purchase")
@@ -438,7 +500,7 @@ def test_mcp_authoring_and_generic_odoo_e2e_pytest_end_to_end(tmp_path, monkeypa
             assert run_cycle(store, once=True, runner_id="center-e2e")
 
             batch_result = mcp("test_batch_get", {"batch_id": started["id"]})
-            assert batch_result["all_passed"] is True, batch_result
+            assert batch_result["all_passed"] is True, json.dumps(batch_result["runs"], ensure_ascii=False)
 
             uat_run_id = next(r["id"] for r in batch_result["runs"] if r["environment_id"] == "uat")
             report = mcp("test_report_get", {"run_id": uat_run_id})
@@ -454,6 +516,54 @@ def test_mcp_authoring_and_generic_odoo_e2e_pytest_end_to_end(tmp_path, monkeypa
             assert trace["runs"][0]["write_claim"] is None
             assert len(odoo_records["purchase.order"]) == 1
             assert len(odoo_records["stock.picking"]) == 1
+
+            mcp("test_case_save", {
+                "environment_id": "uat",
+                "items": [{
+                    "id": "SWITCH-001",
+                    "expected_revision": 0,
+                    "module": "general",
+                    "steps": "Run using the selected Odoo account",
+                    "assertions": [
+                        {"id": "rpc_uid", "expected": 11},
+                        {"id": "browser_page", "expected": True},
+                    ],
+                }],
+            })
+            selected_script = mcp("test_repository_script_save", {
+                "repository_id": repo["id"],
+                "data": {
+                    "path": "tests/test_selected_user.py",
+                    "expected_revision": 0,
+                    "content": (
+                        "import pytest\n\n"
+                        "@pytest.mark.case('SWITCH-001')\n"
+                        "def test_selected_user(odoo_rpc, odoo_page, e2e_context, record_assertion):\n"
+                        "    uid, _ = odoo_rpc()\n"
+                        "    assert uid == 11\n"
+                        "    record_assertion('rpc_uid', uid)\n"
+                        "    page = odoo_page()\n"
+                        "    page.goto(f'{e2e_context.base_url}/web')\n"
+                        "    record_assertion('browser_page', page.locator('#odoo-shell').inner_text() == 'Odoo Generic Web Client')\n"
+                    ),
+                    "cases": [{"case_id": "SWITCH-001", "revision": 1}],
+                },
+            })
+            selected_batch = batches.start("ai-author", [Target(
+                environment_id="uat", script_id=selected_script["script_id"], revision="r1",
+                odoo_user_uid=11, odoo_user_login="buyer-user",
+            )], "selected-user-e2e")
+            selected_run_id = selected_batch["runs"][0]["id"]
+            assert run_cycle(store, once=True, runner_id="center-selected-user")
+            selected_report = mcp("test_report_get", {"run_id": selected_run_id})
+            assert selected_report["result"]["result"] == "passed", selected_report["result"]
+            assert {item["id"]: item["actual"] for item in selected_report["result"]["cases"][0]["assertions"]} == {
+                "rpc_uid": 11, "browser_page": True,
+            }
+            assert session_events["switch_events"] == [11, 11]
+            destroyed = session_events["destroy_events"]
+            assert len(destroyed) >= 2 and all(item["uid"] == 11 for item in destroyed[-2:])
+            assert not any(item["uid"] == 11 for item in session_events["sessions"].values())
 
             # 4. Verify JUnit failure -> business_failure and missing/skipped case -> unverified
             failing_and_missing = textwrap.dedent("""

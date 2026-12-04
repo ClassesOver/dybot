@@ -16,13 +16,9 @@ from dybot.artifacts import MAX_ARTIFACT_BYTES, ArtifactService
 from dybot.runtime.store import RequestConflict, Run, digest, run_visible_to
 from dybot.tools.catalog import Binding, Catalog
 from dybot.tools.mcp_contract import (
-    discover_resources, discover_tools, resource_schema_digest, tool_schema_digest, upstream_session,
+    canonical_json as canonical, discover_resources, discover_tools, resource_schema_digest, tool_schema_digest,
+    upstream_session,
 )
-
-
-def canonical(value):
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
-
 
 class CollectionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")

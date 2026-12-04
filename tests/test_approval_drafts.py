@@ -11,11 +11,11 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 
 from dybot.api import create_app
-from dybot.wkfbot.drafts import DraftConflict, Drafts, UpdateDraft
-from dybot.wkfbot.canvas import apply_canvas_layout, canvas_xml, cell_id, edge_label, parse_condition_label
-from dybot.wkfbot.odoo import ApprovalReadError, INTERFACE_FIELDS, PublishAccount, ReadSettings, _format_domain, _validate_target_fields, _validate_wire_definition, read_inputs
-from dybot.wkfbot.graph import ApprovalGraph, simulate
-from dybot.wkfbot.publication import compile_definition
+from dybot.wkf.drafts import DraftConflict, Drafts, UpdateDraft
+from dybot.wkf.canvas import apply_canvas_layout, canvas_xml, cell_id, edge_label, parse_condition_label
+from dybot.wkf.odoo import ApprovalReadError, INTERFACE_FIELDS, PublishAccount, ReadSettings, _format_domain, _validate_target_fields, _validate_wire_definition, read_inputs
+from dybot.wkf.graph import ApprovalGraph, simulate
+from dybot.wkf.publication import compile_definition
 from dybot.tools.catalog import Catalog
 from dybot.runtime.store import Store
 
@@ -262,7 +262,7 @@ def test_odoo_dry_run_reads_every_nested_condition_field(monkeypatch):
     def connection(environment):
         yield 1, read
 
-    monkeypatch.setattr("dybot.wkfbot.odoo.odoo_connection", connection)
+    monkeypatch.setattr("dybot.wkf.odoo.odoo_connection", connection)
     settings = ReadSettings(fields={
         "amount": "amount_total", "state": "state", "status": "status",
     })
@@ -291,7 +291,7 @@ def test_odoo_dry_run_normalizes_many2one_values_to_record_ids(monkeypatch):
     def connection(environment):
         yield 1, lambda model, ids, fields: [{"id": 42, "partner_id": [7, "Vendor"]}]
 
-    monkeypatch.setattr("dybot.wkfbot.odoo.odoo_connection", connection)
+    monkeypatch.setattr("dybot.wkf.odoo.odoo_connection", connection)
     values, _ = read_inputs(
         object(), "purchase.order", 42, graph, ReadSettings(fields={"supplier": "partner_id"}),
     )
@@ -338,8 +338,8 @@ def test_many2one_condition_uses_record_ids_and_only_equality_operators():
 
 
 def test_incomplete_draft_is_recoverable_and_execution_checks_its_revision(tmp_path, monkeypatch):
-    from dybot.wkfbot.drafts import CreateDraft, DryRun, PublishDraft
-    from dybot.wkfbot.odoo import ApprovalReadError
+    from dybot.wkf.drafts import CreateDraft, DryRun, PublishDraft
+    from dybot.wkf.odoo import ApprovalReadError
     import pytest
 
     url = f"sqlite:///{tmp_path / 'incomplete.db'}"
@@ -949,7 +949,7 @@ def test_record_dry_run_uses_registered_fields_and_static_odoo_roles(tmp_path, m
 
         yield 5, read
 
-    monkeypatch.setattr("dybot.wkfbot.odoo.odoo_connection", connect)
+    monkeypatch.setattr("dybot.wkf.odoo.odoo_connection", connect)
     with TestClient(create_app(store), base_url="https://testserver") as web:
         session = web.post("/api/session", json={"username": "editor", "password": "test-password"})
         headers = {"X-CSRF-Token": session.json()["csrf_token"]}
@@ -1216,7 +1216,7 @@ def test_record_dry_run_uses_registered_fields_and_static_odoo_roles(tmp_path, m
             yield 2, execute
 
         monkeypatch.setenv("ODOO_PUBLISH_PASSWORD", "publisher-secret")
-        monkeypatch.setattr("dybot.wkfbot.odoo.odoo_rpc", publisher_rpc)
+        monkeypatch.setattr("dybot.wkf.odoo.odoo_rpc", publisher_rpc)
         assert web.get(status_path).json() == {"environment_id": "a", "active_revision": 0, "revision": 2}
         assert web.post(publish_path, json=publication).status_code == 403
         assert web.post(publish_path, headers=headers, json=publication).status_code == 503
@@ -1260,6 +1260,19 @@ def test_record_dry_run_uses_registered_fields_and_static_odoo_roles(tmp_path, m
         assert second_snapshot > 81
         assert {w["id"]: w["is_active"] for w in odoo_state["workflows"]} == {81: False, second_snapshot: True}
         assert web.get(status_path).json()["active_revision"] == 3
+
+        deactivated = web.post("/wkf/mcp", headers={
+            "Authorization": f"Bearer {token}", "Accept": "application/json, text/event-stream",
+        }, json={
+            "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+            "params": {"name": "workflow_deactivate", "arguments": {
+                "workflow_id": created["id"], "expected_active_revision": 3,
+            }},
+        }).json()["result"]
+        assert not deactivated["isError"]
+        assert deactivated["structuredContent"]["active_revision"] == 0
+        assert {w["id"]: w["is_active"] for w in odoo_state["workflows"]} == {81: False, second_snapshot: False}
+        assert web.get(status_path).json()["active_revision"] == 0
 
         odoo_state["workflows"].append({"id": 999, "model": 501, "is_active": True, "sequence": 99})
         unmanaged = web.get(status_path)

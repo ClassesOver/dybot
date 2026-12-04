@@ -14,7 +14,7 @@ from dybot.runtime.store import EnvironmentGrant, Store
 from dybot.testbot.batches import (
     Batches, Completion, RepositoryScript, RoleSettings, Script, TestRepository as RepositoryModel,
 )
-from dybot.testbot.cases import CaseRevision, Cases
+from dybot.testbot.case_store import CaseRevision, Cases
 from dybot.testbot.reports import Evidence
 
 
@@ -144,7 +144,7 @@ def test_workbook_import_versions_cases_and_rolls_back_conflicts(tmp_path, monke
         context_args = {"environment_id": "a", "case_id": "quote", "revision": 1}
         context = call("test_context_get", context_args)["structuredContent"]
         assert context["case"] == original
-        assert context["role"] == {"name": "salesperson", "registered": False, "company_id": None}
+        assert "role" not in context
         assert context["environment"] == {"id": "a", "name": "a", "write_database_registered": False}
         assert context["scripts"] == [{"script_id": "sale", "revision": "r1", "sha256": "a" * 64,
                                        "active": True}]
@@ -158,7 +158,7 @@ def test_workbook_import_versions_cases_and_rolls_back_conflicts(tmp_path, monke
         ))
         assert web.get("/api/environments/a/test-roles").json() == [{"role": "salesperson", "company_id": 4}]
         context = call("test_context_get", {**context_args, "revision": 2})["structuredContent"]
-        assert context["role"] == {"name": "salesperson", "registered": True, "company_id": 4}
+        assert "role" not in context
         assert context["environment"]["write_database_registered"] is True
         assert context["scripts"] == [{"script_id": "sale", "revision": "r2", "sha256": "a" * 64,
                                        "active": True}]
@@ -504,10 +504,10 @@ def test_mcp_and_http_testcase_full_crud_with_bound_token(tmp_path, monkeypatch)
         assert "attachment; filename=\"testbot-cases-a.xlsx\"" == exported.headers["content-disposition"]
         book = load_workbook(BytesIO(exported.content))
         rows = list(book.active.iter_rows(values_only=True))
-        assert rows[0] == ("case_id", "expected_revision", "module", "role", "preconditions", "steps", "expected", "assertions")
+        assert rows[0] == ("case_id", "expected_revision", "module", "preconditions", "steps", "expected", "assertions")
         assert len(rows) == 2
         assert rows[1][0] == "SO-001" and rows[1][1] == 6
-        book.active["F2"] = "Updated from exported workbook"
+        book.active["E2"] = "Updated from exported workbook"
         buf = BytesIO()
         book.save(buf)
         reimported = web.post("/api/environments/a/test-cases/import", content=buf.getvalue(), headers=csrf)

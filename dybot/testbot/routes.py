@@ -14,10 +14,11 @@ from dybot.testbot.batches import (
     BatchConflict, BatchRequest, Batches, CaseReference,
     Completion, RoleSettings, ScriptSubmission, Target,
 )
-from dybot.testbot.cases import (
+from dybot.testbot.case_store import (
     DEFAULT_E2E_ASSERTIONS, MAX_UPLOAD, CaseConflict, CaseDeleteRequest, CaseImportError, CaseInput,
     CaseRestoreRequest, CaseSaveRequest, CaseStatus, CaseUpdateRequest, Cases, case_template,
 )
+from dybot.testbot.cases.catalog import get_module, list_modules
 from dybot.testbot.notifications import WebhookSettings, list_webhook_deliveries, send_test_webhook
 from dybot.testbot.reports import AssertionPlan
 from dybot.testbot.repositories import (
@@ -51,6 +52,15 @@ class McpTarget(BaseModel):
     script_id: str = Field(min_length=1, max_length=80)
     revision: str = Field(min_length=1, max_length=80)
     stage: int = Field(default=1, strict=True, ge=1, le=16)
+
+
+class McpRunTarget(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    environment_id: str | None = Field(default=None, min_length=1, max_length=80)
+    script_id: str = Field(min_length=1, max_length=80)
+    revision: str = Field(min_length=1, max_length=80)
+    stage: int = Field(default=1, strict=True, ge=1, le=16)
+    odoo_user: str | None = Field(default=None, min_length=1, max_length=254)
 
 
 class McpScriptSubmission(BaseModel):
@@ -581,6 +591,15 @@ def register_testbot_routes(app, mcp, *, batches: Batches, cases: Cases,
         return roles
 
     @testbot_tool
+    def test_odoo_users_list(environment_id: str | None = None) -> list[dict[str, object]]:
+        """List active Odoo users by ID, login and display name in an authorized environment for optional run-time user selection."""
+        env_id = resolve_mcp_environment(environment_id)
+        users = batches.list_odoo_users(mcp_user.get(), env_id, bound_environment())
+        if users is None:
+            raise ValueError("Environment not found")
+        return users
+
+    @testbot_tool
     def test_runner_list(environment_id: str | None = None) -> dict[str, object]:
         """List local test queue counts for an environment."""
         env_id = resolve_mcp_environment(environment_id)
@@ -594,17 +613,27 @@ def register_testbot_routes(app, mcp, *, batches: Batches, cases: Cases,
         return Response(case_template(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         headers={"Content-Disposition": 'attachment; filename="testbot-cases.xlsx"'})
 
+    @app.get("/api/test-case-library")
+    def read_standard_cases(response: Response, credential=Depends(web_user)):
+        response.headers["Cache-Control"] = "private, no-store"
+        return {
+            "modules": [
+                {**details, "case_count": len(details["cases"])}
+                for module in (item["module"] for item in list_modules())
+                if (details := get_module(module)) is not None
+            ],
+        }
+
     @app.get("/api/environments/{environment_id}/test-cases")
     def list_test_cases(environment_id: str,
                         module: str | None = None,
-                        role: str | None = None,
                         status: CaseStatus | None = None,
                         q: str | None = None,
                         include_deleted: bool = False,
                         credential=Depends(web_user)):
         items = cases.list(
             credential.username, environment_id,
-            module=module, role=role, status=status, query=q, include_deleted=include_deleted,
+            module=module, status=status, query=q, include_deleted=include_deleted,
         )
         if items is None:
             raise HTTPException(404, "Environment not found")
@@ -613,13 +642,12 @@ def register_testbot_routes(app, mcp, *, batches: Batches, cases: Cases,
     @app.get("/api/environments/{environment_id}/test-cases/export")
     def export_test_cases(environment_id: str,
                           module: str | None = None,
-                          role: str | None = None,
                           status: CaseStatus | None = None,
                           q: str | None = None,
                           credential=Depends(web_user)):
         content = cases.export_workbook(
             credential.username, environment_id,
-            module=module, role=role, status=status, query=q,
+            module=module, status=status, query=q,
         )
         if content is None:
             raise HTTPException(404, "Environment not found")
@@ -763,7 +791,6 @@ def register_testbot_routes(app, mcp, *, batches: Batches, cases: Cases,
     @testbot_tool
     def test_case_list(environment_id: str | None = None,
                        module: str | None = None,
-                       role: str | None = None,
                        status: CaseStatus | None = None,
                        query: str | None = None,
                        include_deleted: bool = False) -> list[dict[str, object]]:
@@ -771,7 +798,7 @@ def register_testbot_routes(app, mcp, *, batches: Batches, cases: Cases,
         env_id = resolve_mcp_environment(environment_id)
         items = cases.list(
             mcp_user.get(), env_id, bound_environment(),
-            module=module, role=role, status=status, query=query, include_deleted=include_deleted,
+            module=module, status=status, query=query, include_deleted=include_deleted,
         )
         if items is None:
             raise ValueError("Environment not found")
@@ -782,7 +809,7 @@ def register_testbot_routes(app, mcp, *, batches: Batches, cases: Cases,
                       revision: int | None = None,
                       environment_id: str | None = None,
                       include_deleted: bool = False) -> dict[str, object]:
-        """Retrieve a Testbot case revision. Omit revision for the latest active version; omit environment_id when using an environment-bound MCP token."""
+        """Retrieve a Testbot case revision for script generation. Use its steps, preconditions, expected result and assertions as the test specification. In an Odoo E2E pytest script, bind the test with @pytest.mark.case(case_id), then read the injected e2e_case fixture as an object (for example e2e_case.steps), without calling e2e_case(). Omit revision for the latest active version; omit environment_id when using an environment-bound MCP token."""
         env_id = resolve_mcp_environment(environment_id)
         item = cases.get(
             mcp_user.get(), env_id, case_id, revision, bound_environment(),
@@ -808,12 +835,12 @@ def register_testbot_routes(app, mcp, *, batches: Batches, cases: Cases,
     def test_case_create(id: str,
                          steps: str,
                          module: str = "general",
-                         role: str = "default",
+                         role: str | None = None,
                          expected: str = "",
                          preconditions: str = "",
                          assertions: list[AssertionPlan] | None = None,
                          environment_id: str | None = None) -> dict[str, object]:
-        """Create a single new Testbot case (revision 1). Defaults to role='default', module='general', and e2e_passed=true assertion."""
+        """Create a single new Testbot case (revision 1). Defaults to module='general' and e2e_passed=true assertion."""
         env_id = resolve_mcp_environment(environment_id)
         item = CaseInput(
             id=id,
@@ -905,7 +932,7 @@ def register_testbot_routes(app, mcp, *, batches: Batches, cases: Cases,
     def test_context_get(case_id: str,
                          revision: int | None = None,
                          environment_id: str | None = None) -> dict[str, object]:
-        """Read a case revision, its environment settings and matching script revisions. Omit revision for the latest active version."""
+        """Read a case revision, its environment settings and matching script revisions to guide test script generation. For Odoo E2E pytest, use @pytest.mark.case(case_id), then consume injected e2e_case as an object (e2e_case.steps, e2e_case.expected, e2e_case.assertions), never as e2e_case(). Call record_assertion(assertion_id, actual) for each frozen assertion. Omit revision for the latest active version."""
         env_id = resolve_mcp_environment(environment_id)
         context = batches.case_context(mcp_user.get(), env_id, case_id, revision, bound_environment())
         if context is None:
@@ -1023,17 +1050,24 @@ def register_testbot_routes(app, mcp, *, batches: Batches, cases: Cases,
         return batches.list_batches(mcp_user.get(), bound_environment(), limit=limit)
 
     @testbot_tool
-    def test_batch_start(targets: list[McpTarget], request_id: str) -> dict[str, object]:
+    def test_batch_start(targets: list[McpRunTarget], request_id: str) -> dict[str, object]:
         """Submit immutable script revisions in authorized environments. Omit target environment_id when using an environment-bound MCP token."""
-        resolved_targets = [
-            Target(
-                environment_id=resolve_mcp_environment(item.environment_id),
+        resolved_targets = []
+        for item in targets:
+            environment_id = resolve_mcp_environment(item.environment_id)
+            selected = (batches.resolve_odoo_user(
+                mcp_user.get(), environment_id, item.odoo_user, bound_environment(),
+            ) if item.odoo_user is not None else None)
+            resolved_targets.append(Target(
+                environment_id=environment_id,
                 script_id=item.script_id,
                 revision=item.revision,
                 stage=item.stage,
-            )
-            for item in targets
-        ]
+                **({
+                    "odoo_user_uid": selected["id"],
+                    "odoo_user_login": selected["login"],
+                } if item.odoo_user is not None else {}),
+            ))
         batch = batches.start(mcp_user.get(), resolved_targets, request_id, bound_environment(), binding_id=bound_id())
         if batch is None:
             raise ValueError("Batch target not found")
@@ -1065,14 +1099,21 @@ def register_testbot_routes(app, mcp, *, batches: Batches, cases: Cases,
 
     @testbot_tool
     def test_run_start(script_id: str, script_revision: str, request_id: str,
-                       environment_id: str | None = None) -> dict[str, object]:
+                       environment_id: str | None = None,
+                       odoo_user: str | None = None) -> dict[str, object]:
         """Submit one test target using the same idempotency scope as a batch."""
         env_id = resolve_mcp_environment(environment_id)
-        started = batches.start_run(mcp_user.get(), env_id, script_id, script_revision, request_id,
+        selected = (batches.resolve_odoo_user(mcp_user.get(), env_id, odoo_user, bound_environment())
+                    if odoo_user is not None else None)
+        target = Target(
+            environment_id=env_id, script_id=script_id, revision=script_revision,
+            **({"odoo_user_uid": selected["id"], "odoo_user_login": selected["login"]} if selected else {}),
+        )
+        started = batches.start(mcp_user.get(), [target], request_id,
                                     bound_environment(), binding_id=bound_id())
         if started is None:
             raise ValueError("Batch target not found")
-        return started
+        return {"run_id": started["runs"][0]["id"], "batch_id": started["id"]}
 
     @testbot_tool
     def test_run_get(run_id: str) -> dict[str, object]:

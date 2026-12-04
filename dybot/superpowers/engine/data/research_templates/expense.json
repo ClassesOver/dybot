@@ -1,0 +1,3194 @@
+{
+  "module": "expense",
+  "completion_rules_version": 1,
+  "title": "调研清单",
+  "questions": [
+    {
+      "question_id": "DY-EXP-01-1",
+      "check_order": "DY-EXP-01",
+      "research_id": "DY-EXP-01-1",
+      "ordinal": 1,
+      "row": 2,
+      "rows": [
+        2
+      ],
+      "config_item": "应用安装",
+      "config_path": "设置>应用管理",
+      "question": "是否需要移动报销应用（mobile_expense）？",
+      "extraction_guide": "移动报销：需要/不需要；",
+      "reference_answer": "",
+      "attachment_names": [],
+      "attachment_requirement": "",
+      "attachment_policy": "none",
+      "reuse_question_id": null,
+      "attachment_instruction": ""
+    },
+    {
+      "question_id": "DY-EXP-01-2",
+      "check_order": "DY-EXP-01",
+      "research_id": "DY-EXP-01-2",
+      "ordinal": 2,
+      "row": 3,
+      "rows": [
+        3
+      ],
+      "config_item": "应用安装",
+      "config_path": "设置>应用管理",
+      "question": "是否需要OCR识别应用（ocr_expense）及微信导入应用（ocr_wechat_import）？",
+      "extraction_guide": "OCR相关模块：OCR识别：需要/不需要；微信导入：需要/不需要；",
+      "reference_answer": "",
+      "attachment_names": [],
+      "attachment_requirement": "",
+      "attachment_policy": "none",
+      "reuse_question_id": null,
+      "attachment_instruction": ""
+    },
+    {
+      "question_id": "DY-EXP-01-3",
+      "check_order": "DY-EXP-01",
+      "research_id": "DY-EXP-01-3",
+      "ordinal": 3,
+      "row": 4,
+      "rows": [
+        4
+      ],
+      "config_item": "应用安装",
+      "config_path": "设置>应用管理",
+      "question": "是否需要费用生成会计凭证应用（dy_fin_expense_pf）？",
+      "extraction_guide": "费用会计平台（生成凭证）：需要/不需要；",
+      "reference_answer": "",
+      "attachment_names": [],
+      "attachment_requirement": "",
+      "attachment_policy": "none",
+      "reuse_question_id": null,
+      "attachment_instruction": ""
+    },
+    {
+      "question_id": "DY-EXP-01-4",
+      "check_order": "DY-EXP-01",
+      "research_id": "DY-EXP-01-4",
+      "ordinal": 4,
+      "row": 5,
+      "rows": [
+        5
+      ],
+      "config_item": "应用安装",
+      "config_path": "设置>应用管理",
+      "question": "是否需要费用预算会计集成应用（dy_fin_budget_expense_pf）？",
+      "extraction_guide": "费用预算会计集成：需要/不需要；",
+      "reference_answer": "",
+      "attachment_names": [],
+      "attachment_requirement": "",
+      "attachment_policy": "none",
+      "reuse_question_id": null,
+      "attachment_instruction": ""
+    },
+    {
+      "question_id": "DY-EXP-01-5",
+      "check_order": "DY-EXP-01",
+      "research_id": "DY-EXP-01-5",
+      "ordinal": 5,
+      "row": 6,
+      "rows": [
+        6
+      ],
+      "config_item": "应用安装",
+      "config_path": "设置>应用管理",
+      "question": "是否需要费用占用科室预算相关应用（dy_budget_control_expense）？",
+      "extraction_guide": "占用行政（科室）预算：需要/不需要；",
+      "reference_answer": "",
+      "attachment_names": [],
+      "attachment_requirement": "",
+      "attachment_policy": "none",
+      "reuse_question_id": null,
+      "attachment_instruction": ""
+    },
+    {
+      "question_id": "DY-EXP-01-6",
+      "check_order": "DY-EXP-01",
+      "research_id": "DY-EXP-01-6",
+      "ordinal": 6,
+      "row": 7,
+      "rows": [
+        7
+      ],
+      "config_item": "应用安装",
+      "config_path": "设置>应用管理",
+      "question": "是否需要费用占用专项预算相关应用（dy_hrfm_expense）？",
+      "extraction_guide": "占用专项预算：需要/不需要；",
+      "reference_answer": "",
+      "attachment_names": [],
+      "attachment_requirement": "",
+      "attachment_policy": "none",
+      "reuse_question_id": null,
+      "attachment_instruction": ""
+    },
+    {
+      "question_id": "DY-EXP-02-1",
+      "check_order": "DY-EXP-02",
+      "research_id": "DY-EXP-02-1",
+      "ordinal": 7,
+      "row": 8,
+      "rows": [
+        8
+      ],
+      "config_item": "公司",
+      "config_path": "设置>公司",
+      "question": "本期上线范围采用单公司还是多公司，包含哪些医院或院区？",
+      "extraction_guide": "上线组织范围：单公司/多公司；公司明细：填写附件清单",
+      "reference_answer": "",
+      "attachment_names": [
+        "001｜公司清单"
+      ],
+      "attachment_requirement": "多公司情况下必填",
+      "attachment_policy": "multiple_companies",
+      "reuse_question_id": null,
+      "attachment_instruction": "001｜公司清单"
+    },
+    {
+      "question_id": "DY-EXP-03-1",
+      "check_order": "DY-EXP-03",
+      "research_id": "DY-EXP-03-1",
+      "ordinal": 8,
+      "row": 9,
+      "rows": [
+        9
+      ],
+      "config_item": "角色",
+      "config_path": "设置>用户权限>角色配置",
+      "question": "需要设置哪些角色，分别对应什么菜单，分配哪些用户？提供角色菜单配置清单？",
+      "extraction_guide": "费用角色及人员：各岗位角色菜单、人员明细；人员及权限：填写附件清单",
+      "reference_answer": "",
+      "attachment_names": [
+        "003｜角色分工清单"
+      ],
+      "attachment_requirement": "必填",
+      "attachment_policy": "required",
+      "reuse_question_id": null,
+      "attachment_instruction": "003｜角色分工清单"
+    },
+    {
+      "question_id": "DY-EXP-04-1",
+      "check_order": "DY-EXP-04",
+      "research_id": "DY-EXP-04-1",
+      "ordinal": 9,
+      "row": 10,
+      "rows": [
+        10
+      ],
+      "config_item": "员工与组织",
+      "config_path": "人事管理>人事主数据>员工\n设置>用户权限>用户",
+      "question": "员工的基础信息及对应的用户是怎样的？提供员工用户配置清单？",
+      "extraction_guide": "员工及用户：员工、用户基本信息，组织信息；人员及组织信息：填写附件清单",
+      "reference_answer": "",
+      "attachment_names": [
+        "002｜员工与用户清单"
+      ],
+      "attachment_requirement": "必填",
+      "attachment_policy": "required",
+      "reuse_question_id": null,
+      "attachment_instruction": "002｜员工与用户清单"
+    },
+    {
+      "question_id": "DY-EXP-05-1",
+      "check_order": "DY-EXP-05",
+      "research_id": "DY-EXP-05-1",
+      "ordinal": 10,
+      "row": 11,
+      "rows": [
+        11
+      ],
+      "config_item": "单据页面",
+      "config_path": "费用管理>费用配置>单据页面",
+      "question": "需要分别设置申请、借款、报销对应的页面？",
+      "extraction_guide": "上线页面类别：申请/借款/报销，需要/不需要设置；",
+      "reference_answer": "",
+      "attachment_names": [],
+      "attachment_requirement": "",
+      "attachment_policy": "none",
+      "reuse_question_id": null,
+      "attachment_instruction": ""
+    },
+    {
+      "question_id": "DY-EXP-05-2",
+      "check_order": "DY-EXP-05",
+      "research_id": "DY-EXP-05-2",
+      "ordinal": 11,
+      "row": 12,
+      "rows": [
+        12
+      ],
+      "config_item": "单据页面",
+      "config_path": "费用管理>费用配置>单据页面",
+      "question": "每种单据页面字段显示、必填或只读，顺序如何安排，单据明细概览要显示哪些？",
+      "extraction_guide": "按字段确认显示、必填、只读，均填是／否。页面类别选费用报销／费用申请／借款；列数选2列／3列；环节选编辑／审核。详填004页。",
+      "reference_answer": "",
+      "attachment_names": [
+        "004｜单据页面清单"
+      ],
+      "attachment_requirement": "必填",
+      "attachment_policy": "required",
+      "reuse_question_id": null,
+      "attachment_instruction": "004｜单据页面清单"
+    },
+    {
+      "question_id": "DY-EXP-06-1",
+      "check_order": "DY-EXP-06",
+      "research_id": "DY-EXP-06-1",
+      "ordinal": 12,
+      "row": 13,
+      "rows": [
+        13
+      ],
+      "config_item": "单据类型",
+      "config_path": "费用管理>费用配置>单据类型",
+      "question": "借款单、申请单、报销单的单据类型分别有哪些？适用哪些公司？分别对应哪些单据页面？提供单据明细要配置清单？",
+      "extraction_guide": "详填005页：勾选项填是／否；支付信息选显示／显示且必输；默认经费来源选科室预算／科研经费；列出公司、页面及权限分配。",
+      "reference_answer": "",
+      "attachment_names": [
+        "005｜单据类型清单"
+      ],
+      "attachment_requirement": "必填",
+      "attachment_policy": "required",
+      "reuse_question_id": null,
+      "attachment_instruction": "005｜单据类型清单"
+    },
+    {
+      "question_id": "DY-EXP-06-2",
+      "check_order": "DY-EXP-06",
+      "research_id": "DY-EXP-06-2",
+      "ordinal": 13,
+      "row": 14,
+      "rows": [
+        14
+      ],
+      "config_item": "单据类型",
+      "config_path": "费用管理>费用配置>单据类型",
+      "question": "哪些单据类型需要启用科研预算控制？",
+      "extraction_guide": "填写是否启用科研预算控制：是／否；适用单据类型填005页。",
+      "reference_answer": "",
+      "attachment_names": [
+        "005｜单据类型清单"
+      ],
+      "attachment_requirement": "必填",
+      "attachment_policy": "required",
+      "reuse_question_id": null,
+      "attachment_instruction": "005｜单据类型清单"
+    },
+    {
+      "question_id": "DY-EXP-06-3",
+      "check_order": "DY-EXP-06",
+      "research_id": "DY-EXP-06-3",
+      "ordinal": 14,
+      "row": 15,
+      "rows": [
+        15
+      ],
+      "config_item": "单据类型",
+      "config_path": "费用管理>费用配置>单据类型",
+      "question": "哪些单据类型需要科室（行政）预算控制？",
+      "extraction_guide": "填写是否启用科室预算控制：是／否；适用单据类型填005页。",
+      "reference_answer": "",
+      "attachment_names": [
+        "005｜单据类型清单"
+      ],
+      "attachment_requirement": "必填",
+      "attachment_policy": "required",
+      "reuse_question_id": null,
+      "attachment_instruction": "005｜单据类型清单"
+    },
+    {
+      "question_id": "DY-EXP-07-1",
+      "check_order": "DY-EXP-07",
+      "research_id": "DY-EXP-07-1",
+      "ordinal": 15,
+      "row": 16,
+      "rows": [
+        16
+      ],
+      "config_item": "单据类型-专项行政预算联动",
+      "config_path": "预算管理>预算配置>预算执行规则",
+      "question": "是否需要科室、费用项目与预算单元、预算项目的映射？金额、日期、预算单元分别通过单据的哪些字段映射？",
+      "extraction_guide": "预算维度映射：需要/不需要；映射维度、适用业务及有效期：填写附件清单",
+      "reference_answer": "",
+      "attachment_names": [
+        "006｜科室预算清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "006｜科室预算清单"
+    },
+    {
+      "question_id": "DY-EXP-07-2",
+      "check_order": "DY-EXP-07",
+      "research_id": "DY-EXP-07-2",
+      "ordinal": 16,
+      "row": 17,
+      "rows": [
+        17
+      ],
+      "config_item": "单据类型-专项行政预算联动",
+      "config_path": "预算管理>预算配置>预算执行规则",
+      "question": "是否需要预算占用、扣减、释放及超额校验，执行哪些节点？",
+      "extraction_guide": "填写是否需要预算控制；生效节点选已提交／已审批／已审核／已支付；执行节点选本期保留／本期支出／本期收入，详填006页。超额及释放需求另作业务说明，不作为该字段固定选项。",
+      "reference_answer": "",
+      "attachment_names": [
+        "006｜科室预算清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "006｜科室预算清单"
+    },
+    {
+      "question_id": "DY-EXP-08-1",
+      "check_order": "DY-EXP-08",
+      "research_id": "DY-EXP-08-1",
+      "ordinal": 17,
+      "row": 18,
+      "rows": [
+        18
+      ],
+      "config_item": "单据类型-专项经费预算联动",
+      "config_path": "科研管理>科研配置>预算执行规则",
+      "question": "是否需要在专项业务页面展示项目、经费来源及预算信息？",
+      "extraction_guide": "专项页面及预算信息：需要/不需要；项目、经费来源、预算类型及预算项目：填写附件清单",
+      "reference_answer": "",
+      "attachment_names": [
+        "007｜专项预算清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "007｜专项预算清单"
+    },
+    {
+      "question_id": "DY-EXP-08-2",
+      "check_order": "DY-EXP-08",
+      "research_id": "DY-EXP-08-2",
+      "ordinal": 18,
+      "row": 19,
+      "rows": [
+        19
+      ],
+      "config_item": "单据类型-专项经费预算联动",
+      "config_path": "科研管理>科研配置>预算执行规则",
+      "question": "是否需要专项预算保留、占用、释放及校验，是否同时控制科室预算？",
+      "extraction_guide": "填写是否需要专项预算控制、是否共同控制科室预算；生效节点选已提交／已审批／已审核／已支付，执行节点选申请／支出；详填007页。",
+      "reference_answer": "",
+      "attachment_names": [
+        "007｜专项预算清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "007｜专项预算清单"
+    },
+    {
+      "question_id": "DY-EXP-09-1",
+      "check_order": "DY-EXP-09",
+      "research_id": "DY-EXP-09-1",
+      "ordinal": 19,
+      "row": 20,
+      "rows": [
+        20
+      ],
+      "config_item": "费用申请项目",
+      "config_path": "费用管理>费用配置>费用申请项目",
+      "question": "是否需要费用申请项目，每种申请项目适用哪些公司、哪些单据类型？提供申请项目明细要配置清单？",
+      "extraction_guide": "费用申请项目：需要/不需要；项目目录、编码、适用公司、申请项目字段明细（显示、必输、可编辑属性等）：填写附件清单",
+      "reference_answer": "",
+      "attachment_names": [
+        "008｜申请项目清单"
+      ],
+      "attachment_requirement": "必填",
+      "attachment_policy": "required",
+      "reuse_question_id": null,
+      "attachment_instruction": "008｜申请项目清单"
+    },
+    {
+      "question_id": "DY-EXP-10-1",
+      "check_order": "DY-EXP-10",
+      "research_id": "DY-EXP-10-1",
+      "ordinal": 20,
+      "row": 21,
+      "rows": [
+        21
+      ],
+      "config_item": "费用项目",
+      "config_path": "费用管理>费用配置>费用项目",
+      "question": "是否需要启用各费用项目，适用哪些公司及单据？提供费用项目明细要配置清单？",
+      "extraction_guide": "报销费用项目：各费用项目：需要/不需要；目录、编码、公司及费用项目明细（前置申请、分配单据、字段显示、必输、编辑属性）：填写附件清单",
+      "reference_answer": "",
+      "attachment_names": [
+        "009｜费用项目清单"
+      ],
+      "attachment_requirement": "必填",
+      "attachment_policy": "required",
+      "reuse_question_id": null,
+      "attachment_instruction": "009｜费用项目清单"
+    },
+    {
+      "question_id": "DY-EXP-11-1",
+      "check_order": "DY-EXP-11",
+      "research_id": "DY-EXP-11-1",
+      "ordinal": 21,
+      "row": 22,
+      "rows": [
+        22
+      ],
+      "config_item": "城市与淡旺季设置",
+      "config_path": "费用管理>费用配置>城市淡旺季",
+      "question": "是否需要按城市区分费用标准？",
+      "extraction_guide": "城市标准：需要/不需要；",
+      "reference_answer": "",
+      "attachment_names": [],
+      "attachment_requirement": "",
+      "attachment_policy": "none",
+      "reuse_question_id": null,
+      "attachment_instruction": ""
+    },
+    {
+      "question_id": "DY-EXP-11-2",
+      "check_order": "DY-EXP-11",
+      "research_id": "DY-EXP-11-2",
+      "ordinal": 22,
+      "row": 23,
+      "rows": [
+        23
+      ],
+      "config_item": "城市与淡旺季设置",
+      "config_path": "费用管理>费用配置>城市淡旺季",
+      "question": "是否需要区分淡旺季，城市淡旺季明细是怎样的？",
+      "extraction_guide": "淡旺季标准：需要/不需要；城市淡旺季月份：填写附件清单",
+      "reference_answer": "",
+      "attachment_names": [
+        "010｜城市淡旺季清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "010｜城市淡旺季清单"
+    },
+    {
+      "question_id": "DY-EXP-12-1",
+      "check_order": "DY-EXP-12",
+      "research_id": "DY-EXP-12-1",
+      "ordinal": 23,
+      "row": 24,
+      "rows": [
+        24
+      ],
+      "config_item": "费用政策",
+      "config_path": "费用管理>费用配置>费用政策",
+      "question": "是否需有费用项目需要启用费用政策？各费用项目的费用测有什么控制要求提供政策明细清单？",
+      "extraction_guide": "填写是否启用费用标准；超标控制选禁止／提醒／超标；匹配维度、金额及有效日期详填011页。",
+      "reference_answer": "",
+      "attachment_names": [
+        "011｜费用政策清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "011｜费用政策清单"
+    },
+    {
+      "question_id": "DY-EXP-13-1",
+      "check_order": "DY-EXP-13",
+      "research_id": "DY-EXP-13-1",
+      "ordinal": 24,
+      "row": 25,
+      "rows": [
+        25
+      ],
+      "config_item": "Word模板配置",
+      "config_path": "费用管理>费用配置>Word模板",
+      "question": "是否需要配置打印模板？提供打印模板的样张？",
+      "extraction_guide": "打印模板：需要/不需要；单据及样张：填写附件清单",
+      "reference_answer": "",
+      "attachment_names": [
+        "012｜Word模板清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "012｜Word模板清单"
+    },
+    {
+      "question_id": "DY-EXP-14-1",
+      "check_order": "DY-EXP-14",
+      "research_id": "DY-EXP-14-1",
+      "ordinal": 25,
+      "row": 26,
+      "rows": [
+        26
+      ],
+      "config_item": "院外支付信息",
+      "config_path": "费用管理>费用配置>院外支付信息",
+      "question": "是否需要配置院外支付人员信息？需要维护的院外支付账号明细是怎样的？",
+      "extraction_guide": "院外支付：需要/不需要；支付账号明细：填写附件清单",
+      "reference_answer": "",
+      "attachment_names": [
+        "013｜院外支付清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "013｜院外支付清单"
+    },
+    {
+      "question_id": "DY-EXP-15-1",
+      "check_order": "DY-EXP-15",
+      "research_id": "DY-EXP-15-1",
+      "ordinal": 26,
+      "row": 27,
+      "rows": [
+        27
+      ],
+      "config_item": "审批流",
+      "config_path": "设置>审批流>审批流",
+      "question": "哪些费用单据类型需要审批？具体流程节点是怎样的？提供审批流程明细清单？",
+      "extraction_guide": "业务审批：需要/不需要（分别确认）。流程明细（是否需要按公司、单据、金额、科室或费用类别设置审批分支）：填写附件清单",
+      "reference_answer": "",
+      "attachment_names": [
+        "014｜审批流清单"
+      ],
+      "attachment_requirement": "必填",
+      "attachment_policy": "required",
+      "reuse_question_id": null,
+      "attachment_instruction": "014｜审批流清单"
+    },
+    {
+      "question_id": "DY-EXP-16-1",
+      "check_order": "DY-EXP-16",
+      "research_id": "DY-EXP-16-1",
+      "ordinal": 27,
+      "row": 28,
+      "rows": [
+        28
+      ],
+      "config_item": "个人所得税计算",
+      "config_path": "费用管理>费用配置>个人所得税",
+      "question": "是否需要系统计算劳务费或院外专家费个税？适用哪些单据？",
+      "extraction_guide": "填写是否需要个税计算；方向选计算税后／计算税前；常驻居民填是／否；适用单据及规则详填015页。",
+      "reference_answer": "",
+      "attachment_names": [
+        "015｜个税清单"
+      ],
+      "attachment_requirement": "需要时必填",
+      "attachment_policy": "when_needed",
+      "reuse_question_id": null,
+      "attachment_instruction": "015｜个税清单"
+    },
+    {
+      "question_id": "DY-EXP-17-1",
+      "check_order": "DY-EXP-17",
+      "research_id": "DY-EXP-17-1",
+      "ordinal": 28,
+      "row": 29,
+      "rows": [
+        29
+      ],
+      "config_item": "权限配置",
+      "config_path": "费用管理>费用配置>权限",
+      "question": "是否需要本期代办或扩展查询授权，历史授权是否续期？具体的授权权限明细是怎样的？",
+      "extraction_guide": "分别填写是否需要代办、扩展查询及历史续期；填报权限、查询权限填是／否；范围及有效日期详填016页。",
+      "reference_answer": "",
+      "attachment_names": [
+        "016｜权限配置清单"
+      ],
+      "attachment_requirement": "非必填",
+      "attachment_policy": "optional",
+      "reuse_question_id": null,
+      "attachment_instruction": "016｜权限配置清单"
+    },
+    {
+      "question_id": "DY-EXP-18-1",
+      "check_order": "DY-EXP-18",
+      "research_id": "DY-EXP-18-1",
+      "ordinal": 29,
+      "row": 30,
+      "rows": [
+        30
+      ],
+      "config_item": "信用评分配置",
+      "config_path": "费用管理>费用配置>信用评分",
+      "question": "是否需要员工费用信用管理？提供信用管理明细配置要求？",
+      "extraction_guide": "填写是否需要信用管理；控制节点选审批节点／审核节点；方向选加分／扣分；等级和分数详填017页。",
+      "reference_answer": "",
+      "attachment_names": [
+        "017｜信用评分清单"
+      ],
+      "attachment_requirement": "非必填",
+      "attachment_policy": "optional",
+      "reuse_question_id": null,
+      "attachment_instruction": "017｜信用评分清单"
+    },
+    {
+      "question_id": "DY-EXP-19-1",
+      "check_order": "DY-EXP-19",
+      "research_id": "DY-EXP-19-1",
+      "ordinal": 30,
+      "row": 31,
+      "rows": [
+        31
+      ],
+      "config_item": "发票管控-发票合规校验",
+      "config_path": "费用管理>费用配置>发票合规校验",
+      "question": "是否需要发票购买方及其他合规校验，采用什么校验方式？需要校验哪些明细内容？",
+      "extraction_guide": "抬头校验选开启／关闭；力度选强管控／弱管控；内容选仅抬头／抬头&税号／抬头&税号&地址电话&开户行帐号；精度选模糊校验／完全匹配；详填018页。",
+      "reference_answer": "",
+      "attachment_names": [
+        "018｜发票合规清单"
+      ],
+      "attachment_requirement": "必填",
+      "attachment_policy": "required",
+      "reuse_question_id": null,
+      "attachment_instruction": "018｜发票合规清单"
+    },
+    {
+      "question_id": "DY-EXP-20-1",
+      "check_order": "DY-EXP-20",
+      "research_id": "DY-EXP-20-1",
+      "ordinal": 31,
+      "row": 32,
+      "rows": [
+        32
+      ],
+      "config_item": "发票管控-敏感词配置",
+      "config_path": "费用管理>费用配置>敏感词",
+      "question": "是否需要OCR敏感词控制，命中后提醒还是禁止？提供敏感词配置要求清单？",
+      "extraction_guide": "填写是否需要敏感词控制；提醒、禁止分别填是／否；填写命中时展示的提示文字及附件类型，详见019页。",
+      "reference_answer": "",
+      "attachment_names": [
+        "019｜敏感词清单"
+      ],
+      "attachment_requirement": "非必填",
+      "attachment_policy": "optional",
+      "reuse_question_id": null,
+      "attachment_instruction": "019｜敏感词清单"
+    },
+    {
+      "question_id": "DY-EXP-21-1",
+      "check_order": "DY-EXP-21",
+      "research_id": "DY-EXP-21-1",
+      "ordinal": 32,
+      "row": 33,
+      "rows": [
+        33
+      ],
+      "config_item": "发票管控-发票错误码提示",
+      "config_path": "费用管理>费用配置>错误码提示",
+      "question": "是否需要额外添加OCR错误码及用户提示配置？具体需要增加哪些明细？",
+      "extraction_guide": "OCR错误提示：需要/不需要额外增加；识别服务、错误码范围、用户提示及兜底方式：填写附件清单",
+      "reference_answer": "",
+      "attachment_names": [
+        "020｜OCR错误码清单"
+      ],
+      "attachment_requirement": "非必填",
+      "attachment_policy": "optional",
+      "reuse_question_id": null,
+      "attachment_instruction": "020｜OCR错误码清单"
+    },
+    {
+      "question_id": "DY-EXP-22-1",
+      "check_order": "DY-EXP-22",
+      "research_id": "DY-EXP-22-1",
+      "ordinal": 33,
+      "row": 34,
+      "rows": [
+        34
+      ],
+      "config_item": "发票管控-座位席别映射表",
+      "config_path": "费用管理>费用配置>座位席别映射",
+      "question": "是否需要座位席别映射并用于费用政策匹配？公司、票种、承运人等映射明细的规则是怎样的？",
+      "extraction_guide": "填写是否需要席别映射；发票类型和目标席别从字典选择；承运人和座位填OCR返回原文。详见021页及选项参考页。",
+      "reference_answer": "",
+      "attachment_names": [
+        "021｜席别映射清单"
+      ],
+      "attachment_requirement": "非必填",
+      "attachment_policy": "optional",
+      "reuse_question_id": null,
+      "attachment_instruction": "021｜席别映射清单"
+    }
+  ],
+  "attachments": [
+    {
+      "name": "001｜公司清单",
+      "headers": [
+        "返回调研清单",
+        "公司编码 *",
+        "公司名称 *",
+        "公司性质 ",
+        "会计制度 ",
+        "本位币 *",
+        "是否启用预算职能 *",
+        "上级公司",
+        "公司类型 *"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "公司编码 *"
+        },
+        {
+          "column": 3,
+          "header": "公司名称 *"
+        },
+        {
+          "column": 4,
+          "header": "公司性质 "
+        },
+        {
+          "column": 5,
+          "header": "会计制度 "
+        },
+        {
+          "column": 6,
+          "header": "本位币 *"
+        },
+        {
+          "column": 7,
+          "header": "是否启用预算职能 *"
+        },
+        {
+          "column": 8,
+          "header": "上级公司"
+        },
+        {
+          "column": 9,
+          "header": "公司类型 *"
+        }
+      ],
+      "example_row_hashes": [
+        "4b0b1e33e9d4b49cd9aa862a801e0e669b0bf3bf19dba8606a6d505fdc77343c",
+        "b488a08c756662f393bb4b89393f4fe4b1e5c6ea33370cf8e3a274f7ba6946a3",
+        "4c5f4bc655812000f80bfc0f9d4ba58c6c50422bde14a6c7f08c715c1b68d27a",
+        "b4ef7897bf5b9f5f59cd75c8dad5d0e4d2e36ec3439a7c8fb3bc31a8c21880c7"
+      ],
+      "example_row_value_hashes": [
+        "4b0b1e33e9d4b49cd9aa862a801e0e669b0bf3bf19dba8606a6d505fdc77343c",
+        "b488a08c756662f393bb4b89393f4fe4b1e5c6ea33370cf8e3a274f7ba6946a3",
+        "4c5f4bc655812000f80bfc0f9d4ba58c6c50422bde14a6c7f08c715c1b68d27a",
+        "b4ef7897bf5b9f5f59cd75c8dad5d0e4d2e36ec3439a7c8fb3bc31a8c21880c7"
+      ]
+    },
+    {
+      "name": "002｜员工与用户清单",
+      "headers": [
+        "返回调研清单",
+        "员工编号 *",
+        "员工姓名 *",
+        "相关用户",
+        "用户首选项公司",
+        "用户允许操作公司",
+        "员工类型 *",
+        "所属科室 *",
+        "任职公司/医院 *",
+        "聘任岗位 *",
+        "职务",
+        "聘用职称",
+        "在岗状态 *",
+        "入职日期 *",
+        "办公手机 *",
+        "国家/地区 *",
+        "证件类型 *",
+        "证件号码 *",
+        "离职日期（离职时必填）",
+        "退休日期（满足退休条件时必填）",
+        "说明"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "员工编号 *"
+        },
+        {
+          "column": 3,
+          "header": "员工姓名 *"
+        },
+        {
+          "column": 4,
+          "header": "相关用户"
+        },
+        {
+          "column": 5,
+          "header": "用户首选项公司"
+        },
+        {
+          "column": 6,
+          "header": "用户允许操作公司"
+        },
+        {
+          "column": 7,
+          "header": "员工类型 *"
+        },
+        {
+          "column": 8,
+          "header": "所属科室 *"
+        },
+        {
+          "column": 9,
+          "header": "任职公司/医院 *"
+        },
+        {
+          "column": 10,
+          "header": "聘任岗位 *"
+        },
+        {
+          "column": 11,
+          "header": "职务"
+        },
+        {
+          "column": 12,
+          "header": "聘用职称"
+        },
+        {
+          "column": 13,
+          "header": "在岗状态 *"
+        },
+        {
+          "column": 14,
+          "header": "入职日期 *"
+        },
+        {
+          "column": 15,
+          "header": "办公手机 *"
+        },
+        {
+          "column": 16,
+          "header": "国家/地区 *"
+        },
+        {
+          "column": 17,
+          "header": "证件类型 *"
+        },
+        {
+          "column": 18,
+          "header": "证件号码 *"
+        },
+        {
+          "column": 19,
+          "header": "离职日期（离职时必填）"
+        },
+        {
+          "column": 20,
+          "header": "退休日期（满足退休条件时必填）"
+        },
+        {
+          "column": 21,
+          "header": "说明"
+        }
+      ],
+      "example_row_hashes": [
+        "cf1f6a8720c1250745c2a4d1c1b728a166c60ca236a4596d8f2bb7467e4f36de",
+        "97d04758b3985b43a144092f620a3d416126bcb430ec55517b1a66fe24cdb0e7",
+        "48a954b686ab95eb58235effd20aa0b3698b46af335903aada01c530c3de6cac"
+      ],
+      "example_row_value_hashes": [
+        "cf1f6a8720c1250745c2a4d1c1b728a166c60ca236a4596d8f2bb7467e4f36de",
+        "97d04758b3985b43a144092f620a3d416126bcb430ec55517b1a66fe24cdb0e7",
+        "48a954b686ab95eb58235effd20aa0b3698b46af335903aada01c530c3de6cac"
+      ]
+    },
+    {
+      "name": "003｜角色分工清单",
+      "headers": [
+        "返回调研清单",
+        "角色名称 *",
+        "关联权限组 *",
+        "适用公司",
+        "分配用户 *",
+        "用户授权开始日期",
+        "用户授权截止日期"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "角色名称 *"
+        },
+        {
+          "column": 3,
+          "header": "关联权限组 *"
+        },
+        {
+          "column": 4,
+          "header": "适用公司"
+        },
+        {
+          "column": 5,
+          "header": "分配用户 *"
+        },
+        {
+          "column": 6,
+          "header": "用户授权开始日期"
+        },
+        {
+          "column": 7,
+          "header": "用户授权截止日期"
+        }
+      ],
+      "example_row_hashes": [
+        "94e00d3c2218f5f6166b83abe2b348b4210ac5ac47b4b71223ac7e0f16b415e3",
+        "46c6e60e6c74b9c50cd5082020ff5d4ef4d459368f48eccbc880adfa05e02612",
+        "0d97906dd7784479c2071c1f838695af6c2a111eabad470d3041143caf7a81d1"
+      ],
+      "example_row_value_hashes": [
+        "94e00d3c2218f5f6166b83abe2b348b4210ac5ac47b4b71223ac7e0f16b415e3",
+        "46c6e60e6c74b9c50cd5082020ff5d4ef4d459368f48eccbc880adfa05e02612",
+        "0d97906dd7784479c2071c1f838695af6c2a111eabad470d3041143caf7a81d1"
+      ]
+    },
+    {
+      "name": "004｜单据页面清单",
+      "headers": [
+        "返回调研清单",
+        "单据类型*",
+        "页面名称*",
+        "启用要求",
+        "列数*",
+        "适用公司*",
+        "页面环节*",
+        "适用单据类型",
+        "显示字段列表（单据页面）",
+        "必输字段列表（单据页面）",
+        "不可编辑字段（单据页面）",
+        "显示字段列表（单据明细概览）",
+        "特殊页面要求",
+        "备用字段1",
+        "备用字段2",
+        "备用字段3"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "单据类型*"
+        },
+        {
+          "column": 3,
+          "header": "页面名称*"
+        },
+        {
+          "column": 4,
+          "header": "启用要求"
+        },
+        {
+          "column": 5,
+          "header": "列数*"
+        },
+        {
+          "column": 6,
+          "header": "适用公司*"
+        },
+        {
+          "column": 7,
+          "header": "页面环节*"
+        },
+        {
+          "column": 8,
+          "header": "适用单据类型"
+        },
+        {
+          "column": 9,
+          "header": "显示字段列表（单据页面）"
+        },
+        {
+          "column": 10,
+          "header": "必输字段列表（单据页面）"
+        },
+        {
+          "column": 11,
+          "header": "不可编辑字段（单据页面）"
+        },
+        {
+          "column": 12,
+          "header": "显示字段列表（单据明细概览）"
+        },
+        {
+          "column": 13,
+          "header": "特殊页面要求"
+        },
+        {
+          "column": 14,
+          "header": "备用字段1"
+        },
+        {
+          "column": 15,
+          "header": "备用字段2"
+        },
+        {
+          "column": 16,
+          "header": "备用字段3"
+        }
+      ],
+      "example_row_hashes": [
+        "48326fa1b839f33999edc76ad5353f497c2a04ed9de489f0bdc12f7dfd98371e",
+        "1e5fe7acdd7baf279942bad87d5f0a563c8f97732364167433944210b04a4802",
+        "10b13d8854d26a52ed3cad64bf32a81d1d3fa338c86f7d534e6747a935c84c69",
+        "4ed7cd9b6f7c919bfe4ce50c4908a17737319c32dde501fb5eafd6f0f82be746",
+        "f2e0aab54ce4be770e06f8cd7eaab157962e39467264b3b2801eefb822e77ebc",
+        "f6fe5c60134e5657d9c2a62bac426998bb07294c402ae30bfdb2f37c9212169c"
+      ],
+      "example_row_value_hashes": [
+        "48326fa1b839f33999edc76ad5353f497c2a04ed9de489f0bdc12f7dfd98371e",
+        "40359a5ec0835a3b6a7b3f49a1e34020b3ca53e1fcbf612fe82fd8a961655788",
+        "c74e7467b2455937fdf83d9c7c208c98fa74f82ceb5a61cf6186c3c2eb8ccd2d",
+        "8605f7e6bbf7608c04bec48d9955a7649bb56383372e7f8b6a7d418d3a61a541",
+        "5400772f46b3a07cac52c1c226876239bf1293c84dcc499994b34d832f5f9ffa",
+        "44b233fd85bd87362ec64829f92b39191cdfb175d205c1e6eb358f9ebca2ad7a"
+      ]
+    },
+    {
+      "name": "005｜单据类型清单",
+      "headers": [
+        "返回调研清单",
+        "单据类型*",
+        "单据类别",
+        "启用要求",
+        "申请前置*",
+        "审批*",
+        "支付信息",
+        "个税",
+        "分摊",
+        "必传附件",
+        "附件类型",
+        "启用还款",
+        "借款核销",
+        "专项预算*",
+        "科室预算*",
+        "默认经费来源",
+        "默认经费来源科室",
+        "分配公司*",
+        "单据页面*",
+        "打印模板",
+        "分配全员",
+        "分配角色",
+        "分配用户",
+        "单据序列",
+        "备用字段1",
+        "备用字段2",
+        "备用字段3"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "单据类型*"
+        },
+        {
+          "column": 3,
+          "header": "单据类别"
+        },
+        {
+          "column": 4,
+          "header": "启用要求"
+        },
+        {
+          "column": 5,
+          "header": "申请前置*"
+        },
+        {
+          "column": 6,
+          "header": "审批*"
+        },
+        {
+          "column": 7,
+          "header": "支付信息"
+        },
+        {
+          "column": 8,
+          "header": "个税"
+        },
+        {
+          "column": 9,
+          "header": "分摊"
+        },
+        {
+          "column": 10,
+          "header": "必传附件"
+        },
+        {
+          "column": 11,
+          "header": "附件类型"
+        },
+        {
+          "column": 12,
+          "header": "启用还款"
+        },
+        {
+          "column": 13,
+          "header": "借款核销"
+        },
+        {
+          "column": 14,
+          "header": "专项预算*"
+        },
+        {
+          "column": 15,
+          "header": "科室预算*"
+        },
+        {
+          "column": 16,
+          "header": "默认经费来源"
+        },
+        {
+          "column": 17,
+          "header": "默认经费来源科室"
+        },
+        {
+          "column": 18,
+          "header": "分配公司*"
+        },
+        {
+          "column": 19,
+          "header": "单据页面*"
+        },
+        {
+          "column": 20,
+          "header": "打印模板"
+        },
+        {
+          "column": 21,
+          "header": "分配全员"
+        },
+        {
+          "column": 22,
+          "header": "分配角色"
+        },
+        {
+          "column": 23,
+          "header": "分配用户"
+        },
+        {
+          "column": 24,
+          "header": "单据序列"
+        },
+        {
+          "column": 25,
+          "header": "备用字段1"
+        },
+        {
+          "column": 26,
+          "header": "备用字段2"
+        },
+        {
+          "column": 27,
+          "header": "备用字段3"
+        }
+      ],
+      "example_row_hashes": [
+        "d54385dfe7085c985382c36b3016ff85914c84d7a73b9d44242a6a5174c21dc0",
+        "8eec283b223bcd51f98722fff3688fcba22122f023a8c2545377805d68df9553",
+        "08f1d2e46f099d22adf140218f32f32a2d72d42223abbc3320fbb534185ffd5b",
+        "f1984fe1fb4efd091005e525c247a19640e2bcc88c519af1589012a9505da30b",
+        "1fe807882899201b0f01a15f8b5d51b51f5ebaeca1c43ec3686403676c94cf38"
+      ],
+      "example_row_value_hashes": [
+        "d54385dfe7085c985382c36b3016ff85914c84d7a73b9d44242a6a5174c21dc0",
+        "4d7f7464425ad99094f3aba3873deebc88c954aeceb4aaa8f69074423bfb7fae",
+        "bf4448d762b2e903700597f81fad3d1e276df5871423e404a2ad6fcb63cbdafd",
+        "fd00f430b7d089f912ed87a2606bc3fd89b2abb2a24573a0d39eca3b4d352da5",
+        "a4e324daea2df6ef9fb70e7b29f15d8257eeee01fbddd902a936e86f4837778e"
+      ]
+    },
+    {
+      "name": "006｜科室预算清单",
+      "headers": [
+        "返回调研清单",
+        "规则类型",
+        "名称*",
+        "适用单据*",
+        "公司*",
+        "启用要求",
+        "生效日期*",
+        "失效日期*",
+        "金额来源字段*",
+        "预算单元来源字段",
+        "日期来源字段",
+        "预算项目来源",
+        "生效节点*",
+        "执行节点*",
+        "备用字段1",
+        "备用字段2",
+        "备用字段3"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "规则类型"
+        },
+        {
+          "column": 3,
+          "header": "名称*"
+        },
+        {
+          "column": 4,
+          "header": "适用单据*"
+        },
+        {
+          "column": 5,
+          "header": "公司*"
+        },
+        {
+          "column": 6,
+          "header": "启用要求"
+        },
+        {
+          "column": 7,
+          "header": "生效日期*"
+        },
+        {
+          "column": 8,
+          "header": "失效日期*"
+        },
+        {
+          "column": 9,
+          "header": "金额来源字段*"
+        },
+        {
+          "column": 10,
+          "header": "预算单元来源字段"
+        },
+        {
+          "column": 11,
+          "header": "日期来源字段"
+        },
+        {
+          "column": 12,
+          "header": "预算项目来源"
+        },
+        {
+          "column": 13,
+          "header": "生效节点*"
+        },
+        {
+          "column": 14,
+          "header": "执行节点*"
+        },
+        {
+          "column": 15,
+          "header": "备用字段1"
+        },
+        {
+          "column": 16,
+          "header": "备用字段2"
+        },
+        {
+          "column": 17,
+          "header": "备用字段3"
+        }
+      ],
+      "example_row_hashes": [
+        "35b53615557f17a143301fb76e581861320cc9e7316bffe145de611c85a8b824",
+        "d0e2029d7deb646ff725c00745f7a343f536ab24b9039b3edec4df3876f8919b",
+        "f3ff0c90a84e94a30ea2d472f4e4f615f8aaf319123f45fa04e34c90fc9adcca",
+        "24983d6d78c9b7f0ed00198878ffdd1287a98cd26d739a41ac9d351babe84cc5"
+      ],
+      "example_row_value_hashes": [
+        "35b53615557f17a143301fb76e581861320cc9e7316bffe145de611c85a8b824",
+        "4409e2d91a641597b59f025c9277797cce100a029b60ec134af887479577dc1c",
+        "18cd454d099d9345558d438e541959f48394c6b3dc705cc264ec3762506858ef",
+        "6cd894465382aa139e8295cf04b63661b4316d102729809243e0bbed888e707f"
+      ]
+    },
+    {
+      "name": "007｜专项预算清单",
+      "headers": [
+        "返回调研清单",
+        "规则名称*",
+        "公司",
+        "启用要求",
+        "生效日期*",
+        "失效日期*",
+        "控制字段*",
+        "生效节点*",
+        "执行节点*",
+        "备用字段1",
+        "备用字段2",
+        "备用字段3"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "规则名称*"
+        },
+        {
+          "column": 3,
+          "header": "公司"
+        },
+        {
+          "column": 4,
+          "header": "启用要求"
+        },
+        {
+          "column": 5,
+          "header": "生效日期*"
+        },
+        {
+          "column": 6,
+          "header": "失效日期*"
+        },
+        {
+          "column": 7,
+          "header": "控制字段*"
+        },
+        {
+          "column": 8,
+          "header": "生效节点*"
+        },
+        {
+          "column": 9,
+          "header": "执行节点*"
+        },
+        {
+          "column": 10,
+          "header": "备用字段1"
+        },
+        {
+          "column": 11,
+          "header": "备用字段2"
+        },
+        {
+          "column": 12,
+          "header": "备用字段3"
+        }
+      ],
+      "example_row_hashes": [
+        "c924663a99626bcb6aa3782bd02b2aeb89f22f2ed0582c40b0bca1e34dd79eb4",
+        "a8836712038d2bcc1e2cffae9bbfc3192b32c3215362c92436091badef2539de",
+        "d1bb0d32fec9a0582f38fbb16f3fa4960f0a3fe3b916a9b66054ec0e7defd934",
+        "362a3703b7aaa56d4f90b37f74dd92a8d83ab1bdbbca865537517ab13182fc32"
+      ],
+      "example_row_value_hashes": [
+        "c924663a99626bcb6aa3782bd02b2aeb89f22f2ed0582c40b0bca1e34dd79eb4",
+        "e50dd593c9f3aa7807859ba92a3b1567af4f8047658731993c988481d46a322e",
+        "08949164eeb44bb1c28e971ea1f1f075e30a8ae8db71b210c6049ab2c754d158",
+        "6ed9fe1c84046ccf44ef65e67c841fa4ac0677663ecf9eef4e61d892b12786dd"
+      ]
+    },
+    {
+      "name": "008｜申请项目清单",
+      "headers": [
+        "返回调研清单",
+        "申请项目*",
+        "编码*",
+        "有效性要求",
+        "末级",
+        "适用公司",
+        "分配申请单据*",
+        "上级申请项目",
+        "显示字段列表（费用项目头）",
+        "必输字段列表（费用项目头）",
+        "不可编辑字段（费用项目头）",
+        "备用字段1",
+        "备用字段2",
+        "备用字段3"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "申请项目*"
+        },
+        {
+          "column": 3,
+          "header": "编码*"
+        },
+        {
+          "column": 4,
+          "header": "有效性要求"
+        },
+        {
+          "column": 5,
+          "header": "末级"
+        },
+        {
+          "column": 6,
+          "header": "适用公司"
+        },
+        {
+          "column": 7,
+          "header": "分配申请单据*"
+        },
+        {
+          "column": 8,
+          "header": "上级申请项目"
+        },
+        {
+          "column": 9,
+          "header": "显示字段列表（费用项目头）"
+        },
+        {
+          "column": 10,
+          "header": "必输字段列表（费用项目头）"
+        },
+        {
+          "column": 11,
+          "header": "不可编辑字段（费用项目头）"
+        },
+        {
+          "column": 12,
+          "header": "备用字段1"
+        },
+        {
+          "column": 13,
+          "header": "备用字段2"
+        },
+        {
+          "column": 14,
+          "header": "备用字段3"
+        }
+      ],
+      "example_row_hashes": [
+        "eb903c89bb56c6ae530570d30190e085e80b9aa38196e140dd8543830e0a672b",
+        "a7ffd5708e6a37fce6d6f602a6c6bb7614593a806818c14db93538a892a7b260",
+        "4d5316c05e18e4a162513042036b909301f8628e81f06aa1b880a9ee713f6eb5"
+      ],
+      "example_row_value_hashes": [
+        "eb903c89bb56c6ae530570d30190e085e80b9aa38196e140dd8543830e0a672b",
+        "735adf054c5e4dbbdbd3f9c7e5d8c3b38337d40ae81e055a68da95d34d023784",
+        "18aea3976276ffc82e20e85d283ea6d338dad12ed23e3e789502f2e7821918d9"
+      ]
+    },
+    {
+      "name": "009｜费用项目清单",
+      "headers": [
+        "返回调研清单",
+        "费用项目*",
+        "编码*",
+        "有效性要求",
+        "费用标准",
+        "发票要求",
+        "关联申请项目",
+        "适用公司",
+        "分配报销单据*",
+        "上级费用项目",
+        "需要上传发票*",
+        "同步至支付明细",
+        "天数-1",
+        "DHRP预算控制",
+        "显示字段列表（单据头）",
+        "必输字段列表（单据头）",
+        "不可编辑字段（单据头）",
+        "备用字段1",
+        "备用字段2",
+        "备用字段3"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "费用项目*"
+        },
+        {
+          "column": 3,
+          "header": "编码*"
+        },
+        {
+          "column": 4,
+          "header": "有效性要求"
+        },
+        {
+          "column": 5,
+          "header": "费用标准"
+        },
+        {
+          "column": 6,
+          "header": "发票要求"
+        },
+        {
+          "column": 7,
+          "header": "关联申请项目"
+        },
+        {
+          "column": 8,
+          "header": "适用公司"
+        },
+        {
+          "column": 9,
+          "header": "分配报销单据*"
+        },
+        {
+          "column": 10,
+          "header": "上级费用项目"
+        },
+        {
+          "column": 11,
+          "header": "需要上传发票*"
+        },
+        {
+          "column": 12,
+          "header": "同步至支付明细"
+        },
+        {
+          "column": 13,
+          "header": "天数-1"
+        },
+        {
+          "column": 14,
+          "header": "DHRP预算控制"
+        },
+        {
+          "column": 15,
+          "header": "显示字段列表（单据头）"
+        },
+        {
+          "column": 16,
+          "header": "必输字段列表（单据头）"
+        },
+        {
+          "column": 17,
+          "header": "不可编辑字段（单据头）"
+        },
+        {
+          "column": 18,
+          "header": "备用字段1"
+        },
+        {
+          "column": 19,
+          "header": "备用字段2"
+        },
+        {
+          "column": 20,
+          "header": "备用字段3"
+        }
+      ],
+      "example_row_hashes": [
+        "1d0d5452ff53f50430ff012b253311007c3452220dd5846a69b0f0cae45f4015",
+        "9e733ba27b69be56c00b30ccd041f81444b84014ecb8d56117f00663a3311f21",
+        "332cfb0890ea99f58b7120e66d6e53f84b713ca0ef8324a3027eeb758bbba62f"
+      ],
+      "example_row_value_hashes": [
+        "1d0d5452ff53f50430ff012b253311007c3452220dd5846a69b0f0cae45f4015",
+        "135d1af391034a319cb92d73365b8a6ca2fcba5284ac8dc8ffeadacc97b89c9c",
+        "0a6817e19c2069a5e8f67b3b8245ffa314718e136ded8e7ae565e39423bca300"
+      ]
+    },
+    {
+      "name": "010｜城市淡旺季清单",
+      "headers": [
+        "返回调研清单",
+        "城市*",
+        "编码",
+        "有效性要求",
+        "淡季月份*",
+        "旺季月份*",
+        "备用字段1",
+        "备用字段2",
+        "备用字段3"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "城市*"
+        },
+        {
+          "column": 3,
+          "header": "编码"
+        },
+        {
+          "column": 4,
+          "header": "有效性要求"
+        },
+        {
+          "column": 5,
+          "header": "淡季月份*"
+        },
+        {
+          "column": 6,
+          "header": "旺季月份*"
+        },
+        {
+          "column": 7,
+          "header": "备用字段1"
+        },
+        {
+          "column": 8,
+          "header": "备用字段2"
+        },
+        {
+          "column": 9,
+          "header": "备用字段3"
+        }
+      ],
+      "example_row_hashes": [
+        "e0f73b8e4157c4657a53760678ec730d064a1888c9c89356b36fc54418dac3fc",
+        "865e92cc80314271cac2455e7c3699819a35d13705ebf679a0f4675f7cde6a78",
+        "8c3bcfbbdc0bc2eb658d22ddcbea33b68fdde588d50476cd13600ed862a27b8c",
+        "488d146babab6955edec91bfb9978987c5e8ea06f74d14c835c6eaedce893ca5",
+        "8f26afaccc224f7f947161859a58eb3dcbdbeae8e0b63a80ac1c09c1572881b4",
+        "6caefc713a0d3684d96eeb426532bb6d642eb8e114c36f2b6e1196e182320516"
+      ],
+      "example_row_value_hashes": [
+        "e0f73b8e4157c4657a53760678ec730d064a1888c9c89356b36fc54418dac3fc",
+        "c1221b7f54e780614aca4b4b6137db2bcfaf6f9f9614eadd56264356674fe0c0",
+        "c8fc7e6c90e04e73f010e6ad72a2a825f75b891dfd2b05fd315fac6e1334cca8",
+        "623a6a303756538b6ac31d17308b4a103a1ddc3b17c0e1333935609ed993ce23",
+        "40a68f7cdf184491d0da41b2cf2032362a738c3497d316a542fb6d60dfdaf8a4",
+        "2131a15a470a38d96eb4570c20480436e7a956ce2c8a56ba0cd4e0fa38a98b94"
+      ]
+    },
+    {
+      "name": "011｜费用政策清单",
+      "headers": [
+        "返回调研清单",
+        "政策*",
+        "费用项目*",
+        "有效性要求",
+        "费用申请项目",
+        "单公司",
+        "行号",
+        "科室",
+        "报销人",
+        "职务",
+        "职称",
+        "国家",
+        "城市",
+        "省份",
+        "淡旺季",
+        "外宾级别",
+        "国际会议类别",
+        "交通工具类型",
+        "人员类型",
+        "语言种类",
+        "师资职务",
+        "短期培训国家",
+        "长期培训国家",
+        "费用标准*",
+        "税后标准",
+        "开始日期",
+        "结束日期",
+        "生效日期",
+        "失效日期",
+        "币种",
+        "是否可修改",
+        "上限",
+        "下限",
+        "超标控制*",
+        "消息提示",
+        "适用公司（标准）",
+        "备用字段1",
+        "备用字段2",
+        "备用字段3"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "政策*"
+        },
+        {
+          "column": 3,
+          "header": "费用项目*"
+        },
+        {
+          "column": 4,
+          "header": "有效性要求"
+        },
+        {
+          "column": 5,
+          "header": "费用申请项目"
+        },
+        {
+          "column": 6,
+          "header": "单公司"
+        },
+        {
+          "column": 7,
+          "header": "行号"
+        },
+        {
+          "column": 8,
+          "header": "科室"
+        },
+        {
+          "column": 9,
+          "header": "报销人"
+        },
+        {
+          "column": 10,
+          "header": "职务"
+        },
+        {
+          "column": 11,
+          "header": "职称"
+        },
+        {
+          "column": 12,
+          "header": "国家"
+        },
+        {
+          "column": 13,
+          "header": "城市"
+        },
+        {
+          "column": 14,
+          "header": "省份"
+        },
+        {
+          "column": 15,
+          "header": "淡旺季"
+        },
+        {
+          "column": 16,
+          "header": "外宾级别"
+        },
+        {
+          "column": 17,
+          "header": "国际会议类别"
+        },
+        {
+          "column": 18,
+          "header": "交通工具类型"
+        },
+        {
+          "column": 19,
+          "header": "人员类型"
+        },
+        {
+          "column": 20,
+          "header": "语言种类"
+        },
+        {
+          "column": 21,
+          "header": "师资职务"
+        },
+        {
+          "column": 22,
+          "header": "短期培训国家"
+        },
+        {
+          "column": 23,
+          "header": "长期培训国家"
+        },
+        {
+          "column": 24,
+          "header": "费用标准*"
+        },
+        {
+          "column": 25,
+          "header": "税后标准"
+        },
+        {
+          "column": 26,
+          "header": "开始日期"
+        },
+        {
+          "column": 27,
+          "header": "结束日期"
+        },
+        {
+          "column": 28,
+          "header": "生效日期"
+        },
+        {
+          "column": 29,
+          "header": "失效日期"
+        },
+        {
+          "column": 30,
+          "header": "币种"
+        },
+        {
+          "column": 31,
+          "header": "是否可修改"
+        },
+        {
+          "column": 32,
+          "header": "上限"
+        },
+        {
+          "column": 33,
+          "header": "下限"
+        },
+        {
+          "column": 34,
+          "header": "超标控制*"
+        },
+        {
+          "column": 35,
+          "header": "消息提示"
+        },
+        {
+          "column": 36,
+          "header": "适用公司（标准）"
+        },
+        {
+          "column": 37,
+          "header": "备用字段1"
+        },
+        {
+          "column": 38,
+          "header": "备用字段2"
+        },
+        {
+          "column": 39,
+          "header": "备用字段3"
+        }
+      ],
+      "example_row_hashes": [
+        "99ccd35133381b9039c58a95bc28ed6efdc4a51c9ebf71a8c6c22121ccff4c6c",
+        "42679f757764e173ec38076b5c01f4a6325bd3ef967a0a74622d13b7eaff494e",
+        "10571e6ed1e8fffffabf475ca4231ef54dcc1ca5eebf44006ea872dd28bc0521"
+      ],
+      "example_row_value_hashes": [
+        "99ccd35133381b9039c58a95bc28ed6efdc4a51c9ebf71a8c6c22121ccff4c6c",
+        "9fe767f53721cf48b158432d1f8856348f6f5d1f006694a671094944d5632f35",
+        "5f4179880e377fdd83ecd980037324ed0c1e646daee3f0e3d0d025fa2151491f"
+      ]
+    },
+    {
+      "name": "012｜Word模板清单",
+      "headers": [
+        "返回调研清单",
+        "单据类型",
+        "模板名称*",
+        "模板编码*",
+        "模板说明",
+        "模板文件*",
+        "备用字段1",
+        "备用字段2",
+        "备用字段3"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "单据类型"
+        },
+        {
+          "column": 3,
+          "header": "模板名称*"
+        },
+        {
+          "column": 4,
+          "header": "模板编码*"
+        },
+        {
+          "column": 5,
+          "header": "模板说明"
+        },
+        {
+          "column": 6,
+          "header": "模板文件*"
+        },
+        {
+          "column": 7,
+          "header": "备用字段1"
+        },
+        {
+          "column": 8,
+          "header": "备用字段2"
+        },
+        {
+          "column": 9,
+          "header": "备用字段3"
+        }
+      ],
+      "example_row_hashes": [
+        "173a247b6599346003ece24475ad16063d722b4aee9078ab7820a491ba26147d",
+        "44f164ac5a82fb6f15a8793da383038687694f864ff3ce00ca3c31c0527abcf9",
+        "81352c7976d74d81aef4ef7725f07bd4b6b6af38dc2c774cab66148177fa2560",
+        "b908067a2e18ae19bcbfbddaf0f7d5893ee805cfcf198e0c1c31df5bac5bdada"
+      ],
+      "example_row_value_hashes": [
+        "173a247b6599346003ece24475ad16063d722b4aee9078ab7820a491ba26147d",
+        "5f273156fbcaca173984477fb551270566cad919307d43bb64192b6d42d93be0",
+        "f0f259d81728d433c7cb4d21ec79bf7554123f2abb9683af0c7c0a8f4340761d",
+        "20f382b288755ca80a5f675e7cec4dff37e237bc18f1d6e0a29212b9a1c34cbd"
+      ]
+    },
+    {
+      "name": "013｜院外支付清单",
+      "headers": [
+        "返回调研清单",
+        "户名",
+        "账号*",
+        "开户行",
+        "备用字段1",
+        "备用字段2",
+        "备用字段3"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "户名"
+        },
+        {
+          "column": 3,
+          "header": "账号*"
+        },
+        {
+          "column": 4,
+          "header": "开户行"
+        },
+        {
+          "column": 5,
+          "header": "备用字段1"
+        },
+        {
+          "column": 6,
+          "header": "备用字段2"
+        },
+        {
+          "column": 7,
+          "header": "备用字段3"
+        }
+      ],
+      "example_row_hashes": [
+        "574a51799933508bdc251f76d3b9628eb2888359fcbb9cdf07c285cbdfb29daa",
+        "70e6499f72e59e5af8d860bc9dd17c635297f687da8facf334ebd55b97f3d4e6"
+      ],
+      "example_row_value_hashes": [
+        "574a51799933508bdc251f76d3b9628eb2888359fcbb9cdf07c285cbdfb29daa",
+        "522dac9daba896f4c0ab4764e9d1bdada9df2d580b90671fcbcae1b07404623e"
+      ]
+    },
+    {
+      "name": "014｜审批流清单",
+      "headers": [
+        "返回调研清单",
+        "审批流*",
+        "适用单据类型*",
+        "审批流条件",
+        "启用要求",
+        "节点数",
+        "流程",
+        "备用字段1",
+        "备用字段2",
+        "备用字段3"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "审批流*"
+        },
+        {
+          "column": 3,
+          "header": "适用单据类型*"
+        },
+        {
+          "column": 4,
+          "header": "审批流条件"
+        },
+        {
+          "column": 5,
+          "header": "启用要求"
+        },
+        {
+          "column": 6,
+          "header": "节点数"
+        },
+        {
+          "column": 7,
+          "header": "流程"
+        },
+        {
+          "column": 8,
+          "header": "备用字段1"
+        },
+        {
+          "column": 9,
+          "header": "备用字段2"
+        },
+        {
+          "column": 10,
+          "header": "备用字段3"
+        }
+      ],
+      "example_row_hashes": [
+        "fa8ba2a42929b013dc85ab5d0404621f0b7436a559c8303ff9dda10c15d35143",
+        "e228178c8f80cdb2a5374fa29e7ec840434149a11753e1d93c3d58efb9c581a7",
+        "504e75da0cb046d9d028889961501820a8831d016aeca053434fb341e0a11825"
+      ],
+      "example_row_value_hashes": [
+        "fa8ba2a42929b013dc85ab5d0404621f0b7436a559c8303ff9dda10c15d35143",
+        "8fe44fcf3249a55e198046565002001e0d16a35670b27c249bf62295d2179942",
+        "009c3c565e610ecf9985191927d2f4e86e1d7af4304e23ed2dbba5efef4d4c01"
+      ]
+    },
+    {
+      "name": "015｜个税清单",
+      "headers": [
+        "返回调研清单",
+        "记录类型",
+        "配置名称*",
+        "个人所得税类型",
+        "单位*",
+        "计算类型*",
+        "是否常驻居民*",
+        "生效日期*",
+        "失效日期*",
+        "参考来源",
+        "适用范围",
+        "范围自比较符",
+        "分数／金额自",
+        "范围至比较符",
+        "分数／金额至",
+        "计算公式*",
+        "规则说明",
+        "适用单据／项目",
+        "是否需要人员明细",
+        "居民身份／证件资料要求",
+        "收集状态",
+        "备用字段1",
+        "备用字段2",
+        "备用字段3"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "记录类型"
+        },
+        {
+          "column": 3,
+          "header": "配置名称*"
+        },
+        {
+          "column": 4,
+          "header": "个人所得税类型"
+        },
+        {
+          "column": 5,
+          "header": "单位*"
+        },
+        {
+          "column": 6,
+          "header": "计算类型*"
+        },
+        {
+          "column": 7,
+          "header": "是否常驻居民*"
+        },
+        {
+          "column": 8,
+          "header": "生效日期*"
+        },
+        {
+          "column": 9,
+          "header": "失效日期*"
+        },
+        {
+          "column": 10,
+          "header": "参考来源"
+        },
+        {
+          "column": 11,
+          "header": "适用范围"
+        },
+        {
+          "column": 12,
+          "header": "范围自比较符"
+        },
+        {
+          "column": 13,
+          "header": "分数／金额自"
+        },
+        {
+          "column": 14,
+          "header": "范围至比较符"
+        },
+        {
+          "column": 15,
+          "header": "分数／金额至"
+        },
+        {
+          "column": 16,
+          "header": "计算公式*"
+        },
+        {
+          "column": 17,
+          "header": "规则说明"
+        },
+        {
+          "column": 18,
+          "header": "适用单据／项目"
+        },
+        {
+          "column": 19,
+          "header": "是否需要人员明细"
+        },
+        {
+          "column": 20,
+          "header": "居民身份／证件资料要求"
+        },
+        {
+          "column": 21,
+          "header": "收集状态"
+        },
+        {
+          "column": 22,
+          "header": "备用字段1"
+        },
+        {
+          "column": 23,
+          "header": "备用字段2"
+        },
+        {
+          "column": 24,
+          "header": "备用字段3"
+        }
+      ],
+      "example_row_hashes": [
+        "ea86d564f471b39a4e18a12136b31111f9594be67b3219f5a673043a1364e4f0",
+        "608999f3d9a1e862081070e10fe27ee32a5c78cb69959c2eab060db98d365845",
+        "72b32f748bf3cc7b6d0b103a893f463c033d1a9d0a82572936de7b55ecab921c",
+        "237140302e4f5e883b48cc3ed88842c6ad3c82758d68fd0ae7848dddde8aa705",
+        "8e4de373494b632f927af7ae58620cce0a00891d95ef311be344221c792b920e",
+        "45ed3c44427d17cc51c5454f5265763e9f3496604184dc8c5d94ad6ac92e1341",
+        "17f46ef825470e7ab7fc112ff68cd1af9b461b8070aa7d22536478ee8104aa30",
+        "4e6d2a242de13ceb61207a57e7a94c9cf458f034fc1cb33e09d6c68a71839f5d",
+        "21a1d55a4068e7e5d705bd02c932c44e751455a54854ee9ec4ea8d1db44259c7",
+        "43da822ef1f775479577f127dada931ff7fd9afa9337c6101640dfab80148dcf",
+        "fa24d2bab27fe89814deb1b2f6e5151f3ef5f78d0661be66abfb946d03273070"
+      ],
+      "example_row_value_hashes": [
+        "ea86d564f471b39a4e18a12136b31111f9594be67b3219f5a673043a1364e4f0",
+        "f7f6c2479c1a455fca04f3954c93f196081a7d92771863b03a4f9ceaab5e54b7",
+        "0b4f90542b17f0cc91005bd6eb4e44f7a11222b50079c4c3c8df967505417b4c",
+        "d79287fa86fc9514d3a3b564a827290290b987eb0d80fc81c9004ff2ae98fb08",
+        "4ff0d016fc5f58f6fb09defbd38b38c0aae2939b356ec586952e71fb9fb7fcf0",
+        "7ea1e52695e882caecfd4f1f38eb5029d4bb8f9fd1b1429fa51eae0abf1113f6",
+        "00feb6b2956f127fccc41c2d83c1f9ea545c595a691146a46fa220f2ac44be96",
+        "2740e8049b2944cf72f8fe778a789a5bdc67bf86b111f0fb98cbda4ad5599f21",
+        "5599828cf9015382d47b5139c40c7e87e40b4973ce8a4bf82e4a9e2fc0f9efeb",
+        "36c7773c377982b04a29172deb3e25cb366163947b11850a1e07e60eedacf1c4",
+        "8f3890d00ed54c8d3ec03ced16c3b079d89f7c3f675424793ca8e13ef827dc5b"
+      ]
+    },
+    {
+      "name": "016｜权限配置清单",
+      "headers": [
+        "返回调研清单",
+        "授权名称*",
+        "适用公司*",
+        "单据类别*",
+        "具体单据类型",
+        "生效日期*",
+        "失效日期*",
+        "被授权员工*",
+        "科室权限*",
+        "员工权限",
+        "填报权限",
+        "查询权限",
+        "备用字段1",
+        "备用字段2",
+        "备用字段3"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "授权名称*"
+        },
+        {
+          "column": 3,
+          "header": "适用公司*"
+        },
+        {
+          "column": 4,
+          "header": "单据类别*"
+        },
+        {
+          "column": 5,
+          "header": "具体单据类型"
+        },
+        {
+          "column": 6,
+          "header": "生效日期*"
+        },
+        {
+          "column": 7,
+          "header": "失效日期*"
+        },
+        {
+          "column": 8,
+          "header": "被授权员工*"
+        },
+        {
+          "column": 9,
+          "header": "科室权限*"
+        },
+        {
+          "column": 10,
+          "header": "员工权限"
+        },
+        {
+          "column": 11,
+          "header": "填报权限"
+        },
+        {
+          "column": 12,
+          "header": "查询权限"
+        },
+        {
+          "column": 13,
+          "header": "备用字段1"
+        },
+        {
+          "column": 14,
+          "header": "备用字段2"
+        },
+        {
+          "column": 15,
+          "header": "备用字段3"
+        }
+      ],
+      "example_row_hashes": [
+        "e8b4be65654b48548bf965b38732b9b622c41e37929c18459892762a7e379cd7",
+        "cf51b45c463ea22f09785ee6772b2b57dd9945a567723530fdb7ca9b9409f8f8",
+        "7a1b88cbe616970a96035d2c3ba46a264a1df9fd9e23299dff2f61cdf1e76367",
+        "5cc9b91ade2a6f1ed0411302717da3a33a126bd57abae510b4a42be3682ff953"
+      ],
+      "example_row_value_hashes": [
+        "e8b4be65654b48548bf965b38732b9b622c41e37929c18459892762a7e379cd7",
+        "326b3b51dc5085a7fd40f2001b57aa39b88357bf4830444b2ee2980a7a775b70",
+        "22eedc91a9f521eb0667e20caac48a21fb383ba10bb7c10a92e445934c362d47",
+        "edc1b6befd80176591770327583fa8767d72fa506a68fdc663e72e5711c55321"
+      ]
+    },
+    {
+      "name": "017｜信用评分清单",
+      "headers": [
+        "返回调研清单",
+        "个人信用配置名称*",
+        "适用公司",
+        "个人信用说明",
+        "有效状态",
+        "初始分*",
+        "满分*",
+        "信用等级/行行号",
+        "范围自比较符",
+        "分数自",
+        "范围至比较符",
+        "分数至",
+        "信用评级*",
+        "等级说明",
+        "评分规则/单据类别*",
+        "控制节点*",
+        "加分／扣分*",
+        "分值*",
+        "备用字段1",
+        "备用字段2",
+        "备用字段3"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "个人信用配置名称*"
+        },
+        {
+          "column": 3,
+          "header": "适用公司"
+        },
+        {
+          "column": 4,
+          "header": "个人信用说明"
+        },
+        {
+          "column": 5,
+          "header": "有效状态"
+        },
+        {
+          "column": 6,
+          "header": "初始分*"
+        },
+        {
+          "column": 7,
+          "header": "满分*"
+        },
+        {
+          "column": 8,
+          "header": "信用等级/行行号"
+        },
+        {
+          "column": 9,
+          "header": "范围自比较符"
+        },
+        {
+          "column": 10,
+          "header": "分数自"
+        },
+        {
+          "column": 11,
+          "header": "范围至比较符"
+        },
+        {
+          "column": 12,
+          "header": "分数至"
+        },
+        {
+          "column": 13,
+          "header": "信用评级*"
+        },
+        {
+          "column": 14,
+          "header": "等级说明"
+        },
+        {
+          "column": 15,
+          "header": "评分规则/单据类别*"
+        },
+        {
+          "column": 16,
+          "header": "控制节点*"
+        },
+        {
+          "column": 17,
+          "header": "加分／扣分*"
+        },
+        {
+          "column": 18,
+          "header": "分值*"
+        },
+        {
+          "column": 19,
+          "header": "备用字段1"
+        },
+        {
+          "column": 20,
+          "header": "备用字段2"
+        },
+        {
+          "column": 21,
+          "header": "备用字段3"
+        }
+      ],
+      "example_row_hashes": [
+        "e44a92cc03091ce48f6f49523805bf6cc2a383e8801c47b72357d9897d293714",
+        "5e21a619998e852c58348291d3a28cd1d494579192986c8bdbfb9a3a0a0f3dd2",
+        "94a71a70375729ee054ccbe8f104b0c7c4f8d85ce8f404254a95b21713083625",
+        "ce06d958a2766137836655f3fa7868d44ba1cb1ba14fa45151b7d17450f3567d"
+      ],
+      "example_row_value_hashes": [
+        "e44a92cc03091ce48f6f49523805bf6cc2a383e8801c47b72357d9897d293714",
+        "b739e031b3488de63bb5cf5c5c0496373a77c3d3a35fe4499d37b7d897d4e2ce",
+        "31e783a0abbfb7c178b12066085e3468095e622a7f660896a7ad80553415e7b5",
+        "9bf2fce7e1e17fd4f6d066cc4401996aaa60241793ab991aaaa517e83a3ace30"
+      ]
+    },
+    {
+      "name": "018｜发票合规清单",
+      "headers": [
+        "返回调研清单",
+        "公司*",
+        "有效性要求",
+        "抬头校验*",
+        "抬头力度*",
+        "校验内容*",
+        "匹配精度*",
+        "多抬头",
+        "金额汇总",
+        "电子原件",
+        "禁止重复",
+        "完整性*",
+        "连号*",
+        "超期*",
+        "仅院内人员火车飞机票",
+        "备用字段1",
+        "备用字段2",
+        "备用字段3"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "公司*"
+        },
+        {
+          "column": 3,
+          "header": "有效性要求"
+        },
+        {
+          "column": 4,
+          "header": "抬头校验*"
+        },
+        {
+          "column": 5,
+          "header": "抬头力度*"
+        },
+        {
+          "column": 6,
+          "header": "校验内容*"
+        },
+        {
+          "column": 7,
+          "header": "匹配精度*"
+        },
+        {
+          "column": 8,
+          "header": "多抬头"
+        },
+        {
+          "column": 9,
+          "header": "金额汇总"
+        },
+        {
+          "column": 10,
+          "header": "电子原件"
+        },
+        {
+          "column": 11,
+          "header": "禁止重复"
+        },
+        {
+          "column": 12,
+          "header": "完整性*"
+        },
+        {
+          "column": 13,
+          "header": "连号*"
+        },
+        {
+          "column": 14,
+          "header": "超期*"
+        },
+        {
+          "column": 15,
+          "header": "仅院内人员火车飞机票"
+        },
+        {
+          "column": 16,
+          "header": "备用字段1"
+        },
+        {
+          "column": 17,
+          "header": "备用字段2"
+        },
+        {
+          "column": 18,
+          "header": "备用字段3"
+        }
+      ],
+      "example_row_hashes": [
+        "54f2204776ae90fe77e48aee0b37be84618d8e43745d84f517e105b87dee26de",
+        "ca57c04701b225e07ac18cd5fbbf43f4e36885cc779bd77c5bbe867ba63af049"
+      ],
+      "example_row_value_hashes": [
+        "54f2204776ae90fe77e48aee0b37be84618d8e43745d84f517e105b87dee26de",
+        "86f5f22de09da3d0a95ca4af68a378bdc404afee4f73f130fd1051855ab23ae4"
+      ]
+    },
+    {
+      "name": "019｜敏感词清单",
+      "headers": [
+        "返回调研清单",
+        "配置名称*",
+        "适用公司*",
+        "有效状态",
+        "附件类型*",
+        "敏感词*",
+        "提醒",
+        "禁止",
+        "提醒／禁止说明*",
+        "备用字段1",
+        "备用字段2",
+        "备用字段3"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "配置名称*"
+        },
+        {
+          "column": 3,
+          "header": "适用公司*"
+        },
+        {
+          "column": 4,
+          "header": "有效状态"
+        },
+        {
+          "column": 5,
+          "header": "附件类型*"
+        },
+        {
+          "column": 6,
+          "header": "敏感词*"
+        },
+        {
+          "column": 7,
+          "header": "提醒"
+        },
+        {
+          "column": 8,
+          "header": "禁止"
+        },
+        {
+          "column": 9,
+          "header": "提醒／禁止说明*"
+        },
+        {
+          "column": 10,
+          "header": "备用字段1"
+        },
+        {
+          "column": 11,
+          "header": "备用字段2"
+        },
+        {
+          "column": 12,
+          "header": "备用字段3"
+        }
+      ],
+      "example_row_hashes": [
+        "34f10a4d26cecc747ea3cf61d62a408225f255d4a5546d8d6dfd9f249c01a5a0",
+        "dd7fcc1f44a5e4bbe54c3ba9a2cd68245a64f04787fd17b941113450b0e71aca",
+        "3dfc6de7a5f4e32b8540d46f93f239d5e05f2089a7659caf49fab56d170282ee"
+      ],
+      "example_row_value_hashes": [
+        "34f10a4d26cecc747ea3cf61d62a408225f255d4a5546d8d6dfd9f249c01a5a0",
+        "140d488c3f593ed65e3af36fd307b19d56ae515d5a407ab1006bc485ef35d7f3",
+        "ba87a3145ea9bedf2cee249dc44eed03309647d4579234f2ecf7325141c0261d"
+      ]
+    },
+    {
+      "name": "020｜OCR错误码清单",
+      "headers": [
+        "返回调研清单",
+        "错误码*",
+        "错误标题*",
+        "用户提示*",
+        "详细说明",
+        "备用字段1",
+        "备用字段2",
+        "备用字段3"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "错误码*"
+        },
+        {
+          "column": 3,
+          "header": "错误标题*"
+        },
+        {
+          "column": 4,
+          "header": "用户提示*"
+        },
+        {
+          "column": 5,
+          "header": "详细说明"
+        },
+        {
+          "column": 6,
+          "header": "备用字段1"
+        },
+        {
+          "column": 7,
+          "header": "备用字段2"
+        },
+        {
+          "column": 8,
+          "header": "备用字段3"
+        }
+      ],
+      "example_row_hashes": [
+        "a6f0f3841545f9160ddfd2f73a6b17a324c39c23d575c10eb21a6f6721fe29c9",
+        "d2838f1f2ccb9abb2f3ac7305e0e92fbb480c8085c91ea604ee3127a2998bfcd",
+        "7e596f2060f85952eac7e7641e4669222f49a773ef131386ff2169706cc0b394"
+      ],
+      "example_row_value_hashes": [
+        "a6f0f3841545f9160ddfd2f73a6b17a324c39c23d575c10eb21a6f6721fe29c9",
+        "05d6e09605848a581bcca35f683cdaa00ad6a8cebaec9b0ea0a137e111f5827a",
+        "024f26b47070df92d0d05418e012f9f3dcc0cef9c94a87bc5203605ae2201dcd"
+      ]
+    },
+    {
+      "name": "021｜席别映射清单",
+      "headers": [
+        "返回调研清单",
+        "适用公司",
+        "识别发票类型*",
+        "承运人",
+        "座位*",
+        "目标座位席别*",
+        "备用字段1",
+        "备用字段2",
+        "备用字段3"
+      ],
+      "columns": [
+        {
+          "column": 1,
+          "header": "返回调研清单"
+        },
+        {
+          "column": 2,
+          "header": "适用公司"
+        },
+        {
+          "column": 3,
+          "header": "识别发票类型*"
+        },
+        {
+          "column": 4,
+          "header": "承运人"
+        },
+        {
+          "column": 5,
+          "header": "座位*"
+        },
+        {
+          "column": 6,
+          "header": "目标座位席别*"
+        },
+        {
+          "column": 7,
+          "header": "备用字段1"
+        },
+        {
+          "column": 8,
+          "header": "备用字段2"
+        },
+        {
+          "column": 9,
+          "header": "备用字段3"
+        }
+      ],
+      "example_row_hashes": [
+        "a793cc2b1323fff7bcb623903c148c965d090b6a192bc09907dd2c1d51b39757",
+        "e8aa822f8323334e6aa250a0c6196d0a600ae0af8afa0fc3c4062d1f0b94d54f",
+        "7c8e6eba04f495ab6586f9e17a399230001a8fa859ccfe4dd080ca0830c06450"
+      ],
+      "example_row_value_hashes": [
+        "a793cc2b1323fff7bcb623903c148c965d090b6a192bc09907dd2c1d51b39757",
+        "9fa3a31a8a45961a06e1d44d9de8fda64e90509df6d2bbc5c64af2a4dfdd840c",
+        "4bb483746a531693af20e2f6cc2f1b0fa4ade16728f92ff08e8d3555f60c7ced"
+      ]
+    }
+  ],
+  "layout": {
+    "header_row": 1,
+    "headers": [
+      "检查编号",
+      "配置项",
+      "配置路径",
+      "调研问题编号",
+      "调研问题",
+      "答案填写指引",
+      "附件清单链接",
+      "附件必填说明",
+      "状态",
+      "答案"
+    ],
+    "rows": [
+      [
+        "检查编号",
+        "配置项",
+        "配置路径",
+        "调研问题编号",
+        "调研问题",
+        "答案填写指引",
+        "附件清单链接",
+        "附件必填说明",
+        null,
+        null
+      ],
+      [
+        "DY-EXP-01",
+        "应用安装",
+        "设置>应用管理",
+        "DY-EXP-01-1",
+        "是否需要移动报销应用（mobile_expense）？",
+        "移动报销：需要/不需要；",
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        "DY-EXP-01-2",
+        "是否需要OCR识别应用（ocr_expense）及微信导入应用（ocr_wechat_import）？",
+        "OCR相关模块：OCR识别：需要/不需要；微信导入：需要/不需要；",
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        "DY-EXP-01-3",
+        "是否需要费用生成会计凭证应用（dy_fin_expense_pf）？",
+        "费用会计平台（生成凭证）：需要/不需要；",
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        "DY-EXP-01-4",
+        "是否需要费用预算会计集成应用（dy_fin_budget_expense_pf）？",
+        "费用预算会计集成：需要/不需要；",
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        "DY-EXP-01-5",
+        "是否需要费用占用科室预算相关应用（dy_budget_control_expense）？",
+        "占用行政（科室）预算：需要/不需要；",
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        "DY-EXP-01-6",
+        "是否需要费用占用专项预算相关应用（dy_hrfm_expense）？",
+        "占用专项预算：需要/不需要；",
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        "DY-EXP-02",
+        "公司",
+        "设置>公司",
+        "DY-EXP-02-1",
+        "本期上线范围采用单公司还是多公司，包含哪些医院或院区？",
+        "上线组织范围：单公司/多公司；公司明细：填写附件清单",
+        "001｜公司清单",
+        "多公司情况下必填",
+        null,
+        null
+      ],
+      [
+        "DY-EXP-03",
+        "角色",
+        "设置>用户权限>角色配置",
+        "DY-EXP-03-1",
+        "需要设置哪些角色，分别对应什么菜单，分配哪些用户？提供角色菜单配置清单？",
+        "费用角色及人员：各岗位角色菜单、人员明细；人员及权限：填写附件清单",
+        "003｜角色分工清单",
+        "必填",
+        null,
+        null
+      ],
+      [
+        "DY-EXP-04",
+        "员工与组织",
+        "人事管理>人事主数据>员工\n设置>用户权限>用户",
+        "DY-EXP-04-1",
+        "员工的基础信息及对应的用户是怎样的？提供员工用户配置清单？",
+        "员工及用户：员工、用户基本信息，组织信息；人员及组织信息：填写附件清单",
+        "002｜员工与用户清单",
+        "必填",
+        null,
+        null
+      ],
+      [
+        "DY-EXP-05",
+        "单据页面",
+        "费用管理>费用配置>单据页面",
+        "DY-EXP-05-1",
+        "需要分别设置申请、借款、报销对应的页面？",
+        "上线页面类别：申请/借款/报销，需要/不需要设置；",
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        "DY-EXP-05-2",
+        "每种单据页面字段显示、必填或只读，顺序如何安排，单据明细概览要显示哪些？",
+        "按字段确认显示、必填、只读，均填是／否。页面类别选费用报销／费用申请／借款；列数选2列／3列；环节选编辑／审核。详填004页。",
+        "004｜单据页面清单",
+        "必填",
+        null,
+        null
+      ],
+      [
+        "DY-EXP-06",
+        "单据类型",
+        "费用管理>费用配置>单据类型",
+        "DY-EXP-06-1",
+        "借款单、申请单、报销单的单据类型分别有哪些？适用哪些公司？分别对应哪些单据页面？提供单据明细要配置清单？",
+        "详填005页：勾选项填是／否；支付信息选显示／显示且必输；默认经费来源选科室预算／科研经费；列出公司、页面及权限分配。",
+        "005｜单据类型清单",
+        "必填",
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        "DY-EXP-06-2",
+        "哪些单据类型需要启用科研预算控制？",
+        "填写是否启用科研预算控制：是／否；适用单据类型填005页。",
+        "005｜单据类型清单",
+        "必填",
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        "DY-EXP-06-3",
+        "哪些单据类型需要科室（行政）预算控制？",
+        "填写是否启用科室预算控制：是／否；适用单据类型填005页。",
+        "005｜单据类型清单",
+        "必填",
+        null,
+        null
+      ],
+      [
+        "DY-EXP-07",
+        "单据类型-专项行政预算联动",
+        "预算管理>预算配置>预算执行规则",
+        "DY-EXP-07-1",
+        "是否需要科室、费用项目与预算单元、预算项目的映射？金额、日期、预算单元分别通过单据的哪些字段映射？",
+        "预算维度映射：需要/不需要；映射维度、适用业务及有效期：填写附件清单",
+        "006｜科室预算清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        "DY-EXP-07-2",
+        "是否需要预算占用、扣减、释放及超额校验，执行哪些节点？",
+        "填写是否需要预算控制；生效节点选已提交／已审批／已审核／已支付；执行节点选本期保留／本期支出／本期收入，详填006页。超额及释放需求另作业务说明，不作为该字段固定选项。",
+        "006｜科室预算清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "DY-EXP-08",
+        "单据类型-专项经费预算联动",
+        "科研管理>科研配置>预算执行规则",
+        "DY-EXP-08-1",
+        "是否需要在专项业务页面展示项目、经费来源及预算信息？",
+        "专项页面及预算信息：需要/不需要；项目、经费来源、预算类型及预算项目：填写附件清单",
+        "007｜专项预算清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        "DY-EXP-08-2",
+        "是否需要专项预算保留、占用、释放及校验，是否同时控制科室预算？",
+        "填写是否需要专项预算控制、是否共同控制科室预算；生效节点选已提交／已审批／已审核／已支付，执行节点选申请／支出；详填007页。",
+        "007｜专项预算清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "DY-EXP-09",
+        "费用申请项目",
+        "费用管理>费用配置>费用申请项目",
+        "DY-EXP-09-1",
+        "是否需要费用申请项目，每种申请项目适用哪些公司、哪些单据类型？提供申请项目明细要配置清单？",
+        "费用申请项目：需要/不需要；项目目录、编码、适用公司、申请项目字段明细（显示、必输、可编辑属性等）：填写附件清单",
+        "008｜申请项目清单",
+        "必填",
+        null,
+        null
+      ],
+      [
+        "DY-EXP-10",
+        "费用项目",
+        "费用管理>费用配置>费用项目",
+        "DY-EXP-10-1",
+        "是否需要启用各费用项目，适用哪些公司及单据？提供费用项目明细要配置清单？",
+        "报销费用项目：各费用项目：需要/不需要；目录、编码、公司及费用项目明细（前置申请、分配单据、字段显示、必输、编辑属性）：填写附件清单",
+        "009｜费用项目清单",
+        "必填",
+        null,
+        null
+      ],
+      [
+        "DY-EXP-11",
+        "城市与淡旺季设置",
+        "费用管理>费用配置>城市淡旺季",
+        "DY-EXP-11-1",
+        "是否需要按城市区分费用标准？",
+        "城市标准：需要/不需要；",
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        "DY-EXP-11-2",
+        "是否需要区分淡旺季，城市淡旺季明细是怎样的？",
+        "淡旺季标准：需要/不需要；城市淡旺季月份：填写附件清单",
+        "010｜城市淡旺季清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "DY-EXP-12",
+        "费用政策",
+        "费用管理>费用配置>费用政策",
+        "DY-EXP-12-1",
+        "是否需有费用项目需要启用费用政策？各费用项目的费用测有什么控制要求提供政策明细清单？",
+        "填写是否启用费用标准；超标控制选禁止／提醒／超标；匹配维度、金额及有效日期详填011页。",
+        "011｜费用政策清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "DY-EXP-13",
+        "Word模板配置",
+        "费用管理>费用配置>Word模板",
+        "DY-EXP-13-1",
+        "是否需要配置打印模板？提供打印模板的样张？",
+        "打印模板：需要/不需要；单据及样张：填写附件清单",
+        "012｜Word模板清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "DY-EXP-14",
+        "院外支付信息",
+        "费用管理>费用配置>院外支付信息",
+        "DY-EXP-14-1",
+        "是否需要配置院外支付人员信息？需要维护的院外支付账号明细是怎样的？",
+        "院外支付：需要/不需要；支付账号明细：填写附件清单",
+        "013｜院外支付清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "DY-EXP-15",
+        "审批流",
+        "设置>审批流>审批流",
+        "DY-EXP-15-1",
+        "哪些费用单据类型需要审批？具体流程节点是怎样的？提供审批流程明细清单？",
+        "业务审批：需要/不需要（分别确认）。流程明细（是否需要按公司、单据、金额、科室或费用类别设置审批分支）：填写附件清单",
+        "014｜审批流清单",
+        "必填",
+        null,
+        null
+      ],
+      [
+        "DY-EXP-16",
+        "个人所得税计算",
+        "费用管理>费用配置>个人所得税",
+        "DY-EXP-16-1",
+        "是否需要系统计算劳务费或院外专家费个税？适用哪些单据？",
+        "填写是否需要个税计算；方向选计算税后／计算税前；常驻居民填是／否；适用单据及规则详填015页。",
+        "015｜个税清单",
+        "需要时必填",
+        null,
+        null
+      ],
+      [
+        "DY-EXP-17",
+        "权限配置",
+        "费用管理>费用配置>权限",
+        "DY-EXP-17-1",
+        "是否需要本期代办或扩展查询授权，历史授权是否续期？具体的授权权限明细是怎样的？",
+        "分别填写是否需要代办、扩展查询及历史续期；填报权限、查询权限填是／否；范围及有效日期详填016页。",
+        "016｜权限配置清单",
+        "非必填",
+        null,
+        null
+      ],
+      [
+        "DY-EXP-18",
+        "信用评分配置",
+        "费用管理>费用配置>信用评分",
+        "DY-EXP-18-1",
+        "是否需要员工费用信用管理？提供信用管理明细配置要求？",
+        "填写是否需要信用管理；控制节点选审批节点／审核节点；方向选加分／扣分；等级和分数详填017页。",
+        "017｜信用评分清单",
+        "非必填",
+        null,
+        null
+      ],
+      [
+        "DY-EXP-19",
+        "发票管控-发票合规校验",
+        "费用管理>费用配置>发票合规校验",
+        "DY-EXP-19-1",
+        "是否需要发票购买方及其他合规校验，采用什么校验方式？需要校验哪些明细内容？",
+        "抬头校验选开启／关闭；力度选强管控／弱管控；内容选仅抬头／抬头&税号／抬头&税号&地址电话&开户行帐号；精度选模糊校验／完全匹配；详填018页。",
+        "018｜发票合规清单",
+        "必填",
+        null,
+        null
+      ],
+      [
+        "DY-EXP-20",
+        "发票管控-敏感词配置",
+        "费用管理>费用配置>敏感词",
+        "DY-EXP-20-1",
+        "是否需要OCR敏感词控制，命中后提醒还是禁止？提供敏感词配置要求清单？",
+        "填写是否需要敏感词控制；提醒、禁止分别填是／否；填写命中时展示的提示文字及附件类型，详见019页。",
+        "019｜敏感词清单",
+        "非必填",
+        null,
+        null
+      ],
+      [
+        "DY-EXP-21",
+        "发票管控-发票错误码提示",
+        "费用管理>费用配置>错误码提示",
+        "DY-EXP-21-1",
+        "是否需要额外添加OCR错误码及用户提示配置？具体需要增加哪些明细？",
+        "OCR错误提示：需要/不需要额外增加；识别服务、错误码范围、用户提示及兜底方式：填写附件清单",
+        "020｜OCR错误码清单",
+        "非必填",
+        null,
+        null
+      ],
+      [
+        "DY-EXP-22",
+        "发票管控-座位席别映射表",
+        "费用管理>费用配置>座位席别映射",
+        "DY-EXP-22-1",
+        "是否需要座位席别映射并用于费用政策匹配？公司、票种、承运人等映射明细的规则是怎样的？",
+        "填写是否需要席别映射；发票类型和目标席别从字典选择；承运人和座位填OCR返回原文。详见021页及选项参考页。",
+        "021｜席别映射清单",
+        "非必填",
+        null,
+        null
+      ]
+    ],
+    "merges": [
+      "A11:A12",
+      "A13:A15",
+      "A16:A17",
+      "A18:A19",
+      "A22:A23",
+      "A2:A7",
+      "B11:B12",
+      "B13:B15",
+      "B16:B17",
+      "B18:B19",
+      "B22:B23",
+      "B2:B7",
+      "C11:C12",
+      "C13:C15",
+      "C16:C17",
+      "C18:C19",
+      "C22:C23",
+      "C2:C7"
+    ],
+    "widths": {
+      "A": 14.1041666666667,
+      "B": 20.1666666666667,
+      "C": 31.1041666666667,
+      "D": 14.875,
+      "E": 54.9930555555556,
+      "F": 65.0,
+      "G": 20.7708333333333,
+      "H": 16.7916666666667,
+      "I": 30.25,
+      "J": 30.25
+    }
+  },
+  "revision": "a1a5d0e6692dda7bcec8f212189f7d1882a3bedab709029ea8e0089f34f37ba7"
+}

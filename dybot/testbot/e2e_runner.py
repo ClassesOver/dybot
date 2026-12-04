@@ -10,15 +10,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 
-from defusedxml import ElementTree
-from defusedxml.common import DefusedXmlException
-
 from dybot.testbot.batches import MAX_RPC_EVENTS, Completion
 from dybot.testbot.pytest_runner import (
     MAX_PYTEST_LOG_BYTES,
     MAX_PYTEST_REPORT_BYTES,
     MAX_PYTEST_TESTS,
     PytestCancelled,
+    parse_junit_root,
     wait_for_pytest,
 )
 from dybot.testbot.reports import CasePlan, Evidence
@@ -54,7 +52,7 @@ from types import SimpleNamespace
 import pytest
 
 from dybot.runtime.runner import CheckError, odoo_base_url, odoo_rpc as open_odoo_rpc
-from dybot.testbot.browser import verified_odoo_page
+from dybot.testbot.browser import verified_odoo_page, verified_odoo_session
 
 
 def _load_runtime():
@@ -94,6 +92,9 @@ class E2ECase:
     expected: str
     assertions: tuple[dict, ...]
 
+    def __call__(self):
+        raise TypeError("e2e_case is a fixture object, not a function. Read fields such as e2e_case.steps and e2e_case.expected without parentheses.")
+
 
 def _append_rpc(record: dict):
     rpc_path = Path(_RUNTIME["rpc_log_path"])
@@ -118,13 +119,7 @@ def _trace_pair():
 
 
 def _node_default_role(node) -> str | None:
-    case_roles = _RUNTIME.get("case_roles") or {}
-    for marker in node.iter_markers(name="case"):
-        if marker.args:
-            role = case_roles.get(str(marker.args[0]))
-            if role:
-                return role
-    return _RUNTIME.get("default_role")
+    return None
 
 
 def _resolve_role(node, requested: str | None, *, require_company: bool):
@@ -306,20 +301,33 @@ def odoo_rpc(request):
     trace = _trace_pair()
     with ExitStack() as stack:
         def connect(role: str | None = None, *, retry: bool = True):
-            role_name, login, password_ref, company_id = _resolve_role(request.node, role, require_company=False)
-            password = os.environ.get(password_ref)
-            if not password:
-                raise CheckError("missing_role_credentials" if role_name else "missing_credentials")
-            uid, execute = stack.enter_context(
-                open_odoo_rpc(env, login=login, password=password, retry=retry,
-                              observe=_append_rpc, trace=trace)
-            )
-            if company_id is not None:
-                users = execute("res.users", "read", [[uid]], {"fields": ["company_id"]})
-                company = users[0].get("company_id") if len(users) == 1 and users[0].get("id") == uid else None
-                if not isinstance(company, (list, tuple)) or not company or company[0] != company_id:
-                    raise CheckError("role_rpc_company_mismatch")
-            return uid, execute
+            if role is not None:
+                role_name, login, password_ref, company_id = _resolve_role(request.node, role, require_company=False)
+                password = os.environ.get(password_ref)
+                if not password:
+                    raise CheckError("missing_role_credentials")
+                uid, execute = stack.enter_context(
+                    open_odoo_rpc(env, login=login, password=password, retry=retry,
+                                  observe=_append_rpc, trace=trace)
+                )
+                if company_id is not None:
+                    users = execute("res.users", "read", [[uid]], {"fields": ["company_id"]})
+                    company = users[0].get("company_id") if len(users) == 1 and users[0].get("id") == uid else None
+                    if not isinstance(company, (list, tuple)) or not company or company[0] != company_id:
+                        raise CheckError("role_rpc_company_mismatch")
+                return uid, execute
+            selected = _RUNTIME.get("selected_odoo_user")
+            if selected is None:
+                password = os.environ.get(env.password_ref)
+                manager = open_odoo_rpc(env, login=env.login, password=password,
+                                         observe=_append_rpc, trace=trace)
+                return stack.enter_context(manager)
+            browser = request.getfixturevalue("_playwright_browser")
+            context = browser.new_context()
+            stack.callback(context.close)
+            return stack.enter_context(verified_odoo_session(
+                context, env, selected_odoo_user=selected,
+            ))
 
         yield connect
 
@@ -331,12 +339,19 @@ def odoo_page(request):
     pages = []
     with ExitStack() as stack:
         def open_page(role: str | None = None):
-            _, login, password_ref, company_id = _resolve_role(request.node, role, require_company=True)
             browser = request.getfixturevalue("_playwright_browser")
+            selected = _RUNTIME.get("selected_odoo_user")
+            if role is None:
+                login, password, company_id = None, None, None
+            else:
+                _, login, password_ref, company_id = _resolve_role(request.node, role, require_company=True)
+                password = os.environ.get(password_ref)
+                selected = None
             page = stack.enter_context(
                 verified_odoo_page(
-                    browser, env, role_login=login, password=os.environ.get(password_ref),
-                    company_id=company_id, observe=_append_rpc, trace=trace,
+                    browser, env, role_login=login, password=password,
+                    company_id=company_id, selected_odoo_user=selected,
+                    observe=_append_rpc, trace=trace,
                 )
             )
             pages.append(page)
@@ -450,6 +465,7 @@ def execute_odoo_e2e_pytest(
     junit: bytearray | None = None,
     rpc_calls: list[dict] | None = None,
     extra_artifacts: dict[str, bytes] | None = None,
+    selected_odoo_user: dict | None = None,
     should_stop=None,
 ) -> dict[str, object]:
     digest = sha256(package).hexdigest()
@@ -518,6 +534,7 @@ def execute_odoo_e2e_pytest(
             "case_roles": case_role_map,
             "case_data": dict(case_data or {}),
             "default_role": default_role,
+            "selected_odoo_user": selected_odoo_user,
             "reference": reference,
             "trace": list(trace) if trace else None,
             "rpc_log_path": str(rpc_log_path),
@@ -629,14 +646,7 @@ def execute_odoo_e2e_pytest(
 
 
 def read_e2e_junit(junit: bytes | bytearray) -> list[dict[str, object]]:
-    if not 0 < len(junit) <= MAX_PYTEST_REPORT_BYTES:
-        raise ValueError("Missing or oversized pytest JUnit report")
-    try:
-        root = ElementTree.fromstring(bytes(junit), forbid_dtd=True)
-    except (ElementTree.ParseError, DefusedXmlException) as exc:
-        raise ValueError("Invalid pytest JUnit report") from exc
-    if root.tag not in ("testsuite", "testsuites"):
-        raise ValueError("Invalid pytest JUnit root")
+    root = parse_junit_root(junit)
     tests: list[dict[str, object]] = []
     for node in root.iter("testcase"):
         if len(tests) >= MAX_PYTEST_TESTS or not node.get("name"):

@@ -18,8 +18,9 @@ logger = logging.getLogger(__name__)
 
 
 class MCPProxy:
-    def __init__(self, catalog):
+    def __init__(self, catalog, *, call_trace=None):
         self.catalog = catalog
+        self.call_trace = call_trace
         self.sessions = {}
 
     def pinned_version(self, session_id, credential, binding_id):
@@ -76,6 +77,7 @@ class MCPProxy:
                 response = await client.send(outgoing, stream=True)
             except httpx.HTTPError:
                 await self._record_call(binding, credential, version, request, rpc_method, tool_name, 502, started)
+                self._record_trace(binding, credential, content, tool_name, 502, started)
                 await JSONResponse({"detail": "MCP upstream unavailable"}, 502)(scope, receive, send)
                 return
             try:
@@ -89,7 +91,8 @@ class MCPProxy:
                     while len(self.sessions) >= 4096:
                         self.sessions.pop(next(iter(self.sessions)), None)
                     session_id = token_urlsafe(32)
-                    self.sessions[session_id] = (owner, remote_id, min(credential.expires_at, now + 86400))
+                    session_expiry = now + 86400 if credential.expires_at is None else min(credential.expires_at, now + 86400)
+                    self.sessions[session_id] = (owner, remote_id, session_expiry)
                     result_headers["mcp-session-id"] = session_id
                 elif session_id is not None and (response.status_code == 404
                                                 or (request.method == "DELETE" and response.is_success)):
@@ -102,6 +105,8 @@ class MCPProxy:
                     finally:
                         await self._record_call(binding, credential, version, request, rpc_method,
                                                 tool_name, response.status_code, started)
+                        self._record_trace(binding, credential, content, tool_name,
+                                           response.status_code, started)
 
                 await StreamingResponse(stream_response(), status_code=response.status_code,
                                         headers=result_headers)(scope, receive, send)
@@ -144,3 +149,17 @@ class MCPProxy:
             )
         except Exception:
             logger.exception("Could not persist MCP call metadata for binding %s", binding.id)
+
+    def _record_trace(self, binding, credential, content, tool_name, status_code, started):
+        if self.call_trace is None or tool_name is None:
+            return
+        trace_id = None
+        try:
+            payload = json.loads(content)
+            arguments = payload.get("params", {}).get("arguments", {})
+            if isinstance(arguments, dict) and isinstance(arguments.get("trace_id"), str):
+                trace_id = arguments["trace_id"]
+        except (UnicodeError, ValueError, AttributeError):
+            pass
+        self.call_trace(credential.username, binding.environment_id, tool_name, trace_id,
+                        status_code, max(0, int((monotonic() - started) * 1000)))

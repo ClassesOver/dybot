@@ -1,4 +1,5 @@
 import os
+from contextlib import contextmanager
 from time import time
 
 import pytest
@@ -6,13 +7,129 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import update
+from sqlalchemy.orm import Session
 
 from dybot.api import create_app
 from dybot.artifacts import ArtifactService
 from dybot.tools.catalog import Catalog
 from dybot.runtime.store import Run, Store
-from dybot.testbot.batches import Batches, BatchConflict, CHECK_ASSERTION, CHECK_CASE, Completion, Target
+from dybot.testbot.batches import BatchRun, Batches, BatchConflict, CHECK_ASSERTION, CHECK_CASE, Completion, Target
 from dybot.testbot.reports import AssertionPlan, CasePlan, Evidence
+
+
+def test_selected_odoo_user_is_frozen_on_each_batch_run(tmp_path, monkeypatch):
+    url = f"sqlite:///{tmp_path / 'selected-user.db'}"
+    monkeypatch.setenv("DYBOT_DATABASE_URL", url)
+    command.upgrade(Config("alembic.ini"), "head")
+    store = Store(url)
+    batches = Batches(store.engine)
+    store.add_user("alice", "alice-password")
+    store.add_environment("a", "A", "https://odoo.example", "db", "admin", "PASSWORD")
+    store.grant_environment("alice", "a")
+    batches.register_script("sale", "r1", "a" * 64, (
+        CasePlan(id="quote", revision=1, assertions=(AssertionPlan(id="total", expected=200),)),
+    ))
+
+    target = Target(
+        environment_id="a", script_id="sale", revision="r1",
+        odoo_user_uid=42, odoo_user_login="buyer@example.com",
+    )
+    first = batches.start("alice", [target], "selected-user-run")
+    run_id = first["runs"][0]["id"]
+    with Session(store.engine) as db:
+        snapshot = db.get(BatchRun, run_id)
+        assert (snapshot.odoo_user_uid, snapshot.odoo_user_login) == (42, "buyer@example.com")
+
+    assert batches.start("alice", [target], "selected-user-run") == first
+    changed_user = target.model_copy(update={"odoo_user_uid": 43, "odoo_user_login": "manager@example.com"})
+    with pytest.raises(BatchConflict):
+        batches.start("alice", [changed_user], "selected-user-run")
+
+    monkeypatch.setattr(
+        Batches, "resolve_odoo_user",
+        lambda username, environment_id, selector, bound_environment=None, *args: {
+            "id": 42, "login": "buyer@example.com",
+        },
+    )
+    token, _ = store.issue("alice", "mcp")
+    with TestClient(create_app(store), base_url="https://testserver") as web:
+        response = web.post("/mcp", headers={
+            "Authorization": f"Bearer {token}", "Accept": "application/json, text/event-stream",
+        }, json={
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": "test_batch_start", "arguments": {
+                "targets": [{
+                    "environment_id": "a", "script_id": "sale", "revision": "r1",
+                    "odoo_user": "buyer@example.com",
+                }],
+                "request_id": "mcp-selected-user",
+            }},
+        }).json()["result"]
+    assert not response.get("isError"), response
+    selected_run_id = response["structuredContent"]["runs"][0]["id"]
+    with Session(store.engine) as db:
+        selected_snapshot = db.get(BatchRun, selected_run_id)
+        assert (selected_snapshot.odoo_user_uid, selected_snapshot.odoo_user_login) == (
+            42, "buyer@example.com",
+        )
+
+    monkeypatch.setattr(
+        Batches, "resolve_odoo_user",
+        lambda username, environment_id, selector, bound_environment=None, *args: {
+            "id": 43, "login": "manager@example.com",
+        },
+    )
+    with TestClient(create_app(store), base_url="https://testserver") as web:
+        token, _ = store.issue("alice", "mcp")
+        response = web.post("/mcp", headers={
+            "Authorization": f"Bearer {token}", "Accept": "application/json, text/event-stream",
+        }, json={
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": {"name": "test_run_start", "arguments": {
+                "environment_id": "a", "script_id": "sale", "script_revision": "r1",
+                "request_id": "mcp-single-selected-user", "odoo_user": "manager@example.com",
+            }},
+        }).json()["result"]
+    assert not response.get("isError"), response
+    single_run_id = response["structuredContent"]["run_id"]
+    with Session(store.engine) as db:
+        single_snapshot = db.get(BatchRun, single_run_id)
+        assert (single_snapshot.odoo_user_uid, single_snapshot.odoo_user_login) == (
+            43, "manager@example.com",
+        )
+
+
+def test_odoo_user_directory_requires_environment_access_and_resolves_login(tmp_path, monkeypatch):
+    url = f"sqlite:///{tmp_path / 'odoo-users.db'}"
+    monkeypatch.setenv("DYBOT_DATABASE_URL", url)
+    command.upgrade(Config("alembic.ini"), "head")
+    store = Store(url)
+    batches = Batches(store.engine)
+    store.add_user("alice", "alice-password")
+    store.add_user("outsider", "outside-password")
+    store.add_environment("a", "A", "https://odoo.example", "db", "admin", "PASSWORD")
+    store.grant_environment("alice", "a")
+    rows = [
+        {"id": 42, "login": "buyer@example.com", "name": "Buyer"},
+        {"id": 43, "login": "buyer2@example.com", "name": "Buyer"},
+    ]
+
+    @contextmanager
+    def fake_odoo_rpc(environment, *, login):
+        assert (environment.id, login) == ("a", "admin")
+
+        def execute(model, method, args, kwargs):
+            assert (model, method, args) == ("res.users", "search_read", [[("active", "=", True)]])
+            assert kwargs["fields"] == ["id", "login", "name"]
+            return rows
+
+        yield 1, execute
+
+    monkeypatch.setattr("dybot.runtime.runner.odoo_rpc", fake_odoo_rpc)
+    assert batches.list_odoo_users("outsider", "a") is None
+    assert batches.resolve_odoo_user("alice", "a", "buyer@example.com") == rows[0]
+    with pytest.raises(ValueError, match="ambiguous"):
+        batches.resolve_odoo_user("alice", "a", "Buyer")
 
 
 def test_batch_freezes_targets_and_archives_trusted_results(tmp_path, monkeypatch):

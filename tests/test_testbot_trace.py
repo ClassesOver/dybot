@@ -182,6 +182,7 @@ def test_batch_trace_locates_attempts_write_claims_and_missing_evidence(tmp_path
         assert trace.status_code == 200 and trace.headers["cache-control"] == "private, no-store"
         pending = trace.json()
         assert pending["conclusion"] == "pending" and pending["summary"]["pending"] == 2
+        assert pending["summary"]["issue_runs"] == 2
         check, sale = pending["runs"]
         assert [attempt["runner"] for attempt in check["attempts"]] == ["runner-a", "runner-b"]
         assert [attempt["outcome"] for attempt in check["attempts"]] == ["lease_expired", "running"]
@@ -207,6 +208,7 @@ def test_batch_trace_locates_attempts_write_claims_and_missing_evidence(tmp_path
         finished = web.get(f"/api/test-batches/{batch['id']}/trace").json()
         check, sale = finished["runs"]
         assert finished["conclusion"] == "not_passed"
+        assert finished["summary"]["issues"] == 4 and finished["summary"]["issue_runs"] == 1
         assert check["issues"] == [] and check["attempts"][1]["outcome"] == "finished"
         assert [attempt["kind"] for attempt in sale["attempts"]] == ["write"]
         kinds = [issue["kind"] for issue in sale["issues"]]

@@ -8,11 +8,11 @@ from pathlib import PurePosixPath, PureWindowsPath
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import ForeignKey, ForeignKeyConstraint, JSON, String, update
+from sqlalchemy import ForeignKey, ForeignKeyConstraint, JSON, String
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from dybot.artifacts import MAX_ARTIFACT_BYTES, ArtifactIntegrityError
-from dybot.plugin_management.project_data.research_answers import DataScope, ResearchAnswers
+from dybot.plugin_management.project_data.research_answers import DataScope, ResearchAnswers, lock_data_scope
 from dybot.plugin_management.project_data.research_templates import keys
 from dybot.runtime.store import Base
 from dybot.testbot.batches import fingerprint
@@ -133,6 +133,13 @@ def read_git_package(repo, commit, directory):
     return files
 
 
+def _authorized_draft(db, username, scope_id, draft_id):
+    if ResearchAnswers._access(db, scope_id, username, None) is None:
+        return None
+    draft = db.get(PluginDraft, draft_id)
+    return draft if draft is not None and draft.scope_id == scope_id else None
+
+
 class PluginDrafts:
     def __init__(self, engine):
         self.engine = engine
@@ -141,9 +148,7 @@ class PluginDrafts:
         keys.validate_python(scope_id)
         files = read_git_package(repo, commit, directory)
         with Session(self.engine) as db, db.begin():
-            scope = db.scalar(update(DataScope).where(DataScope.id == scope_id).values(
-                project=DataScope.project,
-            ).returning(DataScope.id))
+            scope = lock_data_scope(db, scope_id)
             if scope is None:
                 raise ValueError("Data scope not found")
             prior = db.get(PluginBaseline, (scope_id, commit))
@@ -204,10 +209,8 @@ class PluginDrafts:
 
     def read(self, username, scope_id, draft_id, revision, *, diff=False):
         with Session(self.engine) as db:
-            if ResearchAnswers._access(db, scope_id, username, None) is None:
-                return None
-            draft = db.get(PluginDraft, draft_id)
-            if draft is None or draft.scope_id != scope_id:
+            draft = _authorized_draft(db, username, scope_id, draft_id)
+            if draft is None:
                 return None
             current = db.get(PluginDraftRevision, (draft.id, draft.latest if revision is None else revision))
             if current is None:

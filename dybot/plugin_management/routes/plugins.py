@@ -1,12 +1,11 @@
 """Plugin scope, draft, release, and deployment routes."""
 
-from urllib.parse import quote
-
 from fastapi import Depends, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from dybot.artifacts import MAX_ARTIFACT_BYTES, ArtifactIntegrityError
 from dybot.plugin_management.drafts import DraftChanges, PluginDraftConflict
+from dybot.responses import private_attachment_response
 
 def register(app, mcp, *, answers, plugin_releases, plugin_drafts, plugin_deployments,
              web_user, web_write, file_user, mcp_user, bound_environment, mcp_data_scope):
@@ -70,12 +69,7 @@ def register(app, mcp, *, answers, plugin_releases, plugin_drafts, plugin_deploy
         if item is None:
             raise HTTPException(404, "Attachment not found")
         metadata, content = item
-        filename = quote(metadata.name, safe="")
-        return Response(content, media_type="application/octet-stream", headers={
-            "Content-Disposition": f"attachment; filename*=UTF-8''{filename}",
-            "Cache-Control": "private, no-store",
-            "X-Content-Type-Options": "nosniff",
-        })
+        return private_attachment_response(content, metadata.name)
 
     @app.post("/api/plugin-scopes/{scope_id}/drafts", status_code=201)
     def create_plugin_draft(scope_id: str, response: Response, commit: str | None = None,

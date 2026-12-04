@@ -138,7 +138,7 @@ def pytest_receipt(exit_code, digest, image, *, cancelled=False):
     return {"outcome": outcome, "exit_code": exit_code, "sha256": digest, "image": image}
 
 
-def read_pytest_results(junit):
+def parse_junit_root(junit):
     if not 0 < len(junit) <= MAX_PYTEST_REPORT_BYTES:
         raise ValueError("Missing or oversized pytest JUnit report")
     try:
@@ -147,6 +147,11 @@ def read_pytest_results(junit):
         raise ValueError("Invalid pytest JUnit report") from exc
     if root.tag not in ("testsuite", "testsuites"):
         raise ValueError("Invalid pytest JUnit root")
+    return root
+
+
+def read_pytest_results(junit):
+    root = parse_junit_root(junit)
     tests = []
     for case in root.iter("testcase"):
         if len(tests) >= MAX_PYTEST_TESTS or not case.get("name"):

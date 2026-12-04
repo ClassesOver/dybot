@@ -7,9 +7,8 @@ from zipfile import BadZipFile, ZipFile
 
 from sqlalchemy import ForeignKey, ForeignKeyConstraint, String, UniqueConstraint, select, update
 from sqlalchemy.orm import Mapped, Session, mapped_column
-from sqlalchemy.types import JSON
 
-from dybot.tools.catalog import Binding, Upstream
+from dybot.tools.catalog import Binding, Upstream, UpstreamContractFields
 from dybot.tools.mcp_contract import validate_upstream
 from dybot.plugin_management.drafts import PluginDraftConflict, package_path
 from dybot.plugin_management.releases import PluginRelease
@@ -17,7 +16,7 @@ from dybot.plugin_management.project_data.research_answers import DataScope, Res
 from dybot.runtime.store import Base
 
 
-class PluginEndpoint(Base):
+class PluginEndpoint(Base, UpstreamContractFields):
     __tablename__ = "plugin_release_endpoints"
     __table_args__ = (
         ForeignKeyConstraint(["binding_id", "username"], ["mcp_private_upstreams.binding_id", "mcp_private_upstreams.username"]),
@@ -29,13 +28,6 @@ class PluginEndpoint(Base):
     version: Mapped[str] = mapped_column(String(80), primary_key=True)
     release_scope_id: Mapped[str] = mapped_column(String(80))
     access_scope_id: Mapped[str] = mapped_column(ForeignKey("plugin_data_scopes.id"))
-    endpoint: Mapped[str] = mapped_column(String(500))
-    token_ref: Mapped[str] = mapped_column(String(128))
-    tool_schema_digest: Mapped[str | None] = mapped_column(String(64))
-    collection_fields: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
-    resource_schema_digest: Mapped[str | None] = mapped_column(String(64))
-    collection_resources: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
-    resource_catalog: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
 
 
 class PluginSelection(Base):

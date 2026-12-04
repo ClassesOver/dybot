@@ -35,17 +35,21 @@ class Binding(Base):
     enabled: Mapped[bool]
 
 
-class Upstream(Base):
-    __tablename__ = "mcp_private_upstreams"
-    binding_id: Mapped[str] = mapped_column(ForeignKey("mcp_environment_bindings.id"), primary_key=True)
-    username: Mapped[str] = mapped_column(ForeignKey("users.username"), primary_key=True)
-    endpoint: Mapped[str] = mapped_column(String(500), unique=True)
+class UpstreamContractFields:
+    endpoint: Mapped[str] = mapped_column(String(500))
     token_ref: Mapped[str] = mapped_column(String(128))
     tool_schema_digest: Mapped[str | None] = mapped_column(String(64))
     collection_fields: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     resource_schema_digest: Mapped[str | None] = mapped_column(String(64))
     collection_resources: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     resource_catalog: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+
+
+class Upstream(Base, UpstreamContractFields):
+    __tablename__ = "mcp_private_upstreams"
+    __table_args__ = (UniqueConstraint("endpoint"),)
+    binding_id: Mapped[str] = mapped_column(ForeignKey("mcp_environment_bindings.id"), primary_key=True)
+    username: Mapped[str] = mapped_column(ForeignKey("users.username"), primary_key=True)
 
 
 class MCPCallLog(Base):

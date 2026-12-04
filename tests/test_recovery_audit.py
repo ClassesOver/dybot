@@ -6,8 +6,8 @@ from alembic.config import Config
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from dybot.wkfbot.drafts import Workflow
-from dybot.wkfbot.odoo import ApprovalPublication
+from dybot.wkf.drafts import Workflow
+from dybot.wkf.odoo import ApprovalPublication
 from dybot.artifacts import ArtifactIntegrityError, ArtifactService, Blob
 from dybot.plugin_management.workspace.recovery_audit import capture_recovery_inventory, compare_recovery_inventory
 from dybot.plugin_management.project_data.research_definition import TemplateDefinition

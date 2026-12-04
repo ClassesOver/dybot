@@ -1,7 +1,7 @@
 """Ingest metadata from registered plugin log generations."""
 
 from hashlib import sha256
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import ForeignKey, JSON, BigInteger, String, select, update
@@ -49,6 +49,7 @@ class TraceMetadata(BaseModel):
     duration_ms: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     error_code: int | Key | None = None
     count: int | None = Field(default=None, ge=0)
+    output: Any | None = None
 
 
 Offset = Annotated[int, Field(ge=0, le=2**63 - 1)]

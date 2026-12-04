@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Alert, App, Button, Checkbox, Col, Collapse, Dropdown, Empty, Form, Input, Modal, Popconfirm,
-  Row, Space, Table, Typography,
+  Alert, App, Button, Checkbox, Col, Collapse, Dropdown, Form, Input, Modal, Popconfirm,
+  Row, Select, Space, Typography,
 } from 'antd'
 import {
   ApiOutlined, CheckCircleOutlined, CloseOutlined, CloudServerOutlined,
-  DatabaseOutlined, EllipsisOutlined, GlobalOutlined, InfoCircleOutlined, KeyOutlined,
+  DatabaseOutlined, DownloadOutlined, EllipsisOutlined, GlobalOutlined, InfoCircleOutlined, KeyOutlined,
   LockOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined, SearchOutlined,
   SettingOutlined, TagOutlined, UserOutlined,
 } from '@ant-design/icons'
 import type { Environment, Run, Session } from './client'
 import { RequestError, request } from './client'
 import { TestbotAdminDrawer } from './testbot/admin-ops'
-import { CodeChip, StatusPill, type PillTone } from './workbench-ui'
+import { ActiveStatusPill, CodeChip, StatusPill, type PillTone } from './workbench-ui'
+import { ScrollTable, PlatformFilters, PlatformHeader, PlatformTable, TableCellStack, SimpleEmpty, StatItem, OperationsStrip } from './platform-ui'
 
 type EnvironmentRecord = Environment & {
   url: string; database: string; login: string; password_configured: boolean; active: boolean
@@ -47,13 +48,15 @@ function runStatusMeta(status: string): { label: string; tone: PillTone; stripCl
   return { label: status, tone: 'neutral', stripClass: 'is-info' }
 }
 
-type EnvironmentToken = { id: string; expires_at: number }
+type EnvironmentToken = { id: string; expires_at: number | null }
+type EnvironmentProject = { project: string }
 
 function TokenList({ session, environmentId }: { session: Session; environmentId: string }) {
   const { message } = App.useApp()
   const [rows, setRows] = useState<EnvironmentToken[]>()
   const [token, setToken] = useState<string>()
   const [busy, setBusy] = useState(false)
+  const [expiresInDays, setExpiresInDays] = useState<number | null>(null)
   const [loadError, setLoadError] = useState<string>()
   const path = '/environments/' + encodeURIComponent(environmentId) + '/mcp-tokens'
   const headers = { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token }
@@ -79,7 +82,9 @@ function TokenList({ session, environmentId }: { session: Session; environmentId
     setBusy(true)
     setToken(undefined)
     try {
-      const issued = await request<{ token: string }>(path, { method: 'POST', headers })
+      const issued = await request<{ token: string }>(path, {
+        method: 'POST', headers, body: JSON.stringify({ expires_in_days: expiresInDays }),
+      })
       setToken(issued.token)
       void message.success('授权码已签发，请立即复制保存')
       await refreshRows()
@@ -102,10 +107,17 @@ function TokenList({ session, environmentId }: { session: Session; environmentId
     <Space direction="vertical" size={12} style={{ width: '100%' }}>
       <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap>
         <Typography.Text type="secondary">{rows?.length ?? 0} 个有效授权码</Typography.Text>
-        <Button size="small" type="primary" icon={<PlusOutlined />} loading={busy}
-          disabled={!rows && !loadError} onClick={() => void issue()}>
+        <Space size={6}>
+          <Select<number | null> size="small" value={expiresInDays} onChange={setExpiresInDays}
+            style={{ width: 132 }} options={[
+              { value: 7, label: '7 天' }, { value: 30, label: '30 天' },
+              { value: 90, label: '90 天' }, { value: null, label: '无限期' },
+            ]} />
+          <Button size="small" type="primary" icon={<PlusOutlined />} loading={busy}
+            disabled={!rows && !loadError} onClick={() => void issue()}>
           签发授权码
-        </Button>
+          </Button>
+        </Space>
       </Space>
       {token && (
         <Alert
@@ -131,14 +143,14 @@ function TokenList({ session, environmentId }: { session: Session; environmentId
           action={<Button size="small" disabled={busy} onClick={() => void refreshRows()}>重试</Button>}
         />
       )}
-      <Table<EnvironmentToken>
+      <ScrollTable<EnvironmentToken>
         className="environment-token-table"
         rowKey="id"
         loading={!rows && !loadError}
         dataSource={rows ?? []}
         size="small"
         pagination={false}
-        locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无有效授权码" /> }}
+        locale={{ emptyText: <SimpleEmpty description="暂无有效授权码" /> }}
         columns={[
           {
             title: '授权码指纹',
@@ -148,7 +160,7 @@ function TokenList({ session, environmentId }: { session: Session; environmentId
           {
             title: '到期时间',
             dataIndex: 'expires_at',
-            render: (value: number) => <span className="tb-cell-secondary">{new Date(value * 1000).toLocaleString('zh-CN')}</span>,
+            render: (value: number | null) => <span className="tb-cell-secondary">{value === null ? '无限期' : new Date(value * 1000).toLocaleString('zh-CN')}</span>,
           },
           {
             title: '操作',
@@ -164,6 +176,60 @@ function TokenList({ session, environmentId }: { session: Session; environmentId
         ]}
       />
     </Space>
+  )
+}
+
+function ProjectSettings({ environment, session, onClose }: {
+  environment: EnvironmentRecord; session: Session; onClose: () => void
+}) {
+  const { message } = App.useApp()
+  const [project, setProject] = useState<EnvironmentProject | null>()
+  const [loadError, setLoadError] = useState<string>()
+  const [saving, setSaving] = useState(false)
+  const path = `/admin/environments/${encodeURIComponent(environment.id)}/project`
+
+  useEffect(() => {
+    const controller = new AbortController()
+    request<EnvironmentProject | null>(path, { signal: controller.signal })
+      .then(result => { if (!controller.signal.aborted) setProject(result) })
+      .catch((error: Error) => { if (!controller.signal.aborted) setLoadError(error.message) })
+    return () => controller.abort()
+  }, [path])
+
+  async function save() {
+    setSaving(true)
+    try {
+      const result = await request<EnvironmentProject>(path, {
+        method: 'POST',
+        headers: { 'X-CSRF-Token': session.csrf_token },
+      })
+      setProject(result)
+      void message.success('环境项目已就绪')
+    } catch (error) {
+      void message.error((error as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Modal
+      open
+      title={`环境项目 · ${environment.name}`}
+      loading={project === undefined && !loadError}
+      okText="初始化项目"
+      cancelText="关闭"
+      confirmLoading={saving}
+      okButtonProps={{ disabled: project !== null }}
+      onOk={() => void save()}
+      onCancel={() => { if (!saving) onClose() }}
+    >
+      <Space direction="vertical" size={16} style={{ width: '100%' }}>
+        {loadError && <Alert type="error" showIcon message={loadError} />}
+        {project && <Typography.Text>已绑定项目 <Typography.Text code>{project.project}</Typography.Text></Typography.Text>}
+        {project === null && <Typography.Text>初始化后，该环境的 MCP 授权码会自动连接此项目。</Typography.Text>}
+      </Space>
+    </Modal>
   )
 }
 
@@ -190,6 +256,8 @@ export function EnvironmentsManagement({
   const [tokenEnvId, setTokenEnvId] = useState<string>()
   const [probeResult, setProbeResult] = useState<ProbeResult>()
   const [probingId, setProbingId] = useState<string>()
+  const [projectEnvironment, setProjectEnvironment] = useState<EnvironmentRecord>()
+  const [packaging, setPackaging] = useState(false)
   const [probingForm, setProbingForm] = useState(false)
   const [probeResults, setProbeResults] = useState<Record<string, ProbeResult>>({})
   const [search, setSearch] = useState('')
@@ -267,6 +335,24 @@ export function EnvironmentsManagement({
     finally { setProbingId(undefined) }
   }
 
+  async function packageDybotPlugin() {
+    setPackaging(true)
+    try {
+      const response = await fetch('/api/admin/dybot-plugin')
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}))
+        throw new Error(typeof body.detail === 'string' ? body.detail : '插件打包失败')
+      }
+      const url = URL.createObjectURL(await response.blob())
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = response.headers.get('Content-Disposition')?.match(/filename="?([^";]+)"?/)?.[1] ?? 'dybot.zip'
+      anchor.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (reason) { void message.error((reason as Error).message) }
+    finally { setPackaging(false) }
+  }
+
   async function submit(values: EnvironmentFields) {
     setMutating(true)
     const trimmed = {
@@ -297,7 +383,13 @@ export function EnvironmentsManagement({
       await refresh()
       onChanged()
       void message.success(editing ? '环境信息已更新' : '环境已新增')
-    } catch (reason) { void message.error((reason as Error).message) }
+    } catch (reason) {
+      if (!editing && reason instanceof RequestError && reason.status === 409) {
+        form.setFields([{ name: 'id', errors: ['该环境 ID 已存在，请使用其他 ID'] }])
+      } else {
+        void message.error((reason as Error).message)
+      }
+    }
     finally { setMutating(false) }
   }
 
@@ -382,7 +474,7 @@ export function EnvironmentsManagement({
   const runEnvName = run ? (environments.find(env => env.id === run.environment_id)?.name ?? run.environment_id) : undefined
 
   const runBanner = run && runMeta && (
-    <div className={`tb-ops-strip ${runMeta.stripClass}`}>
+    <OperationsStrip className={runMeta.stripClass}>
       <div className="tb-ops-strip-left">
         <span className="tb-ops-dot" />
         <strong>最近连接检查 · {runEnvName}</strong>
@@ -403,7 +495,7 @@ export function EnvironmentsManagement({
       {onDismissRun && (
         <Button size="small" type="text" icon={<CloseOutlined />} aria-label="关闭检查结果" onClick={onDismissRun} />
       )}
-    </div>
+    </OperationsStrip>
   )
 
   const visibleRows = (rows ?? []).filter(row => {
@@ -417,38 +509,31 @@ export function EnvironmentsManagement({
   if (!isAdminMode) {
     return (
       <section className="tb-page management-page" aria-label="环境管理">
-        <header className="tb-module-header">
-          <h1 className="tb-brand">
-            <span className="tb-brand-mark"><DatabaseOutlined /></span>
-            <span>环境管理</span>
-          </h1>
-          <div className="tb-header-actions">
-            <span className="tb-header-meta">{environments.length} 个已授权环境</span>
-          </div>
-        </header>
+        <PlatformHeader
+          title="环境管理"
+          icon={<DatabaseOutlined />}
+          actions={<span className="tb-header-meta">{environments.length} 个已授权环境</span>}
+        />
         {runBanner}
         {error && (
           <div className="tb-panel-body" style={{ paddingBottom: 0 }}>
             <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void refresh()}>重试</Button>} />
           </div>
         )}
-        <div className="tb-panel" style={{ borderBottom: 0 }}>
-          <Table<Environment>
-            className="tb-table-flush"
+          <PlatformTable<Environment>
             rowKey="id"
-            size="small"
             dataSource={environments}
             pagination={{ hideOnSinglePage: true }}
-            locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前账号暂无已授权环境" /> }}
+            locale={{ emptyText: <SimpleEmpty description="当前账号暂无已授权环境" /> }}
             columns={[
               {
                 title: '环境',
                 dataIndex: 'name',
                 render: (name: string, row) => (
-                  <div className="tb-cell-stack">
+                  <TableCellStack>
                     <span className="tb-cell-primary">{name}</span>
                     <CodeChip>{row.id}</CodeChip>
-                  </div>
+                  </TableCellStack>
                 ),
               },
               {
@@ -458,7 +543,6 @@ export function EnvironmentsManagement({
               },
             ]}
           />
-        </div>
         {tokenDialog}
       </section>
     )
@@ -466,30 +550,20 @@ export function EnvironmentsManagement({
 
   return (
     <section className="tb-page management-page" aria-label="环境管理">
-      <header className="tb-module-header">
-        <h1 className="tb-brand">
-          <span className="tb-brand-mark"><DatabaseOutlined /></span>
-          <span>环境管理</span>
-        </h1>
-        <nav className="tb-side-nav" aria-label="筛选环境状态">
-          {([
+      <PlatformHeader
+        title="环境管理"
+        icon={<DatabaseOutlined />}
+        filters={<PlatformFilters
+          label="筛选环境状态"
+          value={statusFilter}
+          onChange={setStatusFilter}
+          options={[
             ['all', '全部环境', stats.total],
             ['active', '已启用', stats.activeCount],
             ['inactive', '已停用', stats.inactiveCount],
-          ] as const).map(([key, label, count]) => (
-            <button
-              key={key}
-              type="button"
-              className={statusFilter === key ? 'is-active' : ''}
-              aria-pressed={statusFilter === key}
-              onClick={() => setStatusFilter(key)}
-            >
-              <span>{label}</span>
-              <span className="tb-nav-count">{count}</span>
-            </button>
-          ))}
-        </nav>
-        <div className="tb-header-actions">
+          ]}
+        />}
+        actions={<>
           <Input
             className="tb-header-search"
             size="small"
@@ -504,34 +578,37 @@ export function EnvironmentsManagement({
             aria-label="刷新环境列表">
             刷新
           </Button>
+          <Button size="small" icon={<DownloadOutlined />} loading={packaging} onClick={() => void packageDybotPlugin()}>
+            打包 dybot 插件
+          </Button>
           <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openCreate} disabled={mutating}>
             新增环境
           </Button>
-        </div>
-      </header>
+        </>}
+      />
 
       <div className="tb-stat-strip">
-        <div className="tb-stat-item">
+        <StatItem>
           <div className="tb-stat-copy">
             <span className="tb-stat-label"><DatabaseOutlined /> 纳管环境</span>
             <span className="tb-stat-sub">已启用 {stats.activeCount} · 已停用 {stats.inactiveCount}</span>
           </div>
           <span className="tb-stat-value">{stats.total}</span>
-        </div>
-        <div className="tb-stat-item">
+        </StatItem>
+        <StatItem>
           <div className="tb-stat-copy">
             <span className="tb-stat-label"><SafetyCertificateOutlined /> 当前已授权</span>
             <span className="tb-stat-sub">可执行连接检查与 MCP 授权</span>
           </div>
           <span className="tb-stat-value is-accent">{environments.length}</span>
-        </div>
-        <div className="tb-stat-item">
+        </StatItem>
+        <StatItem>
           <div className="tb-stat-copy">
             <span className="tb-stat-label"><CheckCircleOutlined /> 最近连接检查</span>
             <span className="tb-stat-sub">{runEnvName ? `目标：${runEnvName}` : '尚未发起连接检查'}</span>
           </div>
           {runMeta ? <StatusPill tone={runMeta.tone}>{runMeta.label}</StatusPill> : <span className="tb-stat-value is-muted">—</span>}
-        </div>
+        </StatItem>
       </div>
 
       {runBanner}
@@ -542,25 +619,22 @@ export function EnvironmentsManagement({
             <Alert type="error" showIcon message={error} />
           </div>
         )}
-        <div className="tb-panel" style={{ borderBottom: 0 }}>
-          <Table<EnvironmentRecord>
-            className="tb-table-flush"
+          <PlatformTable<EnvironmentRecord>
             rowKey="id"
             loading={refreshing || mutating || !rows}
             dataSource={visibleRows}
-            size="small"
             pagination={{ pageSize: 10, hideOnSinglePage: true, showSizeChanger: false }}
             locale={{
               emptyText: rows?.length
                 ? (
-                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有匹配当前筛选条件的环境">
+                  <SimpleEmpty description="没有匹配当前筛选条件的环境">
                     <Button size="small" onClick={() => { setSearch(''); setStatusFilter('all') }}>重置筛选</Button>
-                  </Empty>
+                  </SimpleEmpty>
                 )
                 : (
-                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="还没有环境">
+                  <SimpleEmpty description="还没有环境">
                     <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openCreate}>新增环境</Button>
-                  </Empty>
+                  </SimpleEmpty>
                 ),
             }}
             columns={[
@@ -568,10 +642,10 @@ export function EnvironmentsManagement({
                 title: '环境',
                 dataIndex: 'name',
                 render: (name: string, row) => (
-                  <div className="tb-cell-stack">
+                  <TableCellStack>
                     <span className="tb-cell-primary">{name}</span>
                     <CodeChip>{row.id}</CodeChip>
-                  </div>
+                  </TableCellStack>
                 ),
               },
               {
@@ -579,12 +653,12 @@ export function EnvironmentsManagement({
                 dataIndex: 'url',
                 responsive: ['sm'],
                 render: (url: string, row) => (
-                  <div className="tb-cell-stack">
+                  <TableCellStack>
                     <Typography.Text ellipsis={{ tooltip: url }} style={{ maxWidth: 320, fontSize: 12.5, color: 'var(--tb-ink)' }}>
                       {url}
                     </Typography.Text>
                     <span className="tb-cell-secondary">{row.database}</span>
-                  </div>
+                  </TableCellStack>
                 ),
               },
               {
@@ -592,10 +666,10 @@ export function EnvironmentsManagement({
                 dataIndex: 'login',
                 responsive: ['md'],
                 render: (login: string, row) => (
-                  <div className="tb-cell-stack">
+                  <TableCellStack>
                     <span style={{ fontSize: 12.5, color: 'var(--tb-ink)' }}>{login}</span>
                     <CodeChip>{row.password_configured ? '已设置' : '未设置'}</CodeChip>
-                  </div>
+                  </TableCellStack>
                 ),
               },
               {
@@ -604,9 +678,9 @@ export function EnvironmentsManagement({
                 width: 104,
                 responsive: ['sm'],
                 render: (active: boolean) => (
-                  <StatusPill tone={active ? 'passed' : 'neutral'}>
+                  <ActiveStatusPill active={active}>
                     {active ? '已启用' : '已停用'}
-                  </StatusPill>
+                  </ActiveStatusPill>
                 ),
               },
               {
@@ -625,6 +699,7 @@ export function EnvironmentsManagement({
                             items: [
                               { key: 'probe', label: '探测已保存配置', disabled: Boolean(probingId), onClick: () => void probeSaved(row) },
                               { key: 'edit', label: '编辑环境', onClick: () => openEdit(row) },
+                              { key: 'project', label: '环境项目', onClick: () => setProjectEnvironment(row) },
                               { key: 'testbot', label: 'Testbot 运维', onClick: () => setOpsEnv(row) },
                               { type: 'divider' },
                               {
@@ -683,10 +758,16 @@ export function EnvironmentsManagement({
               },
             ]}
           />
-        </div>
       </div>
 
       {tokenDialog}
+      {projectEnvironment && (
+        <ProjectSettings
+          environment={projectEnvironment}
+          session={session}
+          onClose={() => setProjectEnvironment(undefined)}
+        />
+      )}
       <TestbotAdminDrawer
         key={opsEnv?.id}
         environmentId={opsEnv?.id}
@@ -704,9 +785,9 @@ export function EnvironmentsManagement({
               <span className="env-modal-head-title">
                 <span>{editing ? '编辑环境配置' : '新增环境配置'}</span>
                 {editing && (
-                  <StatusPill tone={editing.active ? 'passed' : 'neutral'}>
+                  <ActiveStatusPill active={editing.active}>
                     {editing.active ? '已启用' : '已停用'}
-                  </StatusPill>
+                  </ActiveStatusPill>
                 )}
               </span>
               <span className="env-modal-head-sub">
@@ -739,7 +820,7 @@ export function EnvironmentsManagement({
             <div className="env-form-section">
               <div className="env-form-section-head">
                 <span className="env-form-section-head-title"><TagOutlined /> 基础信息</span>
-                <span className="tb-header-meta">{editing ? '环境 ID 创建后不可修改' : 'ID 将用于 API 与路由标识'}</span>
+                <span className="tb-header-meta">环境 ID 必须唯一，创建后不可修改</span>
               </div>
               <div className="env-form-section-body">
                 <Row gutter={14}>
@@ -759,7 +840,7 @@ export function EnvironmentsManagement({
                         label="环境 ID"
                         rules={[
                           { required: true, message: '请输入环境 ID' },
-                          { pattern: /^[A-Za-z0-9][A-Za-z0-9._-]*$/, message: '仅支持字母、数字、点、下划线和连字符' },
+                          { pattern: /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/, message: '限 1–80 个字符，以字母或数字开头，可包含点、下划线和连字符' },
                         ]}
                       >
                         <Input

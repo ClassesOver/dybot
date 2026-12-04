@@ -37,6 +37,8 @@ services:
     environment:
       DYBOT_DATABASE_URL: postgresql+psycopg://dybot:${DYBOT_DB_PASSWORD:?set DYBOT_DB_PASSWORD}@postgres:5432/dybot
       DYBOT_ENCRYPTION_KEY: ${DYBOT_ENCRYPTION_KEY:?Set DYBOT_ENCRYPTION_KEY in the deployment environment}
+      DYBOT_PUBLIC_HOST: ${DYBOT_PUBLIC_HOST:-}
+      DYBOT_WORKSPACES_ROOT: /var/lib/dybot/workspaces
       DYBOT_TESTBOT_SCHEDULER_INTERVAL: ${DYBOT_TESTBOT_SCHEDULER_INTERVAL:-30}
       DYBOT_TESTBOT_RETENTION_DAYS: ${DYBOT_TESTBOT_RETENTION_DAYS:-}
       DYBOT_TESTBOT_RETENTION_MIN_BATCHES: ${DYBOT_TESTBOT_RETENTION_MIN_BATCHES:-20}
@@ -48,6 +50,8 @@ services:
     ports:
       - "8127:8000"
     read_only: true
+    volumes:
+      - dybot-answers:/var/lib/dybot/workspaces
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=64m
     security_opt:
@@ -81,3 +85,4 @@ services:
 
 volumes:
   dybot-pgdata:
+  dybot-answers:

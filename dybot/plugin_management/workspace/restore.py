@@ -5,11 +5,11 @@ from uuid import uuid4
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import ForeignKey, JSON, String, select, update
+from sqlalchemy import ForeignKey, JSON, String, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from dybot.plugin_management.project_data.project_memory import MemoryFile, MemoryRevision
-from dybot.plugin_management.project_data.research_answers import AnswerRevision, DataScope, ResearchAnswers
+from dybot.plugin_management.project_data.research_answers import AnswerRevision, DataScope, ResearchAnswers, lock_data_scope
 from dybot.plugin_management.project_data.research_definition import TemplateDefinition
 from dybot.plugin_management.project_data.research_templates import ResearchRevision
 from dybot.plugin_management.project_data.research_workbooks import WorkbookExport
@@ -39,9 +39,7 @@ class WorkspaceRestore:
 
     def recover_workbook_export(self, scope_id, entry, public_key):
         with Session(self.engine) as db, db.begin():
-            scope = db.scalar(update(DataScope).where(DataScope.id == scope_id).values(
-                project=DataScope.project,
-            ).returning(DataScope))
+            scope = lock_data_scope(db, scope_id)
             if scope is None:
                 raise BackupConflict("Restore the data scope first")
             event = self._source(db, scope, entry, public_key)

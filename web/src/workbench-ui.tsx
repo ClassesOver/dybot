@@ -21,6 +21,13 @@ export function StatusPill({
   )
 }
 
+export function ActiveStatusPill({ active, children }: {
+  active: boolean
+  children: ReactNode
+}) {
+  return <StatusPill tone={active ? 'passed' : 'neutral'}>{children}</StatusPill>
+}
+
 export function CodeChip({
   children,
   className,

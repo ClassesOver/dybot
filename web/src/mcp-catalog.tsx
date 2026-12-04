@@ -3,9 +3,10 @@ import {
   ApiOutlined, AppstoreOutlined, CloudServerOutlined, CodeOutlined, CopyOutlined,
   InfoCircleOutlined, ReloadOutlined, SearchOutlined, ToolOutlined,
 } from '@ant-design/icons'
-import { Alert, App, Button, Empty, Input, Modal, Space, Table, Typography } from 'antd'
+import { Alert, App, Button, Input, Modal, Space, Typography } from 'antd'
 import { request } from './client'
 import { CodeChip, StatusPill, type PillTone } from './workbench-ui'
+import { ScrollTable, PlatformFilters, PlatformHeader, PlatformTable, TableCellStack, SimpleEmpty, StatItem } from './platform-ui'
 
 type Binding = {
   id: string
@@ -69,13 +70,13 @@ function McpCallHistory({ bindingId }: { bindingId: string }) {
         </Button>
       </div>
       {error && <div style={{ padding: 10 }}><Alert type="error" message={error} showIcon /></div>}
-      <Table<MCPCall>
+      <ScrollTable<MCPCall>
         rowKey="id"
         size="small"
         pagination={false}
         dataSource={items}
         loading={loading}
-        locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无调用记录" /> }}
+        locale={{ emptyText: <SimpleEmpty description="暂无调用记录" /> }}
         columns={[
           {
             title: '时间',
@@ -138,6 +139,29 @@ type Entry = {
 
 type SourceFilter = 'all' | 'builtin' | 'upstream'
 
+function defaultMcpRoute(groupName: string) {
+  const groupPath = encodeURIComponent(groupName.trim().toLowerCase().replace(/\s+/g, '-'))
+  return `/${groupPath}/mcp`
+}
+
+function entryQuery(entry: Entry) {
+  return entry.path.includes('?') ? entry.path.slice(entry.path.indexOf('?')) : ''
+}
+
+function clientName(entry: Entry) {
+  return entry.key.replace(/^service:/, 'dybot-')
+}
+
+function entryRoute(entry: Entry) {
+  if (entry.key === 'testbot') return '/testbot/mcp'
+  if (entry.path.startsWith('/mcp?')) return defaultMcpRoute(entry.category)
+  return entry.path.split('?')[0]
+}
+
+function clientUrl(host: string, entry: Entry) {
+  return host.replace(/\/+$/, '') + entryRoute(entry) + entryQuery(entry)
+}
+
 export function McpCatalog() {
   const { message } = App.useApp()
   const [entries, setEntries] = useState<Entry[]>([])
@@ -148,6 +172,9 @@ export function McpCatalog() {
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all')
   const [expanded, setExpanded] = useState<readonly React.Key[]>([])
   const [configEntry, setConfigEntry] = useState<Entry>()
+  const [mcpHost, setMcpHost] = useState('')
+  const [hostConfigOpen, setHostConfigOpen] = useState(false)
+  const [hostDraft, setHostDraft] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -156,30 +183,56 @@ export function McpCatalog() {
     Promise.allSettled([
       request<Category[]>('/mcp/catalog', options),
       request<Tool[]>('/mcp/testbot/tools', options),
-    ]).then(([catalog, tools]) => {
+      request<Tool[]>('/mcp/wkf/tools', options),
+      request<Tool[]>('/mcp/superpowers/tools', options),
+      request<{ public_host: string }>('/mcp/config', options),
+    ]).then(([catalog, tools, wkfTools, dybotTools, config]) => {
       if (controller.signal.aborted) return
       const rows: Entry[] = []
       const errors: string[] = []
+      if (config.status === 'fulfilled') {
+        const host = (localStorage.getItem('dybot-mcp-public-host') || config.value.public_host)
+          .trim().replace(/\/+$/, '')
+        setMcpHost(host)
+        setHostDraft(host)
+      }
+      else errors.push('MCP public host 加载失败：' + config.reason.message)
       if (tools.status === 'fulfilled') {
         rows.push({
           key: 'testbot',
           name: 'Testbot',
           category: '业务测试',
           source: 'builtin',
-          path: '/mcp',
+          path: '/testbot/mcp',
           tools: tools.value,
         })
       } else {
         errors.push('Testbot 工具加载失败：' + tools.reason.message)
       }
-      rows.push({
-        key: 'environment-check',
-        name: 'Odoo 环境检查',
-        category: '环境检查',
-        source: 'builtin',
-        path: '/mcp',
-        tools: [{ name: 'environment_check_start', description: '提交当前授权环境的只读连接检查。' }],
-      })
+      if (wkfTools.status === 'fulfilled') {
+        rows.push({
+          key: 'wkf',
+          name: 'Wkf',
+          category: '审批流',
+          source: 'builtin',
+          path: '/wkf/mcp',
+          tools: wkfTools.value,
+        })
+      } else {
+        errors.push('Wkf 工具加载失败：' + wkfTools.reason.message)
+      }
+      if (dybotTools.status === 'fulfilled') {
+        rows.push({
+          key: 'dybot-plugin',
+          name: 'Dybot',
+          category: 'Dybot',
+          source: 'builtin',
+          path: '/dybot/mcp',
+          tools: dybotTools.value,
+        })
+      } else {
+        errors.push('Dybot plugin tools failed to load: ' + dybotTools.reason.message)
+      }
       if (catalog.status === 'fulfilled') {
         for (const category of catalog.value) {
           for (const service of category.services) {
@@ -239,33 +292,44 @@ export function McpCatalog() {
     const tools = entry.tools?.filter(tool => matches(tool.name) || matches(tool.description))
     return tools?.length ? [{ ...entry, tools }] : []
   })
+  const configuredClient = configEntry && {
+    name: clientName(configEntry),
+    url: clientUrl(mcpHost, configEntry),
+  }
+  const codexCommand = configuredClient
+    ? `codex mcp add ${JSON.stringify(configuredClient.name)} --url ${JSON.stringify(configuredClient.url)} --header ${JSON.stringify('Authorization=Bearer <MCP_TOKEN>')}`
+    : ''
+  const clientSnippet = configuredClient
+    ? JSON.stringify({
+        mcpServers: {
+          [configuredClient.name]: {
+            url: configuredClient.url,
+            headers: { Authorization: 'Bearer <MCP_TOKEN>' },
+          },
+        },
+      }, null, 2)
+    : ''
 
   return (
-    <section className="tb-page management-page" aria-label="MCP 管理">
-      <header className="tb-module-header">
-        <h1 className="tb-brand">
-          <span className="tb-brand-mark"><ApiOutlined /></span>
-          <span>MCP 管理</span>
-        </h1>
-        <nav className="tb-side-nav" aria-label="筛选 MCP 服务来源">
-          {([
+    <section className="tb-page management-page" aria-label="MCP服务">
+      <PlatformHeader
+        title="MCP服务"
+        icon={<ApiOutlined />}
+        filters={<PlatformFilters
+          label="筛选 MCP 服务来源"
+          value={sourceFilter}
+          onChange={setSourceFilter}
+          options={[
             ['all', '全部服务', stats.total],
             ['builtin', '平台内置', stats.builtinCount],
             ['upstream', '外部服务', stats.upstreamCount],
-          ] as const).map(([key, label, count]) => (
-            <button
-              key={key}
-              type="button"
-              className={sourceFilter === key ? 'is-active' : ''}
-              aria-pressed={sourceFilter === key}
-              onClick={() => setSourceFilter(key)}
-            >
-              <span>{label}</span>
-              <span className="tb-nav-count">{count}</span>
-            </button>
-          ))}
-        </nav>
-        <div className="tb-header-actions">
+          ]}
+        />}
+        actions={<>
+          <Button size="small" icon={<CloudServerOutlined />} onClick={() => {
+            setHostDraft(mcpHost)
+            setHostConfigOpen(true)
+          }}>全局 Host</Button>
           <Input
             className="tb-header-search"
             size="small"
@@ -280,25 +344,25 @@ export function McpCatalog() {
             onClick={() => setRevision(value => value + 1)}>
             刷新目录
           </Button>
-        </div>
-      </header>
+        </>}
+      />
 
       <div className="tb-stat-strip">
-        <div className="tb-stat-item">
+        <StatItem>
           <div className="tb-stat-copy">
             <span className="tb-stat-label"><AppstoreOutlined /> 已注册服务</span>
             <span className="tb-stat-sub">内置 {stats.builtinCount} · 外部 {stats.upstreamCount}</span>
           </div>
           <span className="tb-stat-value">{stats.total}</span>
-        </div>
-        <div className="tb-stat-item">
+        </StatItem>
+        <StatItem>
           <div className="tb-stat-copy">
             <span className="tb-stat-label"><ToolOutlined /> 平台内置工具</span>
             <span className="tb-stat-sub">通过 /mcp 统一入口调用</span>
           </div>
           <span className="tb-stat-value is-accent">{stats.totalTools}</span>
-        </div>
-        <div className="tb-stat-item">
+        </StatItem>
+        <StatItem>
           <div className="tb-stat-copy">
             <span className="tb-stat-label"><CloudServerOutlined /> 外部环境绑定</span>
             <span className="tb-stat-sub">已启用 {stats.activeBindings} / 共 {stats.totalBindings} 个绑定</span>
@@ -306,7 +370,7 @@ export function McpCatalog() {
           <span className={`tb-stat-value${stats.activeBindings > 0 ? ' is-passed' : ' is-muted'}`}>
             {stats.activeBindings}
           </span>
-        </div>
+        </StatItem>
       </div>
 
       <div className="tb-info-bar">
@@ -335,19 +399,15 @@ export function McpCatalog() {
         </div>
       )}
 
-      <div className="tb-panel" style={{ borderBottom: 0 }}>
-        <Table<Entry>
+        <PlatformTable<Entry>
           rowKey="key"
-          className="tb-table-flush"
-          size="small"
           loading={loading}
           dataSource={visible}
           scroll={{ x: 760 }}
           pagination={{ pageSize: 12, hideOnSinglePage: true }}
           locale={{
             emptyText: (
-              <Empty
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
+              <SimpleEmpty
                 description={term || sourceFilter !== 'all' ? '没有匹配的服务或工具' : '暂无可查看的服务'}
               >
                 {(term || sourceFilter !== 'all') && (
@@ -355,7 +415,7 @@ export function McpCatalog() {
                     重置筛选
                   </Button>
                 )}
-              </Empty>
+              </SimpleEmpty>
             ),
           }}
           columns={[
@@ -363,14 +423,14 @@ export function McpCatalog() {
               title: '服务名称',
               dataIndex: 'name',
               render: (name: string, row) => (
-                <div className="tb-cell-stack">
+                <TableCellStack>
                   <span className="tb-cell-primary">{name}</span>
                   <span className="tb-cell-secondary">
                     {row.tools
                       ? `${row.tools.length} 个可用工具`
                       : `${row.deployments?.length ?? 0} 个环境部署`}
                   </span>
-                </div>
+                </TableCellStack>
               ),
             },
             {
@@ -435,7 +495,7 @@ export function McpCatalog() {
                 <div className="tb-subpanel-head">
                   <span>工具清单 ({row.tools.length})</span>
                 </div>
-                <Table<Tool>
+                <ScrollTable<Tool>
                   rowKey="name"
                   size="small"
                   dataSource={row.tools}
@@ -459,12 +519,12 @@ export function McpCatalog() {
                   <span>环境部署绑定 ({row.deployments?.length ?? 0})</span>
                   <span className="tb-header-meta">展开绑定行可查看调用记录</span>
                 </div>
-                <Table<Binding>
+                <ScrollTable<Binding>
                   rowKey="id"
                   size="small"
                   pagination={false}
                   dataSource={row.deployments}
-                  locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无环境部署绑定" /> }}
+                  locale={{ emptyText: <SimpleEmpty description="暂无环境部署绑定" /> }}
                   columns={[
                     {
                       title: '部署环境',
@@ -510,7 +570,6 @@ export function McpCatalog() {
             ),
           }}
         />
-      </div>
 
       <Modal
         className="environment-form-modal"
@@ -533,18 +592,21 @@ export function McpCatalog() {
             <Button onClick={() => setConfigEntry(undefined)}>关闭</Button>
             <Button
               type="primary"
+              disabled={!configuredClient?.url}
+              onClick={() => {
+                void navigator.clipboard.writeText(codexCommand)
+                  .then(() => { void message.success('Codex 导入命令已复制') })
+                  .catch(() => { void message.error('复制失败，请使用下方命令') })
+              }}
+            >
+              一键导入 Codex 命令
+            </Button>
+            <Button
+              type="default"
+              disabled={!configuredClient?.url}
               icon={<CopyOutlined />}
               onClick={() => {
-                const serverKey = configEntry.key.replace(/^service:/, 'dybot-')
-                const snippet = JSON.stringify({
-                  mcpServers: {
-                    [serverKey]: {
-                      url: window.location.origin + configEntry.path,
-                      headers: { Authorization: 'Bearer <ENV_MCP_TOKEN>' },
-                    },
-                  },
-                }, null, 2)
-                void navigator.clipboard.writeText(snippet)
+                void navigator.clipboard.writeText(clientSnippet)
                   .then(() => { void message.success('已复制 MCP 客户端 JSON 配置') })
                   .catch(() => { void message.error('复制失败，请手动复制下方配置') })
               }}
@@ -556,25 +618,17 @@ export function McpCatalog() {
         onCancel={() => setConfigEntry(undefined)}
       >
         {configEntry && (() => {
-          const serverKey = configEntry.key.replace(/^service:/, 'dybot-')
-          const fullUrl = window.location.origin + configEntry.path
-          const snippet = JSON.stringify({
-            mcpServers: {
-              [serverKey]: {
-                url: fullUrl,
-                headers: { Authorization: 'Bearer <ENV_MCP_TOKEN>' },
-              },
-            },
-          }, null, 2)
+          const fullUrl = configuredClient?.url ?? ''
           return (
             <div className="env-form-stack">
               <div className="env-form-notice" style={{ marginBottom: 0 }}>
                 <InfoCircleOutlined />
-                <span>请前往「环境管理」为目标环境签发 MCP 授权码，并替换下方配置中的 <code>&lt;ENV_MCP_TOKEN&gt;</code>。</span>
+                <span>请前往「环境管理」为目标环境签发 MCP 授权码，并替换命令或 JSON 中的 <code>&lt;MCP_TOKEN&gt;</code>。</span>
               </div>
               <div className="env-form-section">
                 <div className="env-form-section-head">
-                  <span className="env-form-section-head-title"><ApiOutlined /> 服务端点</span>
+                  <span className="env-form-section-head-title"><ApiOutlined /> 接入地址</span>
+                  <span className="tb-header-meta">Host 使用全局配置</span>
                 </div>
                 <div className="env-form-section-body">
                   <Typography.Text className="tb-endpoint-code" code copyable={{ text: fullUrl }}>
@@ -587,11 +641,45 @@ export function McpCatalog() {
                   <span>mcpServers JSON</span>
                   <span style={{ color: '#94a3b8', fontSize: 11 }}>Streamable HTTP</span>
                 </div>
-                <pre className="tb-terminal-pre" style={{ maxHeight: 240 }}>{snippet}</pre>
+                <pre className="tb-terminal-pre" style={{ maxHeight: 240 }}>{clientSnippet}</pre>
+              </div>
+              <div className="tb-terminal">
+                <div className="tb-terminal-bar">
+                  <span>Codex CLI 命令</span>
+                  <span style={{ color: '#94a3b8', fontSize: 11 }}>替换为目标环境 MCP 授权码</span>
+                </div>
+                <pre className="tb-terminal-pre" style={{ maxHeight: 100 }}>{codexCommand}</pre>
               </div>
             </div>
           )
         })()}
+      </Modal>
+      <Modal
+        title="全局 MCP Host 配置"
+        open={hostConfigOpen}
+        okText="保存"
+        cancelText="取消"
+        onCancel={() => setHostConfigOpen(false)}
+        onOk={() => {
+          const host = hostDraft.trim().replace(/\/+$/, '')
+          if (!host) {
+            void message.error('请输入 MCP Host')
+            return
+          }
+          setMcpHost(host)
+          localStorage.setItem('dybot-mcp-public-host', host)
+          setHostConfigOpen(false)
+          void message.success('全局 MCP Host 已保存')
+        }}
+      >
+        <Input
+          aria-label="全局 MCP Host"
+          addonBefore="Host"
+          placeholder="https://dybot.example.com"
+          value={hostDraft}
+          onChange={event => setHostDraft(event.target.value)}
+        />
+        <Typography.Text type="secondary">用于本浏览器中所有 MCP 客户端接入地址。</Typography.Text>
       </Modal>
     </section>
   )

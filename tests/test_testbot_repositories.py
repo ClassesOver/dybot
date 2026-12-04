@@ -17,8 +17,8 @@ from dybot.api import create_app
 from dybot.tools.catalog import Catalog
 from dybot.runtime.runner import main, run_cycle
 from dybot.runtime.store import EnvironmentGrant, Run, Store
-from dybot.testbot.batches import Batches, Completion, TestWorkflow as SavedWorkflow
-from dybot.testbot.cases import CaseRevision
+from dybot.testbot.batches import BatchRun, Batches, Completion, TestWorkflow as SavedWorkflow
+from dybot.testbot.case_store import CaseRevision
 from dybot.testbot.pytest_runner import pytest_completion
 from dybot.testbot.repositories import Repositories
 
@@ -91,13 +91,18 @@ def test_mcp_repository_disable_batch_diff_and_retry_logs(tmp_path, monkeypatch)
         after = mcp("test_run_logs_get", {**logs_args, "after_sequence": logs["next_sequence"]})
         assert [(chunk["sequence"], chunk["content"]) for chunk in after["chunks"]] == [(2, "second attempt")]
 
-        dispatch("future", 300)
+        future = dispatch("future", 300)
         for _ in targets:
             finish(batches.claim_repository_pytest("test-runner"))
         diff = mcp("test_batch_diff_get", {"batch_id": current["id"]})
         assert diff["baseline_batch_id"] == baseline["id"]
         assert {failure["run_id"] for failure in diff["new_failures"]} == {failed_run}
         assert {failure["kind"] for failure in diff["new_failures"]} == {"assertion", "pytest"}
+        analytics = mcp("test_workflow_analytics_get", {"workflow_id": workflow["id"]})
+        assert [item["batch_id"] for item in analytics["trend"]] == [baseline["id"], current["id"], future["id"]]
+        failed_script = next(run["script_id"] for run in current["runs"] if run["id"] == failed_run)
+        unstable = [item for item in analytics["flaky_tests"] if item["kind"] == "pytest"]
+        assert [(item["script_id"], item["flips"]) for item in unstable] == [(failed_script, 2)]
 
         archived = mcp("test_repository_update", {**scope, "data": {
             "expected_revision": repo["revision"], "name": repo["name"], "active": False,
@@ -202,7 +207,8 @@ def test_native_ci_trigger_tokens_schedules_sync_targets_and_local_queue(tmp_pat
 
         workflow = web.post(f"{base}/workflows", headers=csrf, json={
             "name": "Nightly & Gate CI", "request_id": "create-ci", "schedule_interval_seconds": 900,
-            "targets": [{"script_id": script["script_id"], "revision": "r1", "environment_id": "a"}],
+            "targets": [{"script_id": script["script_id"], "revision": "r1", "environment_id": "a",
+                         "odoo_user_uid": 42, "odoo_user_login": "buyer"}],
         }).raise_for_status().json()
         workflow_id = workflow["id"]
         workflow_url = f"/api/test-workflows/{workflow_id}"
@@ -290,6 +296,7 @@ def test_native_ci_trigger_tokens_schedules_sync_targets_and_local_queue(tmp_pat
         assert web.post(f"{workflow_url}/sync-targets", headers=csrf, json={"expected_revision": 99}).status_code == 409
         synced = mcp("test_workflow_sync_targets", {"workflow_id": workflow_id, "data": {"expected_revision": 1}})
         assert synced["revision"] == 2
+        assert synced["targets"][0]["odoo_user_uid"] == 42
         assert synced["upgraded"] == [{
             "script_id": script["script_id"], "path": "tests/test_sales.py", "from_revision": "r1", "to_revision": "r2",
         }]
@@ -315,6 +322,11 @@ def test_native_ci_trigger_tokens_schedules_sync_targets_and_local_queue(tmp_pat
             env={**os.environ, "DYBOT_DATABASE_URL": url}, capture_output=True, text=True, check=False,
         )
         assert gate_fail.returncode == 2
+        retry = web.post(f"{workflow_url}/runs/{batch_id}/rerun", headers=csrf,
+                         json={"request_id": "repeat-original"}).raise_for_status().json()
+        with Session(store.engine) as db:
+            link = db.get(BatchRun, retry["runs"][0]["id"])
+            assert (link.odoo_user_uid, link.odoo_user_login) == (42, "buyer")
 
         # Revoking editor permission or revoking trigger token immediately blocks trigger endpoint
         with Session(store.engine) as db, db.begin():

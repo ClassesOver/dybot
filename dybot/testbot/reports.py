@@ -30,6 +30,17 @@ class CasePlan(Snapshot):
         return self
 
 
+def case_plan_for_revision(item, case_id: str, revision: int) -> CasePlan:
+    if item is None:
+        raise ValueError(f"Case revision not found: {case_id} r{revision}")
+    if item.content.get("deleted"):
+        raise ValueError(f"Case revision is deleted: {case_id} r{revision}")
+    assertions = item.content.get("assertions")
+    if not assertions:
+        raise ValueError(f"Case revision has no assertions: {case_id} r{revision}")
+    return CasePlan(id=item.case_id, revision=item.revision, assertions=assertions)
+
+
 class Evidence(Snapshot):
     case_id: str = Field(min_length=1)
     assertion_id: str = Field(min_length=1)

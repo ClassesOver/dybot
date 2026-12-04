@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 
 from dybot.envs_management.service import EnvironmentManagement
 from dybot.runtime.store import EnvironmentGrant
-from dybot.wkfbot.drafts import Drafts, WorkflowNotFound
-from dybot.wkfbot.odoo import ReadSettings
+from dybot.wkf.drafts import Drafts, WorkflowNotFound
+from dybot.wkf.odoo import ReadSettings
 
 
 def register_commands(commands):

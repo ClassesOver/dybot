@@ -5,24 +5,26 @@ from __future__ import annotations
 import time
 from types import SimpleNamespace
 from typing import Literal
+from uuid import uuid4
 
 from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from dybot.plugin_management.project_data.research_answers import DataScope, ScopeMember
 from dybot.runtime.runner import CheckError, RPC_ERRORS, check_odoo, odoo_base_url
 from dybot.runtime.store import (
     ENVIRONMENT_PASSWORD_REF, PASSWORDS, Credential, Environment, EnvironmentGrant, Run, User,
     decrypt_environment_password, encrypt_environment_password,
 )
 from dybot.testbot.batches import (
-    BatchRun, EnvironmentDatabase, EnvironmentRole,
+    PENDING_STATUSES, BatchRun, EnvironmentDatabase, EnvironmentRole,
 )
-from dybot.testbot.cases import CaseRevision  # noqa: F401 — 注册环境级联删除所需的表。
+from dybot.testbot.case_store import CaseRevision  # noqa: F401 — 注册环境级联删除所需的表。
 from dybot.testbot.replica_records import EnvironmentReplicaAgent  # noqa: F401 — 注册环境级联删除所需的表。
 from dybot.tools.catalog import Binding, Service
-from dybot.wkfbot.drafts import Workflow  # noqa: F401 — 注册环境级联删除所需的表。
-from dybot.wkfbot.odoo import ReadContract, ReadSettings
+from dybot.wkf.drafts import Workflow  # noqa: F401 — 注册环境级联删除所需的表。
+from dybot.wkf.odoo import ReadContract, ReadSettings
 
 
 class EnvironmentConflict(Exception):
@@ -114,7 +116,7 @@ class EnvironmentManagement:
                     .where(
                         Credential.kind == "mcp",
                         Credential.environment_id.is_not(None),
-                        Credential.expires_at > now,
+                        or_(Credential.expires_at.is_(None), Credential.expires_at > now),
                     )
                     .group_by(Credential.environment_id)
                 ).all()
@@ -205,7 +207,7 @@ class EnvironmentManagement:
                         Credential.username == username,
                         Credential.kind == "mcp",
                         Credential.environment_id.in_(env_ids),
-                        Credential.expires_at > now,
+                        or_(Credential.expires_at.is_(None), Credential.expires_at > now),
                     )
                     .group_by(Credential.environment_id)
                 ).all()
@@ -322,6 +324,8 @@ class EnvironmentManagement:
             except IntegrityError as exc:
                 raise EnvironmentConflict("Environment ID already exists") from exc
 
+            scope = DataScope(id=uuid4().hex, project=environment.id, environment_id=environment.id)
+            db.add(scope)
             db.add(EnvironmentDatabase(environment_id=environment.id, physical_database=norm_phys_db))
             db.add(EnvironmentRole(
                 environment_id=environment.id,
@@ -347,6 +351,8 @@ class EnvironmentManagement:
                     existing_grant.approval_publish = True
                     existing_grant.test_case_edit = True
                     existing_grant.research_template_activate = True
+                db.flush()
+                db.add(ScopeMember(scope_id=scope.id, username=actor_username, can_write=True, can_restore=False))
 
             if bind_mcp_check and db.get(Service, "environment-check") is not None:
                 candidate_id = f"check-{environment.id}"[:80]
@@ -387,10 +393,7 @@ class EnvironmentManagement:
         active_statuses = (
             "queued",
             "running",
-            "test_queued",
-            "test_running",
-            "test_cancelling",
-            "awaiting_results",
+            *PENDING_STATUSES,
             "reconciling",
         )
         with Session(self.engine) as db, db.begin():
@@ -583,7 +586,7 @@ class EnvironmentManagement:
                     .where(
                         Credential.environment_id == environment_id,
                         Credential.kind == "mcp",
-                        Credential.expires_at > now,
+                        or_(Credential.expires_at.is_(None), Credential.expires_at > now),
                     )
                     .group_by(Credential.username)
                 ).all()

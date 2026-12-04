@@ -5,15 +5,15 @@ from io import BytesIO
 from xml.etree import ElementTree
 from zipfile import ZipFile, ZipInfo
 
-from sqlalchemy import Boolean, ForeignKey, ForeignKeyConstraint, LargeBinary, String, select, update
+from sqlalchemy import Boolean, ForeignKey, ForeignKeyConstraint, LargeBinary, String, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from dybot.artifacts import MAX_ARTIFACT_BYTES, ArtifactIntegrityError
 from dybot.plugin_management.drafts import (
     PluginBaseline, PluginDraft, PluginDraftConflict, PluginDraftReleaseBase,
-    PluginDraftRevision, package_path, validate_files,
+    PluginDraftRevision, _authorized_draft, package_path, validate_files,
 )
-from dybot.plugin_management.project_data.research_answers import DataScope, ResearchAnswers
+from dybot.plugin_management.project_data.research_answers import DataScope, ResearchAnswers, lock_data_scope
 from dybot.plugin_management.project_data.research_templates import keys
 from dybot.runtime.store import Base
 from dybot.testbot.batches import fingerprint
@@ -106,9 +106,7 @@ class PluginReleases:
 
     @staticmethod
     def _lock_scope(db, scope_id):
-        if db.scalar(update(DataScope).where(DataScope.id == scope_id).values(
-            project=DataScope.project,
-        ).returning(DataScope.id)) is None:
+        if lock_data_scope(db, scope_id) is None:
             raise ValueError("Data scope not found")
 
     def export_candidate(self, scope_id, draft_id, revision):
@@ -174,10 +172,8 @@ class PluginReleases:
 
     def review(self, username, scope_id, draft_id, revision):
         with Session(self.engine) as db:
-            if ResearchAnswers._access(db, scope_id, username, None) is None:
-                return None
-            draft = db.get(PluginDraft, draft_id)
-            if draft is None or draft.scope_id != scope_id or db.get(PluginDraftRevision, (draft_id, revision)) is None:
+            draft = _authorized_draft(db, username, scope_id, draft_id)
+            if draft is None or db.get(PluginDraftRevision, (draft_id, revision)) is None:
                 return None
             _, digest = self._candidate(db, scope_id, draft_id, revision)
             report = db.execute(select(PluginTestReport.candidate_sha256, PluginTestReport.passed).where(
@@ -198,10 +194,8 @@ class PluginReleases:
 
     def report(self, username, scope_id, draft_id, revision, check="candidate_pytest"):
         with Session(self.engine) as db:
-            if ResearchAnswers._access(db, scope_id, username, None) is None:
-                return None
-            draft = db.get(PluginDraft, draft_id)
-            if draft is None or draft.scope_id != scope_id:
+            draft = _authorized_draft(db, username, scope_id, draft_id)
+            if draft is None:
                 return None
             if check == "candidate_pytest":
                 item = db.get(PluginTestReport, (draft_id, revision))

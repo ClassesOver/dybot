@@ -49,7 +49,7 @@ def register_runtime_routes(app: FastAPI, *, store, artifacts, web_user, web_wri
         try:
             run = store.start_check(credential.username, environment_id, data.request_id)
         except RequestConflict:
-            raise HTTPException(409, "Request ID already used for a different environment")
+            raise HTTPException(409, "Request ID already used for a different check")
         if run is None:
             raise HTTPException(404, "Environment not found")
         return run

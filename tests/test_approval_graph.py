@@ -1,9 +1,35 @@
 import pytest
+from xml.etree.ElementTree import fromstring
 
-from dybot.wkfbot.graph import ApprovalGraph, DraftGraph, simulate
-from dybot.wkfbot.canvas import edge_label, parse_condition_label
-from dybot.wkfbot.odoo import ApprovalReadError, INTERFACE_FIELDS, ReadSettings, _validate_target_fields
-from dybot.wkfbot.publication import compile_definition
+from dybot.wkf.graph import ApprovalGraph, DraftGraph, simulate
+from dybot.wkf.canvas import edge_label, parse_condition_label, workflow_svg
+from dybot.wkf.drafts import Drafts
+from dybot.wkf.odoo import ApprovalReadError, INTERFACE_FIELDS, ReadSettings, _validate_target_fields
+from dybot.wkf.publication import compile_definition
+
+
+def test_snapshot_diff_and_svg_preview(graph, monkeypatch):
+    service = Drafts(None)
+    previous = graph.model_dump(mode="json")
+    updated = {
+        **previous,
+        "nodes": [*previous["nodes"], {"id": "extra", "kind": "condition"}],
+        "edges": [*previous["edges"], {"id": "extra-edge", "source": "start", "target": "extra"}],
+    }
+    snapshots = {1: previous, 2: updated}
+    monkeypatch.setattr(service, "get", lambda _user, _workflow, revision, _environment:
+                        {"graph": snapshots[revision]})
+
+    diff = service.diff("reader", "workflow", 1, 2, "environment")
+    assert [node["id"] for node in diff["nodes"]["added"]] == ["extra"]
+    assert [edge["id"] for edge in diff["edges"]["added"]] == ["extra-edge"]
+    assert diff["nodes"]["removed"] == []
+    assert diff["edges"]["changed"] == []
+
+    svg = fromstring(workflow_svg(updated, "Approval flow"))
+    assert svg.tag.endswith("svg")
+    assert svg.find("{http://www.w3.org/2000/svg}title").text == "Approval flow"
+    assert len(svg.findall(".//{http://www.w3.org/2000/svg}rect")) == len(updated["nodes"])
 
 
 def test_read_settings_register_field_types_for_mapped_fields():

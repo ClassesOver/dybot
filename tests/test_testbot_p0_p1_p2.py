@@ -671,12 +671,12 @@ def test_environment_default_repository_and_zero_repo_id_mcp(tmp_path, monkeypat
         assert any(r["role"] == "default" for r in boot_cfg["roles"])
         assert all(m["test_case_edit"] is True for m in boot_cfg["members"])
 
-        # Now test_case_create works with ONLY id + steps (defaulting module="general", role="default")
+        # Now test_case_create works with ONLY id + steps (defaulting module="general")
         minimal_case = mcp_call(editor_token, "test_case_create", {
             "id": "AUTO-MIN-001", "steps": "Zero-boilerplate case creation",
         })["structuredContent"]
         assert minimal_case["module"] == "general"
-        assert minimal_case["role"] == "default"
+        assert "role" not in minimal_case
 
         # 4. Direct encrypted role password & reuse-environment-password (no password_ref required!)
         csrf = {"X-CSRF-Token": admin_login.json()["csrf_token"]}

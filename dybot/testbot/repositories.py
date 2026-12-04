@@ -18,9 +18,9 @@ from dybot.testbot.batches import (
     PYTEST_EXECUTORS, QUEUED_EXECUTORS, REPOSITORY_PYTEST, RepositoryScript, Script, Target, TestRepository,
     TestWorkflow, fingerprint,
 )
-from dybot.testbot.cases import CaseRevision
+from dybot.testbot.case_store import CaseRevision
 from dybot.testbot.notifications import WebhookSettings
-from dybot.testbot.reports import AssertionPlan, CasePlan
+from dybot.testbot.reports import AssertionPlan, CasePlan, case_plan_for_revision
 
 
 class Input(BaseModel):
@@ -333,14 +333,7 @@ class Repositories:
                     cases = [CasePlan.model_validate(case) for case in previous.cases]
             for ref in sorted(data.cases or (), key=lambda item: item.case_id):
                 item = db.get(CaseRevision, (repo.environment_id, ref.case_id, ref.revision))
-                if item is None:
-                    raise ValueError(f"Case revision not found: {ref.case_id} r{ref.revision}")
-                if item.content.get("deleted"):
-                    raise ValueError(f"Case revision is deleted: {ref.case_id} r{ref.revision}")
-                assertions = item.content.get("assertions")
-                if not assertions:
-                    raise ValueError(f"Case revision has no assertions: {ref.case_id} r{ref.revision}")
-                cases.append(CasePlan(id=item.case_id, revision=item.revision, assertions=assertions))
+                cases.append(case_plan_for_revision(item, ref.case_id, ref.revision))
             is_offline_pytest = data.path.endswith(".py") and not cases
             is_e2e_pytest = data.path.endswith(".py") and bool(cases)
             if not is_offline_pytest and not cases:
@@ -532,12 +525,7 @@ class Repositories:
                             "from_revision": target.revision,
                             "to_revision": latest,
                         })
-                        target = Target(
-                            environment_id=target.environment_id,
-                            script_id=target.script_id,
-                            revision=latest,
-                            stage=target.stage,
-                        )
+                        target = target.model_copy(update={"revision": latest})
                 next_targets.append(target)
             ordered = self._ordered_targets(next_targets)
             self._validate_workflow_targets(
@@ -701,23 +689,24 @@ class Repositories:
                     for assertion in case.get("assertions", ()):
                         status = assertion["status"]
                         if status in ("passed", "failed"):
-                            key = (run["environment_id"], "assertion", case["id"], assertion["id"])
+                            key = (run["environment_id"], run["script_id"], "assertion", case["id"], assertion["id"])
                             record(key, summary["id"], status)
                 for test in result.get("pytest_tests", ()):
                     status = "passed" if test["status"] == "passed" else (
                         "unverified" if test["status"] == "skipped" else "failed"
                     )
                     if status != "unverified":
-                        key = (run["environment_id"], "pytest", test["name"], "")
+                        key = (run["environment_id"], run["script_id"], "pytest", test["name"], "")
                         record(key, summary["id"], status)
         flaky = []
-        for (environment_id, kind, name, detail), batch_statuses in observations.items():
+        for (environment_id, script_id, kind, name, detail), batch_statuses in observations.items():
             history = list(batch_statuses.items())
             flips = sum(left[1] != right[1] for left, right in zip(history, history[1:]))
             if flips < 2:
                 continue
             flaky.append({
                 "environment_id": environment_id,
+                "script_id": script_id,
                 "kind": kind,
                 "case_id": name if kind == "assertion" else None,
                 "assertion_id": detail if kind == "assertion" else None,
@@ -727,7 +716,8 @@ class Repositories:
                 "failures": sum(status == "failed" for _, status in history),
             })
         flaky.sort(key=lambda item: (-item["flips"], -item["failures"], item["environment_id"],
-                                     item["case_id"] or item["test_name"] or "", item["assertion_id"] or ""))
+                                     item["case_id"] or item["test_name"] or "", item["assertion_id"] or "",
+                                     item["script_id"]))
         return {
             "workflow_id": workflow_id,
             "batch_count": len(recent),
@@ -756,10 +746,7 @@ class Repositories:
                     or existing.workflow_source != source):
                 raise BatchConflict("Request ID already used for a different workflow dispatch")
             targets = [
-                Target(
-                    environment_id=run.environment_id, script_id=script.id,
-                    revision=script.revision, stage=link.stage or 1,
-                )
+                self._saved_target(run, script, link)
                 for run, script, link in self._batch_run_links(db, existing.id)
             ]
             fail_fast = bool(existing.fail_fast)
@@ -777,6 +764,12 @@ class Repositories:
             workflow_repository_active=repo.active, workflow_revision=workflow.revision,
             fail_fast=fail_fast, timeout_seconds=timeout_seconds, max_retries=max_retries,
         )
+
+    @staticmethod
+    def _saved_target(run, script, link):
+        return Target(environment_id=run.environment_id, script_id=script.id,
+                      revision=script.revision, stage=link.stage or 1,
+                      odoo_user_uid=link.odoo_user_uid, odoo_user_login=link.odoo_user_login)
 
     @staticmethod
     def _batch_run_links(db, batch_id):
@@ -839,13 +832,7 @@ class Repositories:
             original_binding, original_revision = next(iter(bindings), (None, None))
             if bindings and binding_id is not None and binding_id != original_binding:
                 raise BatchConflict("Rerun with the original check binding")
-            targets = [
-                Target(
-                    environment_id=run.environment_id, script_id=script.id,
-                    revision=script.revision, stage=link.stage or 1,
-                )
-                for run, script, link in runs
-            ]
+            targets = [self._saved_target(run, script, link) for run, script, link in runs]
             return self.batches._start(
                 db, username, targets, data.request_id, repo.environment_id,
                 binding_id=original_binding, expected_binding_revision=original_revision,

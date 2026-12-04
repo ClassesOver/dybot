@@ -1,14 +1,15 @@
-import type { ReactNode } from 'react'
+import { ScrollTable, SimpleEmpty, WorkbenchPanelHeader } from '../platform-ui'
+import { useState, type ReactNode } from 'react'
 import {
-  Alert, Button, Card, Empty, Space, Switch, Table, Tabs, Tooltip, Typography,
+  Alert, Button, Card, Drawer, Input, Space, Switch, Tabs, Tooltip, Typography,
 } from 'antd'
-import { CopyOutlined, FileTextOutlined, ReloadOutlined } from '@ant-design/icons'
+import { CopyOutlined, FileTextOutlined, HistoryOutlined, ReloadOutlined } from '@ant-design/icons'
 import { RunArtifacts, type TestbotApiRequest } from '../run-artifacts'
 import { RunLiveLogs, RunTimeline } from './run-panels'
 import {
-  CoverageBar, StatusPill, attemptOutcomeLabels, displayTestValue, executorLabels, issueInspectorTab, issueText,
+  CoverageBar, StatusPill, attemptOutcomeLabels, displayTestValue, executorLabels, formatRelativeTime, issueInspectorTab, issueText,
   statusPillTone, testResultLabels, testRunLabels,
-  type BatchDiff, type BatchDiffItem, type BatchTrace, type RunFilter, type TestBatch,
+  type BatchDiff, type BatchDiffItem, type BatchSummary, type BatchTrace, type RunFilter, type TestBatch,
   type TestRun, type TraceRun,
 } from './types'
 
@@ -21,8 +22,9 @@ function nonPassingFirst(a: { status: string }, b: { status: string }) {
 export function TestbotRunsView({
   batch, hasInFlightRuns, autoRefresh, onAutoRefreshChange,
   onSelectBatch, onRefreshBatch, busy,
+  recentBatches, recentBatchesLoading, recentBatchesError, hasMoreRecentBatches, onLoadMoreBatches,
   batchCoverage, trace, traceError, diagnosticSummary, conclusionBanner,
-  batchDiff, diffRows,
+  batchDiff, batchDiffError, diffRows,
   runFilter, onRunFilterChange, visibleTraceRuns,
   focusedRun, focusedTrace,
   inspectorTab, onInspectorTabChange, onlyAbnormalAssertions, onOnlyAbnormalAssertionsChange,
@@ -37,12 +39,18 @@ export function TestbotRunsView({
   onSelectBatch: (batchId: string) => void
   onRefreshBatch: (batchId: string) => void
   busy: boolean
+  recentBatches: BatchSummary[]
+  recentBatchesLoading: boolean
+  recentBatchesError?: string
+  hasMoreRecentBatches: boolean
+  onLoadMoreBatches: () => void
   batchCoverage: { passed: number; failed: number; unverified: number; pending: number; cancelled: number }
   trace?: BatchTrace
   traceError?: string
   diagnosticSummary: string
   conclusionBanner: ReactNode
   batchDiff?: BatchDiff
+  batchDiffError?: string
   diffRows: DiffRow[]
   runFilter: RunFilter
   onRunFilterChange: (filter: RunFilter) => void
@@ -62,6 +70,13 @@ export function TestbotRunsView({
   canAdmin: boolean
   onOpenAdminOps: () => void
 }) {
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [historyQuery, setHistoryQuery] = useState('')
+  const matchingHistory = recentBatches.filter(item => {
+    const query = historyQuery.trim().toLowerCase()
+    return !query || item.id.toLowerCase().includes(query)
+      || item.scripts.some(script => script.toLowerCase().includes(query))
+  })
   const batchConclusion = (() => {
     if (!batch) return null
     const allCancelledOrPassed = batchCoverage.cancelled > 0
@@ -92,11 +107,14 @@ export function TestbotRunsView({
     }
     return batch.runs.map(run => ({ runId: run.id, run, traceRun: undefined as TraceRun | undefined }))
   })()
+  const visibleCases = [...(focusedRun?.result?.cases ?? [])]
+    .filter(testCase => !onlyAbnormalAssertions || testCase.assertions.some(assertion => assertion.status !== 'passed'))
+    .sort((a, b) => Number(a.result === 'passed') - Number(b.result === 'passed'))
 
   return <section className="tb-runs-view" aria-label="运行记录">
     {/* 1. Unified Batch Header & Coverage Ribbon */}
     <div className="tb-panel">
-      <div className="tb-panel-head">
+      <WorkbenchPanelHeader>
         <div className="tb-panel-title">
           <span>测试执行追踪</span>
           {batch && <>
@@ -122,12 +140,46 @@ export function TestbotRunsView({
             </Space>
           </Tooltip>}
           {batch && <Button size="small" icon={<ReloadOutlined />} loading={busy} onClick={() => onRefreshBatch(batch.id)}>刷新</Button>}
+          <Button size="small" icon={<HistoryOutlined />} onClick={() => setHistoryOpen(true)}>历史执行</Button>
         </Space>
-      </div>
+      </WorkbenchPanelHeader>
+
+      <Drawer title="历史执行" open={historyOpen} onClose={() => setHistoryOpen(false)} width="min(760px, 100vw)">
+        <Input.Search
+          allowClear
+          placeholder="搜索已加载记录中的脚本或批次 ID"
+          value={historyQuery}
+          onChange={event => setHistoryQuery(event.target.value)}
+          style={{ marginBottom: 12 }}
+        />
+        {recentBatchesError && <Alert type="error" showIcon message={recentBatchesError} style={{ marginBottom: 12 }} />}
+        <ScrollTable<BatchSummary>
+          rowKey="id"
+          size="small"
+          dataSource={matchingHistory}
+          loading={recentBatchesLoading}
+          pagination={false}
+          locale={{ emptyText: <SimpleEmpty description="当前环境暂无执行记录" /> }}
+          columns={[
+            { title: '脚本', dataIndex: 'scripts', render: (scripts: string[]) => scripts.join('、') || '—' },
+            { title: '批次 ID', dataIndex: 'id', render: (id: string) => <Typography.Text code copyable={{ text: id }}>{id.slice(0, 12)}</Typography.Text> },
+            { title: '运行数', dataIndex: ['counts', 'runs'], width: 76 },
+            { title: '结论', dataIndex: 'conclusion', width: 100 },
+            { title: '时间', dataIndex: 'created_at', width: 130, render: (value: number) => formatRelativeTime(value) },
+            { title: '', key: 'open', width: 82, render: (_: unknown, row: BatchSummary) =>
+              <Button type="link" size="small" onClick={() => {
+                setHistoryOpen(false)
+                onSelectBatch(row.id)
+              }}>查看执行</Button> },
+          ]}
+          footer={() => hasMoreRecentBatches ? <Button type="link" loading={recentBatchesLoading}
+            onClick={onLoadMoreBatches}>加载更早记录</Button> : null}
+        />
+      </Drawer>
 
       {!batch ? (
         <div className="tb-panel-body" style={{ paddingBlock: 40 }}>
-          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
+          <SimpleEmpty
             description={busy ? '正在读取批次…' : '在顶部查找历史批次或发起新批次'} />
         </div>
       ) : <>
@@ -175,10 +227,10 @@ export function TestbotRunsView({
               onClick={() => onRunFilterChange(runFilter === 'passed' ? 'all' : 'passed')}>
               仅看通过 ({trace.summary.passed})
             </button>}
-            {trace.summary.issues > 0 && <button type="button" aria-pressed={runFilter === 'issues'}
+            {(trace.summary.issue_runs ?? trace.summary.issues) > 0 && <button type="button" aria-pressed={runFilter === 'issues'}
               className={`tb-filter-chip is-danger${runFilter === 'issues' ? ' is-active' : ''}`}
               onClick={() => onRunFilterChange(runFilter === 'issues' ? 'all' : 'issues')}>
-              待处理项 ({trace.summary.issues})
+              待处理运行 ({trace.summary.issue_runs ?? trace.summary.issues})
             </button>}
             {trace.summary.reconciling > 0 && <button type="button" aria-pressed={runFilter === 'reconciling'}
               className={`tb-filter-chip${runFilter === 'reconciling' ? ' is-active' : ''}`}
@@ -198,13 +250,15 @@ export function TestbotRunsView({
     </div>
 
     {/* 2. Optional Workflow Regression Diff */}
+    {batch?.workflow_id && batchDiffError && <Alert className="tb-run-comparison" type="error" showIcon
+      message="回归对比读取失败" description={batchDiffError} />}
     {batch?.workflow_id && batchDiff && (batchDiff.baseline_batch_id ? <details key={batch.id} className="tb-run-comparison"
       open={batchDiff.new_failures.length > 0 || undefined}>
       <summary>回归对比 · {diffRows.length ? `${diffRows.length} 项` : '无差异'}</summary>
       <Typography.Text type="secondary" copyable={{ text: batchDiff.baseline_batch_id }}>
         基线 {batchDiff.baseline_batch_id}
       </Typography.Text>
-      {diffRows.length > 0 && <Table size="small" scroll={{ x: 580 }} pagination={false} rowKey={item =>
+      {diffRows.length > 0 && <ScrollTable size="small" scroll={{ x: 580 }} pagination={false} rowKey={item =>
             `${item.category}:${item.environment_id}:${item.kind}:${item.case_id ?? item.test_name}:${item.assertion_id ?? ''}`
           } dataSource={diffRows} columns={[
             {
@@ -237,7 +291,9 @@ export function TestbotRunsView({
         </div>
         {runItems.length === 0 ? (
           <div style={{ padding: '36px 14px' }}>
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前筛选条件下无匹配运行" />
+            <SimpleEmpty description={runFilter === 'all' ? '当前批次暂无运行记录' : '当前筛选下没有匹配运行'}>
+              {runFilter !== 'all' && <Button size="small" onClick={() => onRunFilterChange('all')}>显示全部运行</Button>}
+            </SimpleEmpty>
           </div>
         ) : (
           <div className="tb-run-list">
@@ -326,7 +382,7 @@ export function TestbotRunsView({
         <div className="tb-ide-pane-head">
           <div className="tb-ide-pane-title">
             {focusedRun ? <>
-              <span>{focusedRun.script_id} · 运行结果</span>
+              <span>{focusedRun.script_id} · {environmentNames[focusedRun.environment_id] ?? focusedRun.environment_id}</span>
               <StatusPill tone={statusPillTone(focusedRun.result?.result ?? focusedRun.status, Boolean(focusedRun.result))}>
                 {testRunLabels[focusedRun.result?.result ?? focusedRun.status] ?? (focusedRun.result?.result ?? focusedRun.status)}
               </StatusPill>
@@ -336,7 +392,7 @@ export function TestbotRunsView({
 
         <div className="tb-run-detail-body">
           {!focusedRun ? (
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="选择左侧运行查看断言对比、统一时间线、实时日志与归档制品" />
+            <SimpleEmpty description="选择左侧运行查看断言对比、统一时间线、实时日志与归档制品" />
           ) : <>
             {focusedRun.status === 'reconciling' && <Alert type="warning" showIcon style={{ marginBottom: 14 }}
               message="目标数据库存在未决写入，当前运行处于待核对状态"
@@ -401,7 +457,7 @@ export function TestbotRunsView({
             {focusedTrace && focusedTrace.attempts.length > 0 && (
               <div style={{ marginBottom: 12 }}>
                 <div className="tb-spec-label">执行尝试记录 ({focusedTrace.attempts.length})</div>
-                <Table rowKey="attempt_id" size="small" pagination={false}
+                <ScrollTable rowKey="attempt_id" size="small" pagination={false}
                   dataSource={focusedTrace.attempts} columns={[
                     { title: '尝试', render: (_, a) => <span className="tb-rev-chip">{a.attempt_id.slice(0, 10)}</span> },
                     { title: '类型', dataIndex: 'kind', render: k => k === 'runner' ? 'Runner 领取' : k === 'write' ? '写入执行' : '—' },
@@ -419,7 +475,7 @@ export function TestbotRunsView({
               {
                 key: 'assertions',
                 label: `用例与单测 (${focusedRun.result?.pytest_tests?.length ?? (focusedRun.result?.cases.length ?? 0)})`,
-                children: focusedRun.result?.pytest_tests?.length ? <Table size="small"
+                children: focusedRun.result?.pytest_tests?.length ? <ScrollTable size="small"
                   dataSource={focusedRun.result.pytest_tests.map((item, index) => ({ ...item, key: index })).sort(nonPassingFirst)}
                   pagination={{ pageSize: 15, hideOnSinglePage: true }}
                   columns={[
@@ -438,12 +494,11 @@ export function TestbotRunsView({
                       <Typography.Text type="secondary" style={{ fontSize: 12 }}>仅看失败与缺证据断言</Typography.Text>
                       <Switch size="small" checked={onlyAbnormalAssertions} onChange={onOnlyAbnormalAssertionsChange} />
                     </Space>
-                    <Space direction="vertical" size={10} style={{ width: '100%' }}>
-                      {[...focusedRun.result.cases].sort((a, b) => Number(a.result === 'passed') - Number(b.result === 'passed')).map(testCase => {
-                        const assertions = onlyAbnormalAssertions
-                          ? testCase.assertions.filter(a => a.status !== 'passed')
-                          : [...testCase.assertions].sort(nonPassingFirst)
-                        if (onlyAbnormalAssertions && assertions.length === 0) return null
+                    {visibleCases.length === 0 ? <Typography.Text type="secondary">
+                      当前运行没有失败或缺证据断言。
+                    </Typography.Text> : <Space direction="vertical" size={10} style={{ width: '100%' }}>
+                      {visibleCases.map(testCase => {
+                        const assertions = [...testCase.assertions].sort(nonPassingFirst)
                         return <Card key={testCase.id} size="small"
                           title={<Space size={6}>
                             <Typography.Text strong>{testCase.id}</Typography.Text>
@@ -452,7 +507,8 @@ export function TestbotRunsView({
                           extra={<StatusPill tone={testCase.result === 'passed' ? 'passed' : testCase.result === 'business_failure' ? 'failed' : 'warn'}>
                             {testResultLabels[testCase.result] ?? testCase.result}
                           </StatusPill>}>
-                          <Table rowKey="id" size="small" pagination={false} dataSource={assertions} columns={[
+                          <ScrollTable rowKey="id" size="small" pagination={false} scroll={{ x: 760 }}
+                            dataSource={assertions} columns={[
                             { title: '断言', dataIndex: 'id', render: id => <Typography.Text code style={{ whiteSpace: 'nowrap' }}>{id}</Typography.Text> },
                             { title: '预期值', dataIndex: 'expected', render: v => <pre className="tb-code-box">{displayTestValue(v)}</pre> },
                             { title: '实际值', render: (_, a) => <pre className="tb-code-box">{a.evidence ? displayTestValue(a.actual) : '—'}</pre> },
@@ -470,7 +526,7 @@ export function TestbotRunsView({
                           ]} />
                         </Card>
                       })}
-                    </Space>
+                    </Space>}
                   </>,
               },
               {

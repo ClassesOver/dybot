@@ -4,9 +4,10 @@ from hashlib import sha256
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
-from sqlalchemy import ForeignKey, ForeignKeyConstraint, JSON, String, UniqueConstraint, select, update
+from sqlalchemy import ForeignKey, ForeignKeyConstraint, Index, JSON, String, UniqueConstraint, select, update
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from dybot.artifacts import MAX_ARTIFACT_BYTES, ArtifactIntegrityError, Blob
@@ -19,9 +20,16 @@ from dybot.plugin_management.workspace.backup import queue_backup
 
 class DataScope(Base):
     __tablename__ = "plugin_data_scopes"
+    __table_args__ = (Index("uq_plugin_data_scopes_environment_id", "environment_id", unique=True),)
     id: Mapped[str] = mapped_column(String(80), primary_key=True)
     project: Mapped[str] = mapped_column(String(80))
     environment_id: Mapped[str] = mapped_column(ForeignKey("environments.id"))
+
+
+def lock_data_scope(db: Session, scope_id: str):
+    return db.scalar(update(DataScope).where(DataScope.id == scope_id).values(
+        project=DataScope.project,
+    ).returning(DataScope))
 
 
 class ScopeMember(Base):
@@ -86,23 +94,37 @@ class AnswerConflict(ValueError):
     pass
 
 
+class ScopeRegistrationConflict(ValueError):
+    pass
+
+
 class ResearchAnswers:
     def __init__(self, engine):
         self.engine = engine
         self.insert = {"postgresql": postgres_insert, "sqlite": sqlite_insert}[engine.dialect.name]
 
-    def register_scope(self, scope_id, project, environment_id):
+    def register_scope(self, scope_id, project, environment_id, *, owner=None):
         keys.validate_python(scope_id)
         keys.validate_python(project)
-        with Session(self.engine) as db, db.begin():
-            if db.get(Environment, environment_id) is None or db.get(DataScope, scope_id) is not None:
-                raise ValueError("Unknown environment or scope already registered")
-            db.add(DataScope(id=scope_id, project=project, environment_id=environment_id))
+        try:
+            with Session(self.engine) as db, db.begin():
+                if db.get(Environment, environment_id) is None:
+                    raise ValueError("Unknown environment")
+                db.add(DataScope(id=scope_id, project=project, environment_id=environment_id))
+                if owner and db.get(EnvironmentGrant, (owner, environment_id)) is not None:
+                    db.flush()
+                    db.add(ScopeMember(scope_id=scope_id, username=owner, can_write=True, can_restore=False))
+        except IntegrityError as exc:
+            raise ScopeRegistrationConflict("Environment or project scope already registered") from exc
 
     def scope_environment(self, username, scope_id):
         with Session(self.engine) as db:
             scope = self._access(db, scope_id, username, None)
             return scope.environment_id if scope is not None else None
+
+    def scope_for_environment(self, username, environment_id):
+        scopes = self.list_scopes(username, environment_id)
+        return scopes[0]["scope_id"] if len(scopes) == 1 else None
 
     def list_scopes(self, username, environment_id=None, *, scope_id=None):
         with Session(self.engine) as db:
@@ -133,9 +155,7 @@ class ResearchAnswers:
         if can_restore and not can_write:
             raise ValueError("Restore permission requires write access")
         with Session(self.engine) as db, db.begin():
-            scope = db.scalar(update(DataScope).where(DataScope.id == scope_id).values(
-                project=DataScope.project,
-            ).returning(DataScope))
+            scope = lock_data_scope(db, scope_id)
             if scope is None or db.get(EnvironmentGrant, (username, scope.environment_id)) is None:
                 raise ValueError("Scope and environment grant required")
             permissions = {"can_write": can_write, "can_restore": can_restore}

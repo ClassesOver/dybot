@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from typing import Literal
 from uuid import uuid4
 
+from cryptography.fernet import InvalidToken
 from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -68,7 +69,8 @@ def _delete_environment_dependents(db: Session, table, values: dict, deleted: se
                     dict((column.name, value) for column, value in zip(child.primary_key.columns, row))
                     for row in rows
                 )]
-                db.execute(delete(child).where(or_(*row_conditions)))
+                for start in range(0, len(row_conditions), 200):
+                    db.execute(delete(child).where(or_(*row_conditions[start:start + 200])))
 
 
 def _is_check_run_clause():
@@ -373,6 +375,7 @@ class EnvironmentManagement:
             environment = db.get(Environment, identifier, with_for_update=True)
             if environment is None:
                 raise EnvironmentNotFound
+            old_login = environment.login
             revoke_tokens = (not data["active"] or environment.url != data["url"]
                              or environment.database != data["database"])
             for key, value in data.items():
@@ -382,6 +385,12 @@ class EnvironmentManagement:
                         environment.password_ref = ""
                     continue
                 setattr(environment, key, value)
+            if environment.login != old_login:
+                default_role = db.get(EnvironmentRole, (identifier, "default"))
+                if (default_role is not None
+                        and default_role.password_ref == ENVIRONMENT_PASSWORD_REF
+                        and default_role.login == old_login):
+                    default_role.login = environment.login
             if revoke_tokens:
                 db.flush()
                 db.execute(delete(Credential).where(
@@ -473,7 +482,20 @@ class EnvironmentManagement:
             if env is None:
                 raise EnvironmentNotFound
             url, database, login = env.url, env.database, env.login
-            password = decrypt_environment_password(env.password_ciphertext) if env.password_ciphertext else ""
+            ciphertext = env.password_ciphertext
+        if ciphertext:
+            try:
+                password = decrypt_environment_password(ciphertext)
+            except (RuntimeError, InvalidToken):
+                return {
+                    "ok": False,
+                    "code": "invalid_credentials",
+                    "uid": None,
+                    "password_configured": True,
+                    "latency_ms": 0,
+                }
+        else:
+            password = ""
         return self.probe_connection(url=url, database=database, login=login, password=password)
 
     def list_users(self) -> list[dict]:

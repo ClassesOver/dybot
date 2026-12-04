@@ -2218,6 +2218,9 @@ class Batches:
         if not completion.cleanup_ok:
             raise BatchConflict("Confirm cleanup before closing reconciliation")
         with Session(self.engine) as db, db.begin():
+            owning_batch_id = db.scalar(select(BatchRun.batch_id).where(BatchRun.run_id == run_id))
+            if owning_batch_id is not None:
+                db.scalar(select(Batch.id).where(Batch.id == owning_batch_id).with_for_update())
             run = db.scalar(update(Run).where(
                 Run.id == run_id, Run.status == "reconciling",
             ).values(status="finished").returning(Run))
@@ -2231,10 +2234,10 @@ class Batches:
                 WriteAttempt.token_digest == sha256(token.encode()).hexdigest(),
             ))
             attempt_id = attempt.id if attempt is not None else None
-            rpc = self._record_rpc_calls(db, run_id, attempt_id, rpc_calls)
-            result = self._archive(db, run, link, script, completion, attempt_id=attempt_id, rpc=rpc)
             db.delete(slot)
-            return result
+            self._record_event(db, run_id, "physical_database_claim_released", attempt_id=attempt_id)
+            rpc = self._record_rpc_calls(db, run_id, attempt_id, rpc_calls)
+            return self._archive(db, run, link, script, completion, attempt_id=attempt_id, rpc=rpc)
 
     def sweep_expired_leases(self, now: int | None = None) -> dict[str, int]:
         current = int(time()) if now is None else int(now)

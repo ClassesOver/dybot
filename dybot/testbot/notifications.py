@@ -116,6 +116,8 @@ def assert_safe_webhook_destination(url: str, *, resolver=None) -> None:
 
     def _check_ip(ip_str: str):
         addr = ipaddress.ip_address(ip_str)
+        if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+            addr = addr.ipv4_mapped
         if addr.is_loopback or addr.is_link_local or addr.is_multicast or addr.is_unspecified or addr.is_reserved:
             raise ValueError("Webhook target resolves to a blocked network address")
         if addr.is_private and not allow_private:
@@ -193,6 +195,9 @@ def _deliver_with_retries(
             error_message = f"HTTP {http_status}"
             if http_status not in RETRYABLE_STATUS or attempt >= max_attempts:
                 break
+        except ValueError as exc:
+            error_message = f"{type(exc).__name__}: {str(exc)}"[:240]
+            break
         except Exception as exc:
             error_message = f"{type(exc).__name__}: {str(exc)}"[:240]
             if attempt >= max_attempts:
@@ -234,7 +239,10 @@ def notify_workflow_batch_if_needed(engine, batch_id: str, *, sender=None, async
     send = sender or default_webhook_sender
     with Session(engine) as db, db.begin():
         batch = db.get(Batch, batch_id)
-        if batch is None or batch.workflow_id is None or batch.notified_conclusion is not None:
+        if batch is None or batch.workflow_id is None:
+            return None
+        previous_notified = batch.notified_conclusion
+        if previous_notified is not None and previous_notified != "workflow_reconciling":
             return None
         workflow = db.get(TestWorkflow, batch.workflow_id)
         if workflow is None or not workflow.webhook_url:
@@ -276,10 +284,17 @@ def notify_workflow_batch_if_needed(engine, batch_id: str, *, sender=None, async
                 prev_conclusion, _, _ = _batch_conclusion(prev_runs)
                 if prev_conclusion == "not_passed":
                     event = "workflow_recovered"
+        if previous_notified == "workflow_reconciling" and event == "workflow_reconciling":
+            return None
         marker = event or "skipped"
+        expected_prev = (
+            Batch.notified_conclusion.is_(None)
+            if previous_notified is None
+            else Batch.notified_conclusion == previous_notified
+        )
         claimed = db.scalar(
             update(Batch)
-            .where(Batch.id == batch.id, Batch.notified_conclusion.is_(None))
+            .where(Batch.id == batch.id, expected_prev)
             .values(notified_conclusion=marker)
             .returning(Batch.id)
         )

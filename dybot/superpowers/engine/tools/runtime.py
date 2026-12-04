@@ -65,29 +65,28 @@ def odoo_errors(rpc_message=None):
 
 
 odoo_lock = RLock()
-_odoo_cached = None
+_odoo_cached: ContextVar[tuple | None] = ContextVar("dy_request_odoo_client", default=None)
 
 
 def clear_odoo_client():
-    global _odoo_cached
-    with odoo_lock:
-        if _odoo_cached is not None:
-            try:
-                _odoo_cached[2].close()
-            except Exception:
-                pass
-            _odoo_cached = None
+    cached = _odoo_cached.get()
+    if cached is not None:
+        try:
+            cached[2].close()
+        except Exception:
+            pass
+        _odoo_cached.set(None)
 
 
 def odoo_client(workspace):
-    global _odoo_cached
     settings = OdooSettings.from_environment()
     key = (Path(workspace).resolve(), settings)
-    with odoo_lock:
-        if _odoo_cached is None or _odoo_cached[:2] != key:
-            clear_odoo_client()
-            _odoo_cached = (*key, OdooReadClient(settings))
-        return _odoo_cached[2]
+    cached = _odoo_cached.get()
+    if cached is None or cached[:2] != key:
+        clear_odoo_client()
+        cached = (*key, OdooReadClient(settings))
+        _odoo_cached.set(cached)
+    return cached[2]
 
 
 @contextmanager

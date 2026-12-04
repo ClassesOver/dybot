@@ -151,27 +151,35 @@ def verified_odoo_session(context, environment, *, login=None, password=None, se
     uid = authenticated.get("uid")
     if type(uid) is not int or uid < 1:
         raise CheckError("browser_session_authentication_failed")
-    expected_login = login
-    if selected_odoo_user is not None:
-        selected_uid = selected_odoo_user["id"]
-        selected_login = selected_odoo_user["login"]
-        wizard_ids = _web_dataset_call(context, base + "/web/dataset/call_kw",
-                                       "dy.switch.user", "create", [[{"user_id": selected_uid}]])
-        if not isinstance(wizard_ids, (list, tuple)) or len(wizard_ids) != 1:
-            raise CheckError("odoo_user_switch_failed")
-        _web_dataset_call(context, base + "/web/dataset/call_kw",
-                          "dy.switch.user", "confirm", [[wizard_ids[0]]])
-        uid = selected_uid
-        expected_login = selected_login
-    session = _web_session(context, base + "/web/session/get_session_info", {})
-    _check_identity(session, environment.database, uid, login=expected_login)
-    execute = lambda model, method, args, kwargs=None: _web_dataset_call(
-        context, base + "/web/dataset/call_kw", model, method, args, kwargs,
-    )
+    failed = False
     try:
+        expected_login = login
+        if selected_odoo_user is not None:
+            selected_uid = selected_odoo_user["id"]
+            selected_login = selected_odoo_user["login"]
+            wizard_ids = _web_dataset_call(context, base + "/web/dataset/call_kw",
+                                           "dy.switch.user", "create", [[{"user_id": selected_uid}]])
+            if not isinstance(wizard_ids, (list, tuple)) or len(wizard_ids) != 1:
+                raise CheckError("odoo_user_switch_failed")
+            _web_dataset_call(context, base + "/web/dataset/call_kw",
+                              "dy.switch.user", "confirm", [[wizard_ids[0]]])
+            uid = selected_uid
+            expected_login = selected_login
+        session = _web_session(context, base + "/web/session/get_session_info", {})
+        _check_identity(session, environment.database, uid, login=expected_login)
+        execute = lambda model, method, args, kwargs=None: _web_dataset_call(
+            context, base + "/web/dataset/call_kw", model, method, args, kwargs,
+        )
         yield uid, execute
+    except BaseException:
+        failed = True
+        raise
     finally:
-        _destroy_web_session(context, base + "/web/session/destroy")
+        try:
+            _destroy_web_session(context, base + "/web/session/destroy")
+        except Exception:
+            if not failed:
+                raise
 
 
 @contextmanager
@@ -199,21 +207,29 @@ def verified_odoo_page(browser, environment, *, role_login=None, password=None, 
             session = _web_session(context, base + "/web/session/authenticate", {
                 "db": environment.database, "login": role_login, "password": password,
             })
-            _check_identity(session, environment.database, uid, company_id)
-            page = context.new_page()
-            page.goto(base + "/web", timeout=15000)
-            target = urlsplit(base)
-            actual = urlsplit(page.url)
-            if (actual.scheme, actual.netloc, actual.path.rstrip("/")) != (
-                target.scheme, target.netloc, target.path + "/web",
-            ):
-                raise CheckError("browser_route_mismatch")
-            session = _web_session(context, base + "/web/session/get_session_info", {})
-            _check_identity(session, environment.database, uid, company_id)
+            failed = False
             try:
+                _check_identity(session, environment.database, uid, company_id)
+                page = context.new_page()
+                page.goto(base + "/web", timeout=15000)
+                target = urlsplit(base)
+                actual = urlsplit(page.url)
+                if (actual.scheme, actual.netloc, actual.path.rstrip("/")) != (
+                    target.scheme, target.netloc, target.path + "/web",
+                ):
+                    raise CheckError("browser_route_mismatch")
+                session = _web_session(context, base + "/web/session/get_session_info", {})
+                _check_identity(session, environment.database, uid, company_id)
                 yield page
+            except BaseException:
+                failed = True
+                raise
             finally:
-                _destroy_web_session(context, base + "/web/session/destroy")
+                try:
+                    _destroy_web_session(context, base + "/web/session/destroy")
+                except Exception:
+                    if not failed:
+                        raise
             return
         with verified_odoo_session(
             context, environment, login=role_login, password=password,

@@ -26,11 +26,13 @@ class EnvironmentTokenRequest(BaseModel):
 def register_session_routes(app: FastAPI, *, store, web_user, web_write):
     login_limit = int(os.getenv("DYBOT_LOGIN_RATE_LIMIT", "30"))
     login_limiter = SlidingWindowLimiter(max_calls=max(1, login_limit), window_seconds=60.0)
+    ip_login_limiter = SlidingWindowLimiter(max_calls=max(10, login_limit * 3), window_seconds=60.0)
     secure_cookie = os.getenv("DYBOT_INSECURE_COOKIE", "").strip() not in ("1", "true", "yes")
 
     @app.post("/api/session")
     def login(data: Login, request: Request, response: Response):
         client_host = request.client.host if request.client else "unknown"
+        ip_login_limiter.enforce(client_host, detail="Too many sign-in attempts; please retry later")
         login_limiter.enforce(f"{client_host}:{data.username}", detail="Too many sign-in attempts; please retry later")
         if not store.authenticate(data.username, data.password):
             raise HTTPException(401, "Invalid credentials")

@@ -129,11 +129,14 @@ export function Testbot({ session, environments, request }: {
     if (id === activeEnvironmentId) return
     updateBatchUrl()
     setActiveEnvironmentId(id)
+    casesRequestId.current += 1
+    recentBatchesRequestId.current += 1
     setCases([])
     setBatch(undefined)
     setTrace(undefined)
     setTraceError(undefined)
     setBatchDiff(undefined)
+    setBatchDiffError(undefined)
     setFocusedRunId(undefined)
     setStagedTargets([])
     setPending(undefined)
@@ -280,14 +283,15 @@ export function Testbot({ session, environments, request }: {
   const hasInFlightRuns = Boolean(batch?.runs.some(
     run => ['test_staged', 'test_queued', 'test_running', 'test_cancelling', 'awaiting_results'].includes(run.status),
   ))
+  const pollingBatchId = batch?.id
   useEffect(() => {
-    if (!batch || !hasInFlightRuns || !autoRefresh) return
+    if (!pollingBatchId || !hasInFlightRuns || !autoRefresh) return
     const controller = new AbortController()
     let polling = false
     const timer = window.setInterval(() => {
       if (polling) return
       polling = true
-      request<TestBatch>('/test-batches/' + encodeURIComponent(batch.id), { signal: controller.signal })
+      request<TestBatch>('/test-batches/' + encodeURIComponent(pollingBatchId), { signal: controller.signal })
         .then(next => {
           if (controller.signal.aborted) return
           setBatch(next)
@@ -298,7 +302,7 @@ export function Testbot({ session, environments, request }: {
         .finally(() => { polling = false })
     }, 2500)
     return () => { controller.abort(); window.clearInterval(timer) }
-  }, [autoRefresh, batch, hasInFlightRuns, request])
+  }, [autoRefresh, hasInFlightRuns, pollingBatchId, request])
 
   async function start(targets: TestTarget[]) {
     if (!activeEnvironmentId || targets.some(target => target.environment_id !== activeEnvironmentId)) {

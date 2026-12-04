@@ -27,8 +27,11 @@ class SlidingWindowLimiter:
                 for k in stale:
                     del self._buckets[k]
                 if len(self._buckets) >= self.max_keys:
-                    oldest_key = next(iter(self._buckets))
-                    del self._buckets[oldest_key]
+                    evict_key = min(
+                        self._buckets.items(),
+                        key=lambda item: (len(item[1]), item[1][-1] if item[1] else 0.0),
+                    )[0]
+                    del self._buckets[evict_key]
             bucket = self._buckets.setdefault(key, deque())
             while bucket and bucket[0] <= cutoff:
                 bucket.popleft()

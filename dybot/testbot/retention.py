@@ -17,6 +17,12 @@ from dybot.testbot.batches import (
 from dybot.testbot.replica_records import ReplicaJob
 
 
+def _chunks(values, size: int = 500):
+    items = list(values)
+    for start in range(0, len(items), size):
+        yield items[start:start + size]
+
+
 def _plan(db, cutoff, keep_min_batches, *, lock=False):
     statement = select(Batch, Run).join(BatchRun, BatchRun.batch_id == Batch.id).join(
         Run, Run.id == BatchRun.run_id,
@@ -33,7 +39,9 @@ def _plan(db, cutoff, keep_min_batches, *, lock=False):
 
     referenced_batches = set(db.scalars(select(Batch.rerun_of).where(Batch.rerun_of.is_not(None))))
     run_ids = {run.id for entry in grouped.values() for run in entry["runs"]}
-    referenced_runs = set(db.scalars(select(TraceSource.run_id).where(TraceSource.run_id.in_(run_ids)))) if run_ids else set()
+    referenced_runs = set()
+    for batch_chunk in _chunks(run_ids):
+        referenced_runs.update(db.scalars(select(TraceSource.run_id).where(TraceSource.run_id.in_(batch_chunk))))
 
     scopes = defaultdict(list)
     for batch_id, entry in grouped.items():
@@ -98,27 +106,29 @@ def prune_history(engine, *, keep_days=90, keep_min_batches=20, dry_run=True, no
         candidates, protected = _plan(db, cutoff, keep_min_batches, lock=True)
         batch_ids = [item["batch_id"] for item in candidates]
         run_ids = [run_id for item in candidates for run_id in item["run_ids"]]
-        artifact_rows = db.execute(select(Artifact.id, Artifact.sha256).where(
-            Artifact.run_id.in_(run_ids),
-        )).all() if run_ids else []
+        artifact_rows = []
+        for run_chunk in _chunks(run_ids):
+            artifact_rows.extend(db.execute(select(Artifact.id, Artifact.sha256).where(
+                Artifact.run_id.in_(run_chunk),
+            )).all())
         artifact_hashes = {sha256 for _, sha256 in artifact_rows}
 
         for model in (WriteSlot, WriteAttempt, ReplicaJob, TestRunLogChunk, TestRunEvent, Artifact, BatchRun):
-            if run_ids:
-                db.execute(delete(model).where(model.run_id.in_(run_ids)))
-        if batch_ids:
-            db.execute(delete(TestWebhookDelivery).where(TestWebhookDelivery.batch_id.in_(batch_ids)))
-        if run_ids:
-            db.execute(delete(Run).where(Run.id.in_(run_ids)))
+            for run_chunk in _chunks(run_ids):
+                db.execute(delete(model).where(model.run_id.in_(run_chunk)))
+        for batch_chunk in _chunks(batch_ids):
+            db.execute(delete(TestWebhookDelivery).where(TestWebhookDelivery.batch_id.in_(batch_chunk)))
+        for run_chunk in _chunks(run_ids):
+            db.execute(delete(Run).where(Run.id.in_(run_chunk)))
         entries = {item["batch_id"]: item for item in candidates}
         for batch_id in sorted(batch_ids, key=lambda item: entries[item]["created_at"], reverse=True):
             db.execute(delete(Batch).where(Batch.id == batch_id))
-        if artifact_hashes:
+        for hash_chunk in _chunks(sorted(artifact_hashes)):
             # Wait for concurrent foreign-key references before checking which blobs are unused.
-            db.scalars(select(Blob.sha256).where(Blob.sha256.in_(artifact_hashes))
+            db.scalars(select(Blob.sha256).where(Blob.sha256.in_(hash_chunk))
                        .order_by(Blob.sha256).with_for_update()).all()
             db.execute(delete(Blob).where(
-                Blob.sha256.in_(artifact_hashes),
+                Blob.sha256.in_(hash_chunk),
                 ~select(Artifact.id).where(Artifact.sha256 == Blob.sha256).exists(),
                 ~select(ScopeArtifact.id).where(ScopeArtifact.sha256 == Blob.sha256).exists(),
             ))

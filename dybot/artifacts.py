@@ -8,7 +8,7 @@ from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from dybot.runtime.store import Base, EnvironmentGrant, Run, run_visible_to
+from dybot.runtime.store import Base, EnvironmentGrant, Run, User, run_visible_to
 
 MAX_ARTIFACT_BYTES = 8 * 1024 * 1024
 MAX_ARTIFACT_TAIL_BYTES = 256 * 1024
@@ -81,8 +81,10 @@ class ArtifactService:
             statement = (
                 select(Run.id, Artifact)
                 .join(EnvironmentGrant, EnvironmentGrant.environment_id == Run.environment_id)
+                .join(User, User.username == EnvironmentGrant.username)
                 .outerjoin(Artifact, Artifact.run_id == Run.id)
-                .where(Run.id == run_id, EnvironmentGrant.username == username, run_visible_to(username))
+                .where(Run.id == run_id, EnvironmentGrant.username == username,
+                       User.active.is_(True), run_visible_to(username))
                 .order_by(Artifact.name)
             )
             if environment_id is not None:
@@ -98,8 +100,10 @@ class ArtifactService:
                 select(Artifact, Blob.content)
                 .join(Run, Run.id == Artifact.run_id)
                 .join(EnvironmentGrant, EnvironmentGrant.environment_id == Run.environment_id)
+                .join(User, User.username == EnvironmentGrant.username)
                 .join(Blob, Blob.sha256 == Artifact.sha256)
-                .where(Artifact.id == artifact_id, EnvironmentGrant.username == username, run_visible_to(username))
+                .where(Artifact.id == artifact_id, EnvironmentGrant.username == username,
+                       User.active.is_(True), run_visible_to(username))
             )
             if environment_id is not None:
                 statement = statement.where(Run.environment_id == environment_id)

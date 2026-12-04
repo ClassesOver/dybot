@@ -122,4 +122,17 @@ class ArtifactService:
         if item is None:
             return None
         metadata, content = item
-        return metadata, content[-limit:]
+        if len(content) <= limit:
+            return metadata, content
+        tail = content[-limit:]
+        offset = 0
+        while offset < min(3, len(tail)) and 0x80 <= tail[offset] < 0xC0:
+            offset += 1
+        if offset:
+            try:
+                tail[offset:].decode("utf-8")
+            except UnicodeDecodeError:
+                pass
+            else:
+                tail = tail[offset:]
+        return metadata, tail

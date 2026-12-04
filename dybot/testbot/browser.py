@@ -7,6 +7,8 @@ from contextlib import contextmanager
 from threading import Event, Thread
 from urllib.parse import urlsplit
 
+from cryptography.fernet import InvalidToken
+
 from dybot.runtime.runner import CheckError, RPC_ERRORS, odoo_base_url, odoo_rpc
 from dybot.runtime.store import ENVIRONMENT_PASSWORD_REF, decrypt_environment_password
 from dybot.testbot.batches import WRITE_LEASE_SECONDS
@@ -169,7 +171,10 @@ def verified_odoo_session(context, environment, *, login=None, password=None, se
     password = password or getattr(environment, "password", None)
     password_ciphertext = getattr(environment, "password_ciphertext", None)
     if not password and login == environment.login and password_ciphertext:
-        password = decrypt_environment_password(password_ciphertext)
+        try:
+            password = decrypt_environment_password(password_ciphertext)
+        except (RuntimeError, InvalidToken) as exc:
+            raise CheckError("invalid_environment_credentials") from exc
     if not password and login == environment.login:
         password = os.environ.get("DYBOT_E2E_ENV_PASSWORD")
     if not password:
@@ -188,11 +193,13 @@ def verified_odoo_session(context, environment, *, login=None, password=None, se
             selected_uid = selected_odoo_user["id"]
             selected_login = selected_odoo_user["login"]
             wizard_ids = _web_dataset_call(context, base + "/web/dataset/call_kw",
-                                           "dy.switch.user", "create", [[{"user_id": selected_uid}]])
+                                           "dy.switch.user", "create", [[{"user_id": selected_uid}]],
+                                           observe=observe, trace=trace)
             if not isinstance(wizard_ids, (list, tuple)) or len(wizard_ids) != 1:
                 raise CheckError("odoo_user_switch_failed")
             _web_dataset_call(context, base + "/web/dataset/call_kw",
-                              "dy.switch.user", "confirm", [[wizard_ids[0]]])
+                              "dy.switch.user", "confirm", [[wizard_ids[0]]],
+                              observe=observe, trace=trace)
             uid = selected_uid
             expected_login = selected_login
         session = _web_session(context, base + "/web/session/get_session_info", {})

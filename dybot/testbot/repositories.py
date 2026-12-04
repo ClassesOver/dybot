@@ -620,7 +620,11 @@ class Repositories:
                     continue
                 steps = ((current - slot) // interval) + 1
                 workflow.next_run_at = slot + steps * interval
-                if not repo.active or self._repository(db, workflow.username, repo.id, None) is None:
+                try:
+                    authorized_repo = self._repository(db, workflow.username, repo.id, None, write=True) if repo.active else None
+                except PermissionError:
+                    authorized_repo = None
+                if authorized_repo is None:
                     logger.warning("Skipping scheduled workflow %s: repository inactive or unauthorized", workflow.id)
                     continue
                 in_flight = db.scalar(
@@ -789,7 +793,7 @@ class Repositories:
     def cancel(self, username, workflow_id, batch_id, bound=None):
         with Session(self.engine) as db, db.begin():
             _, repo = self._workflow(db, username, workflow_id, bound, lock=True)
-            batch = db.get(Batch, batch_id)
+            batch = db.get(Batch, batch_id, with_for_update=True)
             if repo is None or batch is None or batch.workflow_id != workflow_id:
                 return None
             if batch.username != username:

@@ -99,7 +99,7 @@ class TraceStore:
                 headers={"Authorization": f"Bearer {self.token}"},
                 json={"trace_id": trace_id, "event": event}, timeout=10,
             )
-            return response.is_success
+            return response.ok
         except requests.RequestException:
             return False
 
@@ -196,17 +196,25 @@ def execute_tool(name: str, arguments: object, workspace: Path) -> tuple[object,
     store = TraceStore(workspace)
     span_id = uuid.uuid4().hex
     started_at = time.monotonic()
-    append_trace(store, trace_id, {"event": "tool.start", "tool": name,
-                                   "status": "running", "span_id": span_id})
+    status = "error"
+    base_trace = {"trace_context": trace_context} if trace_context else {}
+
+    def record(payload: dict):
+        try:
+            append_trace(store, trace_id, {**base_trace, **payload})
+        except Exception:
+            pass
+
+    record({"event": "tool.start", "tool": name, "status": "running", "span_id": span_id})
     try:
         if name == "dy_memory_read":
             memory_name = arguments.get("name")
             if memory_name not in MEMORY_FILES:
                 raise ValueError("unsupported memory file")
             result = WorkspaceMemory(workspace).read(memory_name)
-            append_trace(store, trace_id, {"event": "memory.read", "tool": name, "status": "ok",
-                                           "operation": "read", "memory_file": memory_name,
-                                           "content_bytes": len(result.encode("utf-8")), "span_id": span_id})
+            record({"event": "memory.read", "tool": name, "status": "ok",
+                    "operation": "read", "memory_file": memory_name,
+                    "content_bytes": len(result.encode("utf-8")), "span_id": span_id})
         elif name == "dy_memory_write":
             memory_name = arguments.get("name")
             if memory_name not in WRITABLE_MEMORY_FILES or arguments.get("confirmed") is not True:
@@ -218,9 +226,9 @@ def execute_tool(name: str, arguments: object, workspace: Path) -> tuple[object,
                 memory_name, content, confirmed=True, expected_content=arguments.get("expected_content"),
             )
             result = {"written": True, "name": path.name}
-            append_trace(store, trace_id, {"event": "memory.write", "tool": name, "status": "ok",
-                                           "operation": "write", "memory_file": path.name,
-                                           "content_bytes": len(content.encode("utf-8")), "span_id": span_id})
+            record({"event": "memory.write", "tool": name, "status": "ok",
+                    "operation": "write", "memory_file": path.name,
+                    "content_bytes": len(content.encode("utf-8")), "span_id": span_id})
         else:
             query = arguments.get("query")
             if not isinstance(query, str) or not query.strip() or query.strip().startswith("-"):
@@ -228,29 +236,29 @@ def execute_tool(name: str, arguments: object, workspace: Path) -> tuple[object,
             module = trace_context.get("module")
             result = BasicMemoryAdapter(workspace).search(query.strip(), module=module)
             rows = result.get("results")
-            append_trace(store, trace_id, {"event": "memory.search", "tool": name,
-                                           "operation": "search", "status": "ok" if result.get("available") else "fallback",
-                                           "backend": result.get("backend"),
-                                           "result_count": len(rows) if isinstance(rows, list) else 0,
-                                           "has_more": bool(result.get("has_more", False)), "span_id": span_id})
+            record({"event": "memory.search", "tool": name,
+                    "operation": "search", "status": "ok" if result.get("available") else "fallback",
+                    "backend": result.get("backend"),
+                    "result_count": len(rows) if isinstance(rows, list) else 0,
+                    "has_more": bool(result.get("has_more", False)), "span_id": span_id})
         status = "ok"
         return result, None
     except (ValueError, PermissionError, TypeError, OSError) as exc:
         status = "error"
-        append_trace(store, trace_id, {"event": "tool.error", "tool": name, "status": "error",
-                                       "error_type": type(exc).__name__, "error_code": -32602,
-                                       "span_id": span_id})
+        record({"event": "tool.error", "tool": name, "status": "error",
+                "error_type": type(exc).__name__, "error_code": -32602,
+                "span_id": span_id})
         return None, {"code": -32602, "message": str(exc)}
     except Exception as exc:
         status = "error"
-        append_trace(store, trace_id, {"event": "tool.error", "tool": name, "status": "error",
-                                       "error_type": type(exc).__name__, "error_code": -32603,
-                                       "span_id": span_id})
+        record({"event": "tool.error", "tool": name, "status": "error",
+                "error_type": type(exc).__name__, "error_code": -32603,
+                "span_id": span_id})
         return None, {"code": -32603, "message": "tool execution failed"}
     finally:
-        append_trace(store, trace_id, {"event": "tool.end", "tool": name, "status": status,
-                                       "duration_ms": round((time.monotonic() - started_at) * 1000, 2),
-                                       "span_id": span_id})
+        record({"event": "tool.end", "tool": name, "status": status,
+                "duration_ms": round((time.monotonic() - started_at) * 1000, 2),
+                "span_id": span_id})
 
 
 def _mcp_result(value: object) -> dict:
@@ -338,7 +346,7 @@ def run_mcp(workspace: Path | None) -> None:
     def list_tool_result():
         result = types.ListToolsResult(tools=[types.Tool.model_validate({"name": name, "description": spec[0], "inputSchema": spec[1]})
                                              for name, spec in enabled_tools()])
-        _startup_log('tools_listed', '??????????????????', tool_count=len(result.tools))
+        _startup_log('tools_listed', '已返回本地工作区记忆工具列表', tool_count=len(result.tools))
         return result
 
     async def list_tools(context, params):

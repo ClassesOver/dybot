@@ -327,6 +327,7 @@ def odoo_rpc(request):
             stack.callback(context.close)
             return stack.enter_context(verified_odoo_session(
                 context, env, selected_odoo_user=selected,
+                observe=_append_rpc, trace=trace,
             ))
 
         yield connect

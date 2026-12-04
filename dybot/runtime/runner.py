@@ -13,6 +13,7 @@ from itertools import count
 from threading import Event, Lock, Thread
 from urllib.parse import urlsplit
 
+from cryptography.fernet import InvalidToken
 import httpx
 
 from dybot.tools.mcp_collection import MCPCollections
@@ -57,7 +58,10 @@ def odoo_rpc(environment, *, login, password=None, retry=True, observe=None, tra
     if password is None and login == getattr(environment, "login", None):
         password = getattr(environment, "password", None)
         if password is None and getattr(environment, "password_ciphertext", None):
-            password = decrypt_environment_password(environment.password_ciphertext)
+            try:
+                password = decrypt_environment_password(environment.password_ciphertext)
+            except (RuntimeError, InvalidToken) as exc:
+                raise CheckError("invalid_environment_credentials") from exc
     if not password:
         raise CheckError("missing_credentials")
     request_ids = count(1)
@@ -309,7 +313,7 @@ def run_odoo_e2e_pytest_once(store, *, runner_id=None, sweep_cancellations=True)
                 extra_artifacts=extra_artifacts,
                 should_stop=should_stop,
             )
-        except (OSError, ValueError):
+        except (OSError, ValueError, RuntimeError, InvalidToken):
             logger.exception("Odoo E2E pytest runner failed for run %s", claim.run_id)
         finally:
             stopped.set()

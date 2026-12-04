@@ -1387,6 +1387,9 @@ class Batches:
         run_ids = db.scalars(query).all()
         expired_count = 0
         for run_id in run_ids:
+            link = db.get(BatchRun, run_id)
+            if link is not None:
+                db.scalar(select(Batch.id).where(Batch.id == link.batch_id).with_for_update())
             run = db.scalar(select(Run).where(
                 Run.id == run_id, Run.status == "test_cancelling", Run.lease_until <= current,
             ).with_for_update())
@@ -1711,6 +1714,7 @@ class Batches:
                 raise BatchConflict("This run requires completion by its Runner")
             if write_token is not None:
                 self._reconciliation_slot(db, run_id, write_token)
+            db.scalar(select(Batch.id).where(Batch.id == link.batch_id).with_for_update())
             run = db.scalars(update(Run).where(
                 Run.id == run_id, Run.status == "awaiting_results",
             ).values(status="finished").returning(Run)).one_or_none()

@@ -55,10 +55,11 @@ def register_runtime_routes(app: FastAPI, *, store, artifacts, web_user, web_wri
         return run
 
     @app.get("/api/runs/{run_id}")
-    def get_run(run_id: str, credential=Depends(web_user)):
+    def get_run(run_id: str, res: Response, credential=Depends(web_user)):
         run = store.get_run(credential.username, run_id)
         if run is None:
             raise HTTPException(404, "Run not found")
+        res.headers["Cache-Control"] = "private, no-store"
         return run
 
     @app.get("/api/runs/{run_id}/artifacts")

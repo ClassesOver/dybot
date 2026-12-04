@@ -144,7 +144,9 @@ class Catalog:
         from dybot.plugin_management.deployments import PluginDeployments, PluginSelection
 
         user = db.get(User, username)
+        environment = db.get(Environment, binding.environment_id)
         if (user is None or not user.active
+                or environment is None or not environment.active
                 or db.get(EnvironmentGrant, (username, binding.environment_id)) is None):
             return None
         pointer = db.get(PluginSelection, binding.id)

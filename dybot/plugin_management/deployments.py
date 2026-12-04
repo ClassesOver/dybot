@@ -13,7 +13,7 @@ from dybot.tools.mcp_contract import validate_upstream
 from dybot.plugin_management.drafts import PluginDraftConflict, package_path
 from dybot.plugin_management.releases import PluginRelease
 from dybot.plugin_management.project_data.research_answers import DataScope, ResearchAnswers
-from dybot.runtime.store import Base
+from dybot.runtime.store import Base, Environment
 
 
 class PluginEndpoint(Base, UpstreamContractFields):
@@ -141,8 +141,11 @@ class PluginDeployments:
             if pointer is None:
                 return False, None
             binding = db.get(Binding, binding_id)
+            environment = db.get(Environment, binding.environment_id) if binding is not None else None
+            if binding is None or not binding.enabled or environment is None or not environment.active:
+                return True, None
             route = self.authorized_endpoint(db, binding, username, pointer, pinned_version)
-            if not binding.enabled or route is None:
+            if route is None:
                 return True, None
             return True, (binding, route)
 

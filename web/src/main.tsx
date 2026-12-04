@@ -316,7 +316,7 @@ function Workbench({ session, logout }: { session: Session; logout: () => void }
             : page === '/approvals' ? <Suspense fallback={<PageLoading />}><Approvals session={session} environments={environments} /></Suspense>
               : page === '/testbot' ? <Suspense fallback={<PageLoading />}><Testbot session={session} environments={environments} request={request} /></Suspense>
                 : page === '/mcp/manage' ? <Suspense fallback={<PageLoading />}><McpCatalog /></Suspense>
-                  : page === '/traces' ? <Suspense fallback={<PageLoading />}><TraceRecords environments={environments} /></Suspense>
+                  : page === '/traces' ? <Suspense fallback={<PageLoading />}><TraceRecords environments={environments} session={session} /></Suspense>
                   : page === '/project-memory' ? <Suspense fallback={<PageLoading />}><ProjectMemory /></Suspense>
                     : page === '/users' && session.environment_admin ? <UsersManagement session={session} />
                     : <EnvironmentsPage session={session} environments={environments} onChanged={() => setEnvironmentVersion(value => value + 1)} run={checkRun} setRun={setCheckRun} />}

@@ -439,18 +439,25 @@ def test_trace_records_are_filtered_by_date_and_grouped_by_environment(tmp_path,
         assert client.get("/api/superpowers/traces/shared-trace/events",
                           params={"scope_id": "scope-a"}).status_code == 404
 
+        csrf_headers = {"X-CSRF-Token": login.json()["csrf_token"]}
+        assert client.delete("/api/superpowers/traces/shared-trace", params={
+            "environment_id": "env-a", "scope_id": "scope-a",
+        }).status_code == 403
         deleted = client.delete("/api/superpowers/traces/shared-trace", params={
             "environment_id": "env-a", "scope_id": "scope-a",
-        })
+        }, headers=csrf_headers)
         assert deleted.status_code == 204
         remaining = client.get("/api/superpowers/traces").json()
         assert [(row["environment_id"], row["trace_id"]) for row in remaining] == [
             ("env-b", "shared-trace"),
         ]
+        assert client.request("DELETE", "/api/superpowers/traces", json={"traces": [
+            {"trace_id": "shared-trace", "environment_id": "env-b", "scope_id": "scope-b"},
+        ]}).status_code == 403
         batch_deleted = client.request("DELETE", "/api/superpowers/traces", json={"traces": [
             {"trace_id": "shared-trace", "environment_id": "env-b", "scope_id": "scope-b"},
             {"trace_id": "missing-trace", "environment_id": "env-a", "scope_id": "scope-a"},
-        ]})
+        ]}, headers=csrf_headers)
         assert batch_deleted.status_code == 200
         assert batch_deleted.json() == {"deleted_count": 1}
         assert client.get("/api/superpowers/traces").json() == []

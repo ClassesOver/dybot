@@ -123,7 +123,7 @@ export function RunLiveLogs({
           }
           latestSequence = res.latest_sequence
           setTotalBytes(res.total_bytes)
-        } while (!isActive && seqRef.current < latestSequence)
+        } while (!isActive && seqRef.current < latestSequence && res.chunks.length > 0)
         setError(undefined)
       } catch (cause) {
         if (active && !controller.signal.aborted) setError((cause as Error).message)

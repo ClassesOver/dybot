@@ -1,5 +1,7 @@
 import argparse
+import codecs
 import ipaddress
+import logging
 import os
 import secrets
 import socket
@@ -8,7 +10,7 @@ import time
 from contextlib import contextmanager
 from functools import partial
 from itertools import count
-from threading import Event, Thread
+from threading import Event, Lock, Thread
 from urllib.parse import urlsplit
 
 import httpx
@@ -23,6 +25,7 @@ from dybot.testbot.repositories import Repositories
 from dybot.testbot.scheduler import scheduler_interval
 
 RPC_ERRORS = (OSError, ValueError, httpx.HTTPError)
+logger = logging.getLogger(__name__)
 
 
 class CheckError(Exception):
@@ -186,26 +189,40 @@ def run_test_once(store, probe=None, *, runner_id=None):
     return True
 
 
-def _make_log_flusher(batches, claim, log: bytearray):
+def _make_log_flusher(batches, claim, log: bytearray, log_lock: Lock):
     sent = {"offset": 0, "seq": 0}
+    decoder = codecs.getincrementaldecoder("utf-8")("replace")
 
-    def flush_log():
-        if len(log) <= sent["offset"]:
-            return
-        raw = bytes(log[sent["offset"]:])
-        if not raw:
+    def flush_log(*, final: bool = False):
+        with log_lock:
+            if len(log) <= sent["offset"]:
+                raw = b""
+            else:
+                raw = bytes(log[sent["offset"]:])
+        if not raw and not final:
             return
         pos = 0
         while pos < len(raw):
             chunk_bytes = raw[pos:pos + 16384]
-            chunk_text = chunk_bytes.decode("utf-8", errors="replace")
-            try:
-                batches.append_run_log(claim.run_id, claim.attempt_id, sent["seq"] + 1, chunk_text)
-            except Exception:
-                break
-            sent["seq"] += 1
+            is_last = final and (pos + len(chunk_bytes) >= len(raw))
+            chunk_text = decoder.decode(chunk_bytes, final=is_last)
+            if chunk_text:
+                try:
+                    batches.append_run_log(claim.run_id, claim.attempt_id, sent["seq"] + 1, chunk_text)
+                except Exception:
+                    logger.warning("Failed to append live log chunk for run %s", claim.run_id, exc_info=True)
+                    return
+                sent["seq"] += 1
             pos += len(chunk_bytes)
             sent["offset"] += len(chunk_bytes)
+        if final and not raw:
+            tail = decoder.decode(b"", final=True)
+            if tail:
+                try:
+                    batches.append_run_log(claim.run_id, claim.attempt_id, sent["seq"] + 1, tail)
+                    sent["seq"] += 1
+                except Exception:
+                    logger.warning("Failed to append trailing live log chunk for run %s", claim.run_id, exc_info=True)
 
     return flush_log
 
@@ -223,21 +240,22 @@ def run_repository_pytest_once(store, image, *, runner_id=None, sweep_cancellati
     if claim.environment is None:
         completion = Completion(outcome="not_executed", diagnostic=claim.diagnostic)
     else:
-        package, digest = batches.repository_pytest_package(claim)
-        flush_log = _make_log_flusher(batches, claim, log)
+        log_lock = Lock()
+        flush_log = _make_log_flusher(batches, claim, log, log_lock)
 
         def should_stop():
             flush_log()
             return batches.pytest_should_stop(claim)
 
         try:
+            package, digest = batches.repository_pytest_package(claim)
             _, receipt = execute_offline_pytest(
                 package, digest, image, timeout=claim.timeout_seconds or PYTEST_TIMEOUT,
-                log=log, junit=junit, should_stop=should_stop,
+                log=log, log_lock=log_lock, junit=junit, should_stop=should_stop,
             )
         except (OSError, ValueError):
-            pass
-        flush_log()
+            logger.exception("Repository pytest runner failed for run %s", claim.run_id)
+        flush_log(final=True)
         completion, tests = pytest_completion(receipt, junit)
     batches.complete_repository_pytest(claim, completion, bytes(log) if log else None, tests=tests,
                                       junit=bytes(junit) if tests is not None else None, receipt=receipt)
@@ -259,41 +277,45 @@ def run_odoo_e2e_pytest_once(store, *, runner_id=None, sweep_cancellations=True)
     if claim.environment is None:
         completion = Completion(outcome="not_executed", diagnostic=claim.diagnostic)
     else:
-        package, digest, cases, roles, case_roles, case_data, reference, selected_odoo_user = batches.e2e_pytest_context(claim)
+        log_lock = Lock()
+        flush_log = _make_log_flusher(batches, claim, log, log_lock)
+        cases = ()
         stopped = Event()
-        flush_log = _make_log_flusher(batches, claim, log)
-
-        def renew_lease():
-            while not stopped.wait(WRITE_LEASE_SECONDS / 3):
-                try:
-                    if not batches.heartbeat_e2e(claim):
-                        return
-                except Exception:
-                    return
-
-        def should_stop():
-            flush_log()
-            return batches.pytest_should_stop(claim)
-
-        heartbeat = Thread(target=renew_lease, name="testbot-e2e-heartbeat", daemon=True)
-        heartbeat.start()
+        heartbeat = None
         try:
+            package, digest, cases, roles, case_roles, case_data, reference, selected_odoo_user = batches.e2e_pytest_context(claim)
+
+            def renew_lease():
+                while not stopped.wait(WRITE_LEASE_SECONDS / 3):
+                    try:
+                        if not batches.heartbeat_e2e(claim):
+                            return
+                    except Exception:
+                        return
+
+            def should_stop():
+                flush_log()
+                return batches.pytest_should_stop(claim)
+
+            heartbeat = Thread(target=renew_lease, name="testbot-e2e-heartbeat", daemon=True)
+            heartbeat.start()
             receipt = execute_odoo_e2e_pytest(
                 package, digest, claim.environment,
                 roles=roles, case_roles=case_roles, case_data=case_data, reference=reference,
                 selected_odoo_user=selected_odoo_user,
                 trace=(claim.batch_id, claim.attempt_id[:16]),
                 timeout=claim.timeout_seconds or E2E_PYTEST_TIMEOUT,
-                log=log, junit=junit, rpc_calls=rpc_calls,
+                log=log, log_lock=log_lock, junit=junit, rpc_calls=rpc_calls,
                 extra_artifacts=extra_artifacts,
                 should_stop=should_stop,
             )
         except (OSError, ValueError):
-            pass
+            logger.exception("Odoo E2E pytest runner failed for run %s", claim.run_id)
         finally:
             stopped.set()
-            heartbeat.join(timeout=2)
-        flush_log()
+            if heartbeat is not None:
+                heartbeat.join(timeout=2)
+        flush_log(final=True)
         completion, tests = e2e_completion(receipt, junit, cases)
     batches.complete_odoo_e2e_pytest(
         claim, completion, bytes(log) if log else None,
@@ -349,7 +371,13 @@ def main():
         work()
         return
     while True:
-        if not work():
+        try:
+            if not work():
+                time.sleep(2)
+        except KeyboardInterrupt:
+            raise
+        except Exception:
+            logger.exception("Runner cycle failed; retrying after backoff")
             time.sleep(2)
 
 

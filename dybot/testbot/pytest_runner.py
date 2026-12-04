@@ -56,7 +56,7 @@ def wait_for_pytest(process, timeout, should_stop):
                 raise PytestCancelled from None
 
 
-def run_pytest_container(command, name, timeout, *, log=None, should_stop=None):
+def run_pytest_container(command, name, timeout, *, log=None, log_lock=None, should_stop=None):
     try:
         if log is None and should_stop is None:
             return subprocess.run(command, timeout=timeout, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
@@ -64,7 +64,11 @@ def run_pytest_container(command, name, timeout, *, log=None, should_stop=None):
             def capture():
                 for block in iter(lambda: process.stdout.read(8192), b""):
                     if log is not None:
-                        log.extend(block[:max(0, MAX_PYTEST_LOG_BYTES - len(log))])
+                        if log_lock is not None:
+                            with log_lock:
+                                log.extend(block[:max(0, MAX_PYTEST_LOG_BYTES - len(log))])
+                        else:
+                            log.extend(block[:max(0, MAX_PYTEST_LOG_BYTES - len(log))])
             reader = Thread(target=capture)
             reader.start()
             try:
@@ -87,7 +91,7 @@ def run_pytest_container(command, name, timeout, *, log=None, should_stop=None):
         return None
 
 
-def execute_offline_pytest(package, expected, image, *, timeout=120, log=None, junit=None, should_stop=None):
+def execute_offline_pytest(package, expected, image, *, timeout=120, log=None, log_lock=None, junit=None, should_stop=None):
     validate_pytest_image(image)
     digest = sha256(package).hexdigest()
     if digest != expected:
@@ -121,7 +125,7 @@ def execute_offline_pytest(package, expected, image, *, timeout=120, log=None, j
         try:
             if should_stop is not None and should_stop():
                 raise PytestCancelled
-            exit_code = run_pytest_container(command, name, timeout, log=log, should_stop=should_stop)
+            exit_code = run_pytest_container(command, name, timeout, log=log, log_lock=log_lock, should_stop=should_stop)
         except PytestCancelled:
             return name, pytest_receipt(None, digest, image, cancelled=True)
         if junit is not None:

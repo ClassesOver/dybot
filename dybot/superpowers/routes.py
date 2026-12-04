@@ -87,7 +87,8 @@ def _trace_store_factory(trace):
     return Store
 
 
-def register_superpowers_routes(app, mcp, *, engine, trace, web_user, identify):
+def register_superpowers_routes(app, mcp, *, engine, trace, web_user, web_write=None, identify):
+    web_write = web_write or web_user
     from dybot.superpowers.engine.tools import TOOL_REGISTRY, tool_enabled
     from dybot.superpowers.engine.qa_migrations import migration_write_allowed
     from dybot.superpowers.engine.tools.runtime import clear_odoo_client
@@ -168,14 +169,14 @@ def register_superpowers_routes(app, mcp, *, engine, trace, web_user, identify):
         trace_id: str,
         environment_id: str | None = None,
         scope_id: str | None = None,
-        credential=Depends(web_user),
+        credential=Depends(web_write),
     ):
         if not trace.delete(credential.username, environment_id, scope_id, trace_id):
             raise HTTPException(404, "Trace not found")
         return None
 
     @app.delete("/api/superpowers/traces")
-    def delete_superpowers_traces(data: TraceDeletionBatch, credential=Depends(web_user)):
+    def delete_superpowers_traces(data: TraceDeletionBatch, credential=Depends(web_write)):
         deleted_count = trace.delete_many(
             credential.username, [item.model_dump() for item in data.traces])
         return {"deleted_count": deleted_count}

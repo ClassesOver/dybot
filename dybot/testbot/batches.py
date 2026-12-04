@@ -8,7 +8,7 @@ from typing import Literal
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
-from sqlalchemy import BigInteger, ForeignKey, ForeignKeyConstraint, Index, String, Text, UniqueConstraint, delete, event, func, or_, select, update
+from sqlalchemy import BigInteger, ForeignKey, ForeignKeyConstraint, Index, LargeBinary, String, Text, UniqueConstraint, delete, event, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Mapped, Session, mapped_column
@@ -1007,8 +1007,13 @@ class Batches:
                 .order_by(TestRunLogChunk.offset_bytes, TestRunLogChunk.id)
                 .offset(after_sequence).limit(200)
             ).all()
+            byte_len = (
+                func.octet_length(TestRunLogChunk.content)
+                if db.bind.dialect.name == "postgresql"
+                else func.length(func.cast(TestRunLogChunk.content, LargeBinary))
+            )
             latest_seq, total_bytes = db.execute(
-                select(func.count(), func.coalesce(func.sum(func.length(TestRunLogChunk.content)), 0))
+                select(func.count(), func.coalesce(func.sum(byte_len), 0))
                 .where(TestRunLogChunk.run_id == run_id)
             ).one()
             return {
@@ -1036,15 +1041,25 @@ class Batches:
             return {"accepted": True, "duplicate": True, "truncated": False, "sequence": sequence}
         if not chunk:
             return {"accepted": True, "duplicate": False, "truncated": False, "sequence": sequence}
+        byte_len = (
+            func.octet_length(TestRunLogChunk.content)
+            if db.bind.dialect.name == "postgresql"
+            else func.length(func.cast(TestRunLogChunk.content, LargeBinary))
+        )
         current_bytes = int(db.scalar(
-            select(func.coalesce(func.sum(func.length(TestRunLogChunk.content)), 0))
+            select(func.coalesce(func.sum(byte_len), 0))
             .where(TestRunLogChunk.run_id == run_id)
         ) or 0)
         remaining = max_bytes - current_bytes
         if remaining <= 0:
             return {"accepted": False, "duplicate": False, "truncated": True, "sequence": sequence}
-        stored = chunk[:remaining]
-        truncated = len(stored) < len(chunk)
+        encoded = chunk.encode("utf-8")
+        if len(encoded) > remaining:
+            stored = encoded[:remaining].decode("utf-8", errors="ignore")
+            truncated = True
+        else:
+            stored = chunk
+            truncated = False
         db.add(TestRunLogChunk(
             id=uuid4().hex,
             run_id=run_id,
@@ -1336,7 +1351,7 @@ class Batches:
             now = int(time())
             run = db.scalars(update(Run).where(
                 Run.id == claim.run_id,
-                Run.status.in_(("test_running", "test_cancelling")),
+                Run.status == "test_running",
                 Run.lease_token == claim.lease,
                 Run.lease_until > now,
             ).values(lease_until=now + CHECK_LEASE_SECONDS).returning(Run)).one_or_none()

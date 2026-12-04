@@ -148,7 +148,7 @@ def create_app(store=None, *, function_calling: FunctionCallingService | None = 
         mcp_user=mcp_user, bound_environment=bound_environment, mcp_data_scope=mcp_data_scope,
     )
     register_superpowers_routes(app, mcp, engine=store.engine, trace=mcp_trace, web_user=web_user,
-                                identify=store.identify)
+                                web_write=web_write, identify=store.identify)
 
     register_catalog_routes(
         app, catalog=catalog, plugin_deployments=plugin_deployments, web_user=web_user,

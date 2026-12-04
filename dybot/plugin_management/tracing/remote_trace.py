@@ -191,12 +191,12 @@ class RemoteTrace:
                 TraceLine.source_id == source_id, TraceLine.offset >= after,
                 TraceLine.trace_id == trace_id,
             ).order_by(TraceLine.offset).limit(limit + 1)).all()
-            items = [{"offset": row.offset, **row.metadata_json} for row in rows[:limit]]
+            items = [{"offset": row.offset, **(row.metadata_json or {})} for row in rows[:limit]]
             return {"source_id": source_id, "workspace": source.workspace, "scope_id": scope.id,
                     "environment_id": scope.environment_id, "username": source.username, "revision": source.revision,
                     "run_id": source.run_id, "events": items, "has_more": len(rows) > limit,
                     "gap": {"after": source.cursor, "reason": "source_file_unavailable"} if source.unavailable else None,
-                    "cursor": rows[min(len(rows), limit) - 1].end if rows else after}
+                    "cursor": rows[min(len(rows), limit) - 1].end if rows else max(after, source.cursor)}
 
     def list_sources(self, username, *, scope_id=None, environment_id=None):
         with Session(self.engine) as db:

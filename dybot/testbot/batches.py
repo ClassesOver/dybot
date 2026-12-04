@@ -1605,6 +1605,10 @@ class Batches:
                                           artifacts=artifacts, pytest_tests=pytest_tests)
 
     def _complete_test_in(self, db, claim, executor, completion, *, rpc_calls=(), artifacts=None, pytest_tests=None):
+        # Always lock the owning Batch before locking Run rows to prevent AB-BA deadlocks with _on_run_terminal_in.
+        owning_batch_id = db.scalar(select(BatchRun.batch_id).where(BatchRun.run_id == claim.run_id))
+        if owning_batch_id is not None:
+            db.scalar(select(Batch.id).where(Batch.id == owning_batch_id).with_for_update())
         statuses = ("test_running", "test_cancelling") if executor in PYTEST_EXECUTORS else ("test_running",)
         run = db.scalars(update(Run).where(
             Run.id == claim.run_id, Run.status.in_(statuses),
@@ -2379,7 +2383,7 @@ class Batches:
     @staticmethod
     def _check_run_authorization(db, run):
         user = db.get(User, run.username)
-        if not user.active or not db.get(EnvironmentGrant, (run.username, run.environment_id)):
+        if user is None or not user.active or not db.get(EnvironmentGrant, (run.username, run.environment_id)):
             raise BatchConflict("Run environment authorization revoked")
 
     def _on_run_terminal_in(self, db, batch_id: str):
@@ -2415,6 +2419,11 @@ class Batches:
                         Completion(outcome="not_executed", cleanup_ok=True, diagnostic="stage_blocked_by_fail_fast"),
                         advance_stages=False,
                     )
+                elif r.status == "test_running" and s.executor in PYTEST_EXECUTORS:
+                    attempt = self._attempt_id(r.lease_token) if r.lease_token else None
+                    r.status = "test_cancelling"
+                    self._record_event(db, r.id, "cancellation_requested", attempt_id=attempt,
+                                       details={"requested_by": "fail_fast"})
         else:
             staged_stages = [br.stage for r, br, _ in rows if r.status == "test_staged"]
             if staged_stages:

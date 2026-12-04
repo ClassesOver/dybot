@@ -270,17 +270,19 @@ class TraceStore:
         line = json.dumps(record, ensure_ascii=True, sort_keys=True)
         if len(line.encode("utf-8")) + 1 > self.max_bytes // 2:
             raise OSError("单条追踪事件超过日志容量限制")
+        max_file_bytes = min(5 * 1024 * 1024, self.max_bytes // 2)
+        payload_bytes = len(line.encode("utf-8")) + 1
         with record_lock(self.directory / ".retention"):
-            handler = RotatingFileHandler(path, maxBytes=min(5 * 1024 * 1024, self.max_bytes // 2),
-                                          backupCount=1, encoding="utf-8", delay=True)
-            try:
-                entry = logging.LogRecord("dy.trace", logging.INFO, "", 0, line, (), None)
-                if handler.shouldRollover(entry):
-                    handler.doRollover()
-                with path.open("a", encoding="utf-8") as handle:
-                    handle.write(line + "\n")
-            finally:
-                handler.close()
+            if path.is_file():
+                try:
+                    current_size = path.stat().st_size
+                except OSError:
+                    current_size = 0
+                if current_size > 0 and current_size + payload_bytes > max_file_bytes:
+                    backup = Path(f"{path}.1")
+                    os.replace(path, backup)
+            with path.open("a", encoding="utf-8") as handle:
+                handle.write(line + "\n")
             self._prune()
         return path
 
@@ -295,22 +297,34 @@ class TraceStore:
                 continue
             try:
                 if date.fromisoformat(match.group("day")) < oldest_day:
-                    path.unlink()
+                    try:
+                        path.unlink()
+                    except OSError:
+                        pass
                     continue
             except ValueError:
                 # 包含 UTF-8 解码和文件名日期错误，按 mtime 清理并继续其他文件。
                 sys.stderr.write("追踪日志编码或日期损坏，退回按文件时间清理；请恢复备份，其他追踪继续。\n")
-                if datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).date() < oldest_day:
-                    path.unlink()
+                try:
+                    if datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).date() < oldest_day:
+                        path.unlink()
+                        continue
+                except OSError:
                     continue
-            stat = path.stat()
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
             files.append((stat.st_mtime_ns, path.name, path, stat.st_size))
         total = sum(entry[3] for entry in files)
         for _, _, path, size in sorted(files):
             if total <= self.max_bytes:
                 break
-            path.unlink()
-            total -= size
+            try:
+                path.unlink()
+                total -= size
+            except OSError:
+                continue
 
     def read(self, trace_id: str) -> list[dict[str, Any]]:
         if not TRACE_ID_PATTERN.fullmatch(trace_id):
@@ -327,6 +341,29 @@ class TraceStore:
                 if match is not None and match.group("trace_id") == trace_id:
                     paths.append(path)
             paths.sort(key=lambda path: (path.name.removesuffix(".1"), not path.name.endswith(".1")))
-            records = [json.loads(line) for path in paths
-                       for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-            return sorted(records, key=lambda record: datetime.fromisoformat(record["timestamp"].replace("Z", "+00:00")))
+            records = []
+            for path in paths:
+                try:
+                    raw_lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+                except OSError:
+                    continue
+                for line in raw_lines:
+                    if not line.strip():
+                        continue
+                    try:
+                        parsed = json.loads(line)
+                    except ValueError:
+                        continue
+                    if isinstance(parsed, dict):
+                        records.append(parsed)
+
+            def _sort_key(record):
+                ts = record.get("timestamp")
+                if isinstance(ts, str):
+                    try:
+                        return datetime.fromisoformat(ts.replace("Z", "+00:00"))
+                    except ValueError:
+                        pass
+                return datetime.min.replace(tzinfo=timezone.utc)
+
+            return sorted(records, key=_sort_key)

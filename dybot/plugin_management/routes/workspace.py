@@ -2,7 +2,7 @@
 
 import os
 
-from fastapi import Depends, HTTPException, Response
+from fastapi import Depends, HTTPException, Response, Path as PathParam
 from pydantic import BaseModel, Field
 
 from dybot.artifacts import ArtifactIntegrityError
@@ -26,7 +26,8 @@ def register(app, *, backups, restores, web_user, web_write):
         return item
 
     @app.get("/api/workspace-backups/{scope_id}/{sequence}/blobs/{digest}")
-    def workspace_backup_blob(scope_id: str, sequence: int, digest: str, token=Depends(backup_token)):
+    def workspace_backup_blob(scope_id: str, digest: str,
+                              sequence: int = PathParam(ge=1, le=2147483647), token=Depends(backup_token)):
         try:
             content = backups.blob(scope_id, sequence, digest, token)
         except ArtifactIntegrityError as exc:
@@ -36,7 +37,8 @@ def register(app, *, backups, restores, web_user, web_write):
         return Response(content, media_type="application/octet-stream", headers={"Cache-Control": "private, no-store"})
 
     @app.post("/api/workspace-backups/{scope_id}/{sequence}/ack")
-    def acknowledge_workspace_backup(scope_id: str, sequence: int, data: BackupAcknowledgement,
+    def acknowledge_workspace_backup(scope_id: str, data: BackupAcknowledgement,
+                                     sequence: int = PathParam(ge=1, le=2147483647),
                                      token=Depends(backup_token)):
         try:
             item = backups.acknowledge(scope_id, sequence, data.sha256, token)

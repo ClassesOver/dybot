@@ -57,7 +57,7 @@ class PluginDraftReleaseBase(Base):
 
 class DraftChanges(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    expected_revision: int = Field(ge=1)
+    expected_revision: int = Field(ge=1, lt=2147483647)
     files: dict[str, str | None] = Field(min_length=1, max_length=500)
 
 

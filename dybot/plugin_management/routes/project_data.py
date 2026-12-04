@@ -2,7 +2,7 @@
 
 from urllib.parse import quote
 
-from fastapi import Depends, HTTPException, Request, Response
+from fastapi import Depends, HTTPException, Request, Response, Path as PathParam, Query
 from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse
 
@@ -81,7 +81,8 @@ def register(app, mcp, *, templates, answers, workbooks, memory, web_user, web_w
         return {"sequence": sequence, "revision": data.revision}
 
     @app.get("/api/environments/{environment_id}/research-templates/{template_id}")
-    def web_research_template(environment_id: str, template_id: str, revision: int | None = None,
+    def web_research_template(environment_id: str, template_id: str,
+                              revision: int | None = Query(default=None, ge=1, le=2147483647),
                               credential=Depends(web_user)):
         item = templates.read(credential.username, environment_id, template_id, revision)
         if item is None:
@@ -89,7 +90,8 @@ def register(app, mcp, *, templates, answers, workbooks, memory, web_user, web_w
         return item
 
     @app.get("/api/environments/{environment_id}/research-templates/{template_id}/{revision}/{kind}")
-    def web_research_artifact(environment_id: str, template_id: str, revision: int, kind: str,
+    def web_research_artifact(environment_id: str, template_id: str,
+                              revision: int = PathParam(ge=1, le=2147483647), kind: str = PathParam(),
                               credential=Depends(web_user)):
         try:
             content = templates.read(credential.username, environment_id, template_id, revision, kind=kind)
@@ -140,7 +142,8 @@ def register(app, mcp, *, templates, answers, workbooks, memory, web_user, web_w
         return items
 
     @app.get("/api/plugin-scopes/{scope_id}/answers/{answer_id}")
-    def web_research_answer(scope_id: str, answer_id: str, response: Response, revision: int | None = None,
+    def web_research_answer(scope_id: str, answer_id: str, response: Response,
+                            revision: int | None = Query(default=None, ge=1, le=2147483647),
                             credential=Depends(web_user)):
         item = answers.read(credential.username, scope_id, answer_id, revision)
         if item is None:
@@ -215,7 +218,8 @@ def register(app, mcp, *, templates, answers, workbooks, memory, web_user, web_w
         return items
 
     @app.get("/api/plugin-scopes/{scope_id}/memory/{filename}")
-    def web_project_memory(scope_id: str, filename: str, response: Response, revision: int | None = None,
+    def web_project_memory(scope_id: str, filename: str, response: Response,
+                           revision: int | None = Query(default=None, ge=1, le=2147483647),
                            credential=Depends(web_user)):
         item = memory.read(credential.username, scope_id, filename, revision)
         if item is None:

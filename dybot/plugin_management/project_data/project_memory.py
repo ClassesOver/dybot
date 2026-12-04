@@ -83,6 +83,8 @@ class ProjectMemory:
             db.add(MemoryFile(scope_id=scope_id, filename=filename, latest=0))
 
     def read(self, username, scope_id, filename, revision=None, *, environment_id=None):
+        if revision is not None and not 1 <= revision <= 2147483647:
+            return None
         with Session(self.engine) as db:
             if ResearchAnswers._access(db, scope_id, username, environment_id) is None:
                 return None
@@ -114,6 +116,8 @@ class ProjectMemory:
         with Session(self.engine) as db:
             if ResearchAnswers._access(db, scope_id, username, environment_id) is None:
                 return None
+            if after < 0 or after > 2147483647:
+                return {"items": [], "cursor": after, "has_more": False}
             rows = db.scalars(select(MemoryRevision).where(
                 MemoryRevision.scope_id == scope_id, MemoryRevision.sequence > after,
             ).order_by(MemoryRevision.sequence).limit(limit + 1)).all()

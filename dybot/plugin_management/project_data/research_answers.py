@@ -189,6 +189,8 @@ class ResearchAnswers:
         return db.scalar(statement.order_by(AnswerRevision.revision.desc()).limit(1))
 
     def read(self, username, scope_id, answer_id, revision=None, *, environment_id=None):
+        if revision is not None and not 1 <= revision <= 2147483647:
+            return None
         with Session(self.engine) as db:
             if self._access(db, scope_id, username, environment_id) is None:
                 return None

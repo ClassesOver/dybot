@@ -1,5 +1,6 @@
 """Manage versioned Testbot repositories and trigger their saved workflows."""
 
+import logging
 from hashlib import sha256
 from math import ceil
 from pathlib import PurePosixPath
@@ -118,6 +119,9 @@ class TriggerDispatch(Dispatch):
 class Rerun(Input):
     request_id: str = Field(min_length=1, max_length=120)
     scope: Literal["all", "unsuccessful"] = "all"
+
+
+logger = logging.getLogger(__name__)
 
 
 class Repositories:
@@ -617,6 +621,7 @@ class Repositories:
                 steps = ((current - slot) // interval) + 1
                 workflow.next_run_at = slot + steps * interval
                 if not repo.active or self._repository(db, workflow.username, repo.id, None) is None:
+                    logger.warning("Skipping scheduled workflow %s: repository inactive or unauthorized", workflow.id)
                     continue
                 in_flight = db.scalar(
                     select(Run.id)
@@ -628,12 +633,16 @@ class Repositories:
                     ).limit(1)
                 )
                 if in_flight is not None:
+                    logger.info("Skipping scheduled workflow %s slot %s: previous run %s still in flight",
+                                workflow.id, slot, in_flight)
                     continue
                 try:
                     self._validate_workflow_targets(
                         db, repo, [Target.model_validate(item) for item in workflow.targets], unattended=True,
                     )
-                except ValueError:
+                except ValueError as exc:
+                    logger.warning("Skipping scheduled workflow %s slot %s: target validation failed (%s)",
+                                   workflow.id, slot, exc)
                     continue
                 source = {"trigger": "schedule", "interval_seconds": interval, "scheduled_for": slot}
                 request_id = f"ci-schedule:{workflow.id}:{slot}"

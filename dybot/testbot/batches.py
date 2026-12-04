@@ -2107,7 +2107,14 @@ class Batches:
                 physical_database = db.scalar(select(WriteSlot.physical_database).where(
                     WriteSlot.run_id == run_id,
                 ))
-                slot = db.get(WriteSlot, physical_database) if physical_database else None
+                slot = (
+                    db.scalar(
+                        select(WriteSlot)
+                        .where(WriteSlot.physical_database == physical_database, WriteSlot.run_id == run_id)
+                        .with_for_update()
+                    )
+                    if physical_database else None
+                )
                 if slot is not None and slot.expires_at <= int(time()):
                     run.status = "reconciling"
                     run.lease_token = run.lease_until = None
@@ -2185,6 +2192,10 @@ class Batches:
                 self._record_event(db, run_id, "reconciliation_requested",
                                    attempt_id=attempt_id,
                                    details={"reference": slot.reference})
+            link = db.get(BatchRun, run_id)
+            batch = db.get(Batch, link.batch_id) if link is not None else None
+            if batch is not None and batch.workflow_id is not None:
+                db.info.setdefault("notify_batches", set()).add((self.engine, batch.id))
 
     @staticmethod
     def _reconciliation_slot(db, run_id, token):

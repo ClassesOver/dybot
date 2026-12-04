@@ -1,6 +1,8 @@
 """Prepare isolated, verified Odoo browser sessions for trusted Testbot scripts."""
 
 import os
+import secrets
+import time
 from contextlib import contextmanager
 from threading import Event, Thread
 from urllib.parse import urlsplit
@@ -86,23 +88,51 @@ def _web_session(context, endpoint, params):
         response.dispose()
 
 
-def _web_dataset_call(context, endpoint, model, method, args, kwargs=None):
-    response = context.request.post(endpoint, data={
-        "jsonrpc": "2.0", "method": "call", "id": 1,
-        "params": {"model": model, "method": method, "args": args, "kwargs": kwargs or {}},
-    }, max_redirects=0, timeout=15000)
+def _web_dataset_call(context, endpoint, model, method, args, kwargs=None, *, observe=None, trace=None):
+    span_id = secrets.token_hex(8)
+    headers = {"traceparent": f"00-{trace[0]}-{span_id}-01"} if trace else None
+    record = {
+        "service": "object", "method": "execute_kw", "model": model, "operation": method,
+        "span_id": span_id, "started_at_ms": time.time_ns() // 1_000_000, "retried": False,
+    }
+    started = time.perf_counter()
+    stage = "transport"
     try:
-        if not response.ok or response.url != endpoint:
-            raise CheckError("browser_dataset_endpoint_mismatch")
+        post_kwargs = {"data": {
+            "jsonrpc": "2.0", "method": "call", "id": 1,
+            "params": {"model": model, "method": method, "args": args, "kwargs": kwargs or {}},
+        }, "max_redirects": 0, "timeout": 15000}
+        if headers is not None:
+            post_kwargs["headers"] = headers
+        response = context.request.post(endpoint, **post_kwargs)
         try:
-            payload = response.json()
-        except ValueError as exc:
-            raise CheckError("browser_dataset_invalid_response") from exc
-        if not isinstance(payload, dict) or "error" in payload or "result" not in payload:
-            raise CheckError("browser_dataset_call_failed")
-        return payload["result"]
-    finally:
-        response.dispose()
+            stage = "http"
+            status_code = getattr(response, "status", None)
+            if isinstance(status_code, int):
+                record["http_status"] = status_code
+            if not response.ok or response.url != endpoint:
+                raise CheckError("browser_dataset_endpoint_mismatch")
+            stage = "protocol"
+            try:
+                payload = response.json()
+            except ValueError as exc:
+                raise CheckError("browser_dataset_invalid_response") from exc
+            if isinstance(payload, dict) and "error" in payload:
+                stage = "remote"
+            if not isinstance(payload, dict) or "error" in payload or "result" not in payload:
+                raise CheckError("browser_dataset_call_failed")
+            result = payload["result"]
+        finally:
+            response.dispose()
+    except Exception:
+        if observe is not None:
+            observe({**record, "status": "error", "error_stage": stage,
+                     "duration_ms": int((time.perf_counter() - started) * 1000)})
+        raise
+    if observe is not None:
+        observe({**record, "status": "ok",
+                 "duration_ms": int((time.perf_counter() - started) * 1000)})
+    return result
 
 
 def _destroy_web_session(context, endpoint):
@@ -132,7 +162,7 @@ def _check_identity(session, database, uid, company_id=None, login=None):
 
 
 @contextmanager
-def verified_odoo_session(context, environment, *, login=None, password=None, selected_odoo_user=None):
+def verified_odoo_session(context, environment, *, login=None, password=None, selected_odoo_user=None, observe=None, trace=None):
     """Authenticate once, optionally switch through dy-base, then destroy the session."""
     base = odoo_base_url(environment.url)
     login = login or environment.login
@@ -169,6 +199,7 @@ def verified_odoo_session(context, environment, *, login=None, password=None, se
         _check_identity(session, environment.database, uid, login=expected_login)
         execute = lambda model, method, args, kwargs=None: _web_dataset_call(
             context, base + "/web/dataset/call_kw", model, method, args, kwargs,
+            observe=observe, trace=trace,
         )
         yield uid, execute
     except BaseException:
@@ -233,7 +264,7 @@ def verified_odoo_page(browser, environment, *, role_login=None, password=None, 
             return
         with verified_odoo_session(
             context, environment, login=role_login, password=password,
-            selected_odoo_user=selected_odoo_user,
+            selected_odoo_user=selected_odoo_user, observe=observe, trace=trace,
         ) as (uid, execute):
             if company_id is not None:
                 users = execute("res.users", "read", [[uid]], {"fields": ["company_id"]})

@@ -1,6 +1,6 @@
 """Plugin scope, draft, release, and deployment routes."""
 
-from fastapi import Depends, HTTPException, Request, Response
+from fastapi import Depends, HTTPException, Request, Response, Path as PathParam, Query
 from starlette.concurrency import run_in_threadpool
 
 from dybot.artifacts import MAX_ARTIFACT_BYTES, ArtifactIntegrityError
@@ -86,7 +86,8 @@ def register(app, mcp, *, answers, plugin_releases, plugin_drafts, plugin_deploy
         return item
 
     @app.get("/api/plugin-scopes/{scope_id}/drafts/{draft_id}")
-    def read_plugin_draft(scope_id: str, draft_id: str, response: Response, revision: int | None = None,
+    def read_plugin_draft(scope_id: str, draft_id: str, response: Response,
+                          revision: int | None = Query(default=None, ge=1, le=2147483647),
                           diff: bool = False, credential=Depends(web_user)):
         item = plugin_drafts.read(credential.username, scope_id, draft_id, revision, diff=diff)
         if item is None:
@@ -109,7 +110,8 @@ def register(app, mcp, *, answers, plugin_releases, plugin_drafts, plugin_deploy
         return item
 
     @app.get("/api/plugin-scopes/{scope_id}/drafts/{draft_id}/{revision}/test-report")
-    def plugin_test_report(scope_id: str, draft_id: str, revision: int, check: str = "candidate_pytest",
+    def plugin_test_report(scope_id: str, draft_id: str,
+                           revision: int = PathParam(ge=1, le=2147483647), check: str = "candidate_pytest",
                            credential=Depends(web_user)):
         report = plugin_releases.report(credential.username, scope_id, draft_id, revision, check)
         if report is None:
@@ -120,7 +122,8 @@ def register(app, mcp, *, answers, plugin_releases, plugin_drafts, plugin_deploy
         })
 
     @app.get("/api/plugin-scopes/{scope_id}/drafts/{draft_id}/{revision}/release-checks")
-    def plugin_release_checks(scope_id: str, draft_id: str, revision: int, response: Response,
+    def plugin_release_checks(scope_id: str, draft_id: str, response: Response,
+                              revision: int = PathParam(ge=1, le=2147483647),
                               credential=Depends(web_user)):
         try:
             result = plugin_releases.review(credential.username, scope_id, draft_id, revision)

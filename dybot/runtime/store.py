@@ -172,6 +172,8 @@ class Store:
         with Session(self.engine) as db, db.begin():
             token_digest = digest(secret)
             expires_at = int(time.time()) + lifetime if lifetime is not None else None
+            if expires_at is not None and expires_at > 2147483647:
+                raise ValueError("Token expiration exceeds supported 32-bit timestamp range")
             if environment_id is None:
                 db.add(Credential(digest=token_digest, username=username, kind=kind,
                                   csrf_token=csrf, expires_at=expires_at))

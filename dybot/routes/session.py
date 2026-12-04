@@ -20,7 +20,7 @@ class RevokeRequest(BaseModel):
 
 
 class EnvironmentTokenRequest(BaseModel):
-    expires_in_days: int | None = Field(default=None, ge=1)
+    expires_in_days: int | None = Field(default=None, ge=1, le=3650)
 
 
 def register_session_routes(app: FastAPI, *, store, web_user, web_write):

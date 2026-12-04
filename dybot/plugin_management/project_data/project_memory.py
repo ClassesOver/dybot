@@ -51,7 +51,7 @@ class MemoryRevision(Base):
 class MemoryChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
     request_id: str = Field(min_length=1, max_length=120)
-    expected_revision: int = Field(ge=0)
+    expected_revision: int = Field(ge=0, lt=2147483647)
     expected_content: str | None = Field(max_length=262144)
     content: str = Field(max_length=262144)
     confirmed: bool

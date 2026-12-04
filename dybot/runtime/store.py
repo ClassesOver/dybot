@@ -6,7 +6,7 @@ import time
 from uuid import uuid4
 
 from argon2 import PasswordHasher
-from argon2.exceptions import VerifyMismatchError
+from argon2.exceptions import Argon2Error
 from cryptography.fernet import Fernet
 from sqlalchemy import ForeignKey, String, UniqueConstraint, and_, create_engine, delete, insert, literal, or_, select, update
 from sqlalchemy.exc import IntegrityError
@@ -160,7 +160,7 @@ class Store:
             user = db.get(User, username)
             try:
                 PASSWORDS.verify(user.password_hash if user else UNKNOWN_PASSWORD, password)
-            except VerifyMismatchError:
+            except Argon2Error:
                 return False
             return bool(user and user.active)
 
@@ -287,8 +287,11 @@ class Store:
     def get_run(self, username, run_id):
         with Session(self.engine) as db:
             run = db.scalar(
-                select(Run).join(EnvironmentGrant, Run.environment_id == EnvironmentGrant.environment_id)
-                .where(Run.id == run_id, EnvironmentGrant.username == username, run_visible_to(username))
+                select(Run)
+                .join(EnvironmentGrant, Run.environment_id == EnvironmentGrant.environment_id)
+                .join(User, User.username == EnvironmentGrant.username)
+                .where(Run.id == run_id, EnvironmentGrant.username == username,
+                       User.active.is_(True), run_visible_to(username))
             )
             return run.public() if run else None
 
@@ -311,7 +314,7 @@ class Store:
                 return None
             user = db.get(User, run.username)
             grant = db.get(EnvironmentGrant, (run.username, run.environment_id))
-            env = db.get(Environment, run.environment_id) if user.active and grant else None
+            env = db.get(Environment, run.environment_id) if user is not None and user.active and grant else None
             if env is not None and not env.active:
                 env = None
                 issue = "environment_disabled"

@@ -40,4 +40,7 @@ def upgrade():
 
 
 def downgrade():
+    bind = op.get_bind()
+    if bind.dialect.name != "postgresql":
+        return
     raise RuntimeError("This schema repair cannot be downgraded safely")

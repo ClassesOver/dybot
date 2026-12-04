@@ -77,7 +77,7 @@ class MCPProxy:
                 response = await client.send(outgoing, stream=True)
             except httpx.HTTPError:
                 await self._record_call(binding, credential, version, request, rpc_method, tool_name, 502, started)
-                self._record_trace(binding, credential, content, tool_name, 502, started)
+                await self._record_trace(binding, credential, content, tool_name, 502, started)
                 await JSONResponse({"detail": "MCP upstream unavailable"}, 502)(scope, receive, send)
                 return
             try:
@@ -105,8 +105,8 @@ class MCPProxy:
                     finally:
                         await self._record_call(binding, credential, version, request, rpc_method,
                                                 tool_name, response.status_code, started)
-                        self._record_trace(binding, credential, content, tool_name,
-                                           response.status_code, started)
+                        await self._record_trace(binding, credential, content, tool_name,
+                                                 response.status_code, started)
 
                 await StreamingResponse(stream_response(), status_code=response.status_code,
                                         headers=result_headers)(scope, receive, send)
@@ -121,10 +121,14 @@ class MCPProxy:
             payload = json.loads(content)
         except (UnicodeError, ValueError):
             return None, None
-        if not isinstance(payload, dict):
+        items = [payload] if isinstance(payload, dict) else (
+            [entry for entry in payload if isinstance(entry, dict)] if isinstance(payload, list) else []
+        )
+        if not items:
             return None, None
-        method = payload.get("method")
-        params = payload.get("params")
+        selected = next((entry for entry in items if entry.get("method") == "tools/call"), items[0])
+        method = selected.get("method")
+        params = selected.get("params")
         tool = params.get("name") if method == "tools/call" and isinstance(params, dict) else None
         return (method[:80] if isinstance(method, str) else None,
                 tool[:80] if isinstance(tool, str) else None)
@@ -150,16 +154,34 @@ class MCPProxy:
         except Exception:
             logger.exception("Could not persist MCP call metadata for binding %s", binding.id)
 
-    def _record_trace(self, binding, credential, content, tool_name, status_code, started):
-        if self.call_trace is None or tool_name is None:
+    async def _record_trace(self, binding, credential, content, tool_name, status_code, started):
+        if self.call_trace is None:
             return
-        trace_id = None
+        calls = []
         try:
-            payload = json.loads(content)
-            arguments = payload.get("params", {}).get("arguments", {})
-            if isinstance(arguments, dict) and isinstance(arguments.get("trace_id"), str):
-                trace_id = arguments["trace_id"]
+            payload = json.loads(content) if content else None
+            entries = [payload] if isinstance(payload, dict) else (
+                [item for item in payload if isinstance(item, dict)] if isinstance(payload, list) else []
+            )
+            for item in entries:
+                if item.get("method") != "tools/call":
+                    continue
+                params = item.get("params")
+                if not isinstance(params, dict) or not isinstance(params.get("name"), str):
+                    continue
+                arguments = params.get("arguments")
+                trace_id = arguments.get("trace_id") if isinstance(arguments, dict) and isinstance(arguments.get("trace_id"), str) else None
+                calls.append((params["name"][:80], trace_id))
         except (UnicodeError, ValueError, AttributeError):
             pass
-        self.call_trace(credential.username, binding.environment_id, tool_name, trace_id,
-                        status_code, max(0, int((monotonic() - started) * 1000)))
+        if not calls and tool_name is not None:
+            calls.append((tool_name, None))
+        duration_ms = max(0, int((monotonic() - started) * 1000))
+        for name, trace_id in calls:
+            try:
+                await run_in_threadpool(
+                    self.call_trace, credential.username, binding.environment_id,
+                    name, trace_id, status_code, duration_ms,
+                )
+            except Exception:
+                logger.exception("Could not persist MCP proxy trace for binding %s", binding.id)

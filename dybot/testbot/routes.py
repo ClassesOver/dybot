@@ -982,10 +982,11 @@ def register_testbot_routes(app, mcp, *, batches: Batches, cases: Cases,
         return batch
 
     @app.get("/api/test-batches/{batch_id}")
-    def get_test_batch(batch_id: str, credential=Depends(web_user)):
+    def get_test_batch(batch_id: str, response: Response, credential=Depends(web_user)):
         batch = batches.get(credential.username, batch_id)
         if batch is None:
             raise HTTPException(404, "Batch not found")
+        response.headers["Cache-Control"] = "private, no-store"
         return batch
 
     @app.get("/api/test-batches/{batch_id}/trace")
@@ -1004,17 +1005,19 @@ def register_testbot_routes(app, mcp, *, batches: Batches, cases: Cases,
         return result
 
     @app.get("/api/test-runs/{run_id}")
-    def get_test_run(run_id: str, credential=Depends(web_user)):
+    def get_test_run(run_id: str, response: Response, credential=Depends(web_user)):
         run = batches.get_run(credential.username, run_id)
         if run is None:
             raise HTTPException(404, "Test run not found")
+        response.headers["Cache-Control"] = "private, no-store"
         return run
 
     @app.get("/api/test-runs/{run_id}/events")
-    def get_test_run_events(run_id: str, credential=Depends(web_user)):
+    def get_test_run_events(run_id: str, response: Response, credential=Depends(web_user)):
         events = batches.get_events(credential.username, run_id)
         if events is None:
             raise HTTPException(404, "Test run not found")
+        response.headers["Cache-Control"] = "private, no-store"
         return events
 
     @app.get("/api/test-runs/{run_id}/logs")

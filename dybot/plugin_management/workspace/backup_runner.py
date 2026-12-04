@@ -16,6 +16,7 @@ from dybot.plugin_management.workspace.backup import SignedEntry
 
 
 def write_atomic(path, content):
+    path.parent.mkdir(parents=True, exist_ok=True)
     target = NamedTemporaryFile(dir=path.parent, delete=False)
     temporary = Path(target.name)
     try:

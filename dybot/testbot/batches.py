@@ -975,7 +975,7 @@ class Batches:
             run, link, script = row
             if bound_environment is not None and run.environment_id != bound_environment:
                 return None
-            return {**self._public_run(run, script), "batch_id": link.batch_id}
+            return {**self._public_run(run, script, link), "batch_id": link.batch_id}
 
     def get_report(self, username, run_id, bound_environment=None):
         run = self.get_run(username, run_id, bound_environment)
@@ -1919,12 +1919,12 @@ class Batches:
                 .where(
                     Run.environment_id == environment_id,
                     Script.executor.in_(QUEUED_EXECUTORS),
-                    Run.status.in_(("test_queued", "test_running", "test_cancelling")),
+                    Run.status.in_(("test_staged", "test_queued", "test_running", "test_cancelling")),
                 )
                 .group_by(Script.executor, Run.status)
             ):
                 suffix = "pytest" if executor == REPOSITORY_PYTEST else ("e2e" if executor == ODOO_E2E_PYTEST else "checks")
-                prefix = "queued" if status == "test_queued" else "running"
+                prefix = "queued" if status in ("test_staged", "test_queued") else "running"
                 queue[f"{prefix}_{suffix}"] += int(count)
             return {"environment_id": environment_id, "queue": queue}
 
@@ -2347,7 +2347,7 @@ class Batches:
             counts = dict(db.execute(
                 select(Run.status, func.count(Run.id))
                 .join(BatchRun, BatchRun.run_id == Run.id)
-                .where(Run.status.in_(("test_queued", "test_running", "test_cancelling", "reconciling")))
+                .where(Run.status.in_(("test_staged", "test_queued", "test_running", "test_cancelling", "reconciling")))
                 .group_by(Run.status)
             ).all())
             webhook_failures = int(db.scalar(
@@ -2357,7 +2357,7 @@ class Batches:
                 )
             ) or 0)
             return {
-                "queued_runs": int(counts.get("test_queued", 0)),
+                "queued_runs": int(counts.get("test_queued", 0) + counts.get("test_staged", 0)),
                 "running_runs": int(counts.get("test_running", 0) + counts.get("test_cancelling", 0)),
                 "reconciling_runs": int(counts.get("reconciling", 0)),
                 "webhook_failures_24h": webhook_failures,

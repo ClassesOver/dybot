@@ -93,17 +93,22 @@ class ResearchTemplates:
 
     @staticmethod
     def _authorize(db, username, project, *, lock=False):
-        if db.get(ResearchTemplateGrant, (username, project), with_for_update=lock) is None:
+        user = db.get(User, username)
+        if user is None or not user.active or db.get(ResearchTemplateGrant, (username, project), with_for_update=lock) is None:
             raise TemplateForbidden("当前账号没有该项目的模板维护权限。")
 
     def catalog(self, username):
         with Session(self.engine) as db:
+            user = db.get(User, username)
+            if user is None or not user.active:
+                return {"projects": [], "templates": [], "environments": []}
             grants = select(ResearchTemplateGrant.project).filter_by(username=username)
             rows = db.scalars(select(ResearchTemplate).where(ResearchTemplate.project.in_(grants))
                               .order_by(ResearchTemplate.project, ResearchTemplate.module)).all()
             environments = db.execute(select(Environment.id, Environment.name).join(EnvironmentGrant)
                                       .where(EnvironmentGrant.username == username,
-                                             EnvironmentGrant.research_template_activate)
+                                             EnvironmentGrant.research_template_activate,
+                                             Environment.active.is_(True))
                                       .order_by(Environment.name, Environment.id))
             return {"projects": sorted(db.scalars(grants)), "templates": [
                 {"id": row.id, "project": row.project, "module": row.module, "revision": row.latest} for row in rows
@@ -113,7 +118,10 @@ class ResearchTemplates:
         with Session(self.engine) as db:
             template = db.scalar(select(ResearchTemplate).join(
                 ResearchTemplateGrant, ResearchTemplateGrant.project == ResearchTemplate.project,
-            ).where(ResearchTemplate.id == template_id, ResearchTemplateGrant.username == username))
+            ).join(
+                User, User.username == ResearchTemplateGrant.username,
+            ).where(ResearchTemplate.id == template_id, ResearchTemplateGrant.username == username,
+                    User.active.is_(True)))
             if template is None:
                 return None
             snapshot = db.get(ResearchRevision, (template.id, template.latest))
@@ -189,7 +197,8 @@ class ResearchTemplates:
 
     def read(self, username, environment_id, template_id, revision=None, *, kind=None):
         with Session(self.engine) as db:
-            if db.get(EnvironmentGrant, (username, environment_id)) is None:
+            user = db.get(User, username)
+            if user is None or not user.active or db.get(EnvironmentGrant, (username, environment_id)) is None:
                 return None
             selection = self._selection(environment_id, template_id)
             if revision is not None:

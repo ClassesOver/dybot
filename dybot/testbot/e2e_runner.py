@@ -408,11 +408,13 @@ def _sanitized_env(
 
 
 def _redact_secrets(content: bytes, secret_values, *, resolve_env: bool = True) -> bytes:
+    encoded_secrets = []
     for value in secret_values:
         secret = os.environ.get(value, value) if resolve_env else value
         if secret:
-            encoded = secret.encode("utf-8")
-            content = content.replace(encoded, b"*" * len(encoded))
+            encoded_secrets.append(secret.encode("utf-8"))
+    for encoded in sorted(set(encoded_secrets), key=len, reverse=True):
+        content = content.replace(encoded, b"*" * len(encoded))
     return content
 
 

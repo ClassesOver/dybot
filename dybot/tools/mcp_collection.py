@@ -23,8 +23,8 @@ from dybot.tools.mcp_contract import (
 class CollectionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     binding_id: str = Field(min_length=1, max_length=80)
-    expected_revision: int = Field(ge=1)
-    expected_selection: int | None = Field(default=None, ge=1)
+    expected_revision: int = Field(ge=1, le=2147483647)
+    expected_selection: int | None = Field(default=None, ge=1, le=2147483647)
     tool: str | None = Field(default=None, min_length=1, max_length=128)
     resource_uri: str | None = Field(default=None, min_length=1, max_length=500)
     arguments: dict[str, JsonValue] = Field(default_factory=dict)

@@ -8,7 +8,7 @@ from pathlib import Path, PureWindowsPath
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from fastapi import Depends, HTTPException, Query, Request
+from fastapi import Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, create_model
@@ -151,13 +151,15 @@ def register_superpowers_routes(app, mcp, *, engine, trace, web_user, web_write=
 
     @app.get("/api/superpowers/traces")
     def list_superpowers_traces(
-        start_ms: int | None = Query(default=None, ge=0),
-        end_ms: int | None = Query(default=None, ge=0),
+        response: Response,
+        start_ms: int | None = Query(default=None, ge=0, le=2**63 - 1),
+        end_ms: int | None = Query(default=None, ge=0, le=2**63 - 1),
         environment_id: str | None = None,
         credential=Depends(web_user),
     ):
         if start_ms is not None and end_ms is not None and start_ms >= end_ms:
             raise HTTPException(422, "The end date must be after the start date")
+        response.headers["Cache-Control"] = "private, no-store"
         return trace.list(
             credential.username,
             start_ms=start_ms,
@@ -185,14 +187,16 @@ def register_superpowers_routes(app, mcp, *, engine, trace, web_user, web_write=
     @app.get("/api/superpowers/traces/{trace_id}/events")
     def read_superpowers_trace(
         trace_id: str,
+        response: Response,
         environment_id: str | None = None,
         scope_id: str | None = None,
-        after: int = Query(default=0, ge=0),
+        after: int = Query(default=0, ge=0, le=2**63 - 1),
         limit: int = Query(default=200, ge=1, le=1000),
         credential=Depends(web_user),
     ):
         if not trace.list(credential.username, environment_id=environment_id, scope_id=scope_id, trace_id=trace_id):
             raise HTTPException(404, "Trace not found")
+        response.headers["Cache-Control"] = "private, no-store"
         return trace.read(
             credential.username, environment_id, scope_id, trace_id,
             after=after, limit=limit, exact_context=True,

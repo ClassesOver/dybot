@@ -287,11 +287,8 @@ class Store:
     def get_run(self, username, run_id):
         with Session(self.engine) as db:
             run = db.scalar(
-                select(Run)
-                .join(EnvironmentGrant, Run.environment_id == EnvironmentGrant.environment_id)
-                .join(User, User.username == EnvironmentGrant.username)
-                .where(Run.id == run_id, EnvironmentGrant.username == username,
-                       User.active.is_(True), run_visible_to(username))
+                select(Run).join(EnvironmentGrant, Run.environment_id == EnvironmentGrant.environment_id)
+                .where(Run.id == run_id, EnvironmentGrant.username == username, run_visible_to(username))
             )
             return run.public() if run else None
 

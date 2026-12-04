@@ -126,7 +126,9 @@ class MCPCollections:
             self._finish(run.id, lease, "not_executed", issue)
             return True
         try:
-            status, issue, content = asyncio.run(self._collect(run, route, lease))
+            status, issue, content = asyncio.run(asyncio.wait_for(self._collect(run, route, lease), timeout=75))
+        except TimeoutError:
+            status, issue, content = "failed", "tool_execution_unknown", None
         except Exception:
             status, issue, content = "failed", "tool_collection_interrupted", None
         self._finish(run.id, lease, status, issue, content)
@@ -195,7 +197,7 @@ class MCPCollections:
                         if len(result.contents) != 1 or str(result.contents[0].uri) != str(resource):
                             return "failed", "resource_content_invalid", None
                         item = result.contents[0]
-                        if not hasattr(item, "text") or len(item.text.encode()) > MAX_ARTIFACT_BYTES:
+                        if not isinstance(getattr(item, "text", None), str) or len(item.text.encode()) > MAX_ARTIFACT_BYTES:
                             return "failed", "resource_content_invalid", None
                         try:
                             data = json.loads(item.text)
@@ -234,6 +236,7 @@ class MCPCollections:
         with Session(self.engine) as db, db.begin():
             run = db.scalar(update(Run).where(
                 Run.id == run_id, Run.status == "running", Run.lease_token == lease,
+                Run.lease_until > int(time()),
             ).values(status=status, lease_token=None, lease_until=None).returning(Run))
             if run is not None:
                 run.result = ({"code": issue} if issue else

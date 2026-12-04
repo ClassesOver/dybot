@@ -1349,12 +1349,14 @@ class Batches:
     def heartbeat_e2e(self, claim):
         with Session(self.engine) as db, db.begin():
             now = int(time())
-            run = db.scalars(update(Run).where(
+            run = db.scalars(select(Run).where(
                 Run.id == claim.run_id,
                 Run.status == "test_running",
                 Run.lease_token == claim.lease,
                 Run.lease_until > now,
-            ).values(lease_until=now + CHECK_LEASE_SECONDS).returning(Run)).one_or_none()
+            ).with_for_update()).one_or_none()
+            if run is not None:
+                run.lease_until = max(run.lease_until or 0, now + CHECK_LEASE_SECONDS)
             if run is None:
                 return False
             slot = db.scalar(select(WriteSlot).where(
@@ -1451,16 +1453,15 @@ class Batches:
                 TestRunEvent.run_id == run.id,
                 TestRunEvent.kind == "runner_claimed",
             ).order_by(TestRunEvent.sequence.desc()).limit(1)).one()
-            self._record_event(db, run.id, "runner_lease_expired",
-                               attempt_id=previous_claim.attempt_id,
-                               details={"reclaimed_by": attempt_id})
-        self._record_event(db, run.id, "runner_claimed", attempt_id=attempt_id, details={
-            "attempt_number": previous_attempts + 1,
-            "queue_ms": (max(0, time_ns() // 1_000_000 - run.created_at * 1000)
-                         if previous_attempts == 0 else None),
-            "lease_until": now + CHECK_LEASE_SECONDS,
-            "runner": runner_id,
-        })
+            previous_closed = db.scalar(select(TestRunEvent.id).where(
+                TestRunEvent.run_id == run.id,
+                TestRunEvent.attempt_id == previous_claim.attempt_id,
+                TestRunEvent.kind.in_(("retry_scheduled", "run_finished", "runner_claim_rejected", "runner_lease_expired")),
+            ).limit(1)) is not None
+            if not previous_closed:
+                self._record_event(db, run.id, "runner_lease_expired",
+                                   attempt_id=previous_claim.attempt_id,
+                                   details={"reclaimed_by": attempt_id})
         batch_id = db.get(BatchRun, run.id).batch_id
         batch = db.get(Batch, batch_id)
         timeout_seconds = batch.timeout_seconds if batch is not None else None
@@ -1468,9 +1469,16 @@ class Batches:
             extended = now + max(CHECK_LEASE_SECONDS, timeout_seconds + 30)
             if extended > run.lease_until:
                 run.lease_until = extended
+        self._record_event(db, run.id, "runner_claimed", attempt_id=attempt_id, details={
+            "attempt_number": previous_attempts + 1,
+            "queue_ms": (max(0, time_ns() // 1_000_000 - run.created_at * 1000)
+                         if previous_attempts == 0 else None),
+            "lease_until": run.lease_until,
+            "runner": runner_id,
+        })
         user = db.get(User, run.username)
         grant = db.get(EnvironmentGrant, (run.username, run.environment_id))
-        environment = db.get(Environment, run.environment_id) if user.active and grant else None
+        environment = db.get(Environment, run.environment_id) if user is not None and user.active and grant else None
         reason = "authorization_revoked"
         if environment is not None and not environment.active:
             environment = None
@@ -1654,8 +1662,16 @@ class Batches:
             return self._public_run(run, script, link)
         run.status = "finished"
         run.lease_token = run.lease_until = None
+        core_artifacts = {"pytest.log", "pytest.junit.xml", "pytest.receipt.json"}
         for name, content in (artifacts or {}).items():
-            self.artifacts.publish_in_session(db, run.id, name, content)
+            if name in core_artifacts:
+                self.artifacts.publish_in_session(db, run.id, name, content)
+            else:
+                try:
+                    with db.begin_nested():
+                        self.artifacts.publish_in_session(db, run.id, name, content)
+                except ValueError:
+                    pass
         rpc = self._record_rpc_calls(db, run.id, claim.attempt_id, rpc_calls)
         return self._archive(db, run, link, script, completion, attempt_id=claim.attempt_id, rpc=rpc,
                              pytest_tests=pytest_tests)
@@ -2215,18 +2231,35 @@ class Batches:
                 .join(Run, Run.id == WriteSlot.run_id)
                 .where(
                     WriteSlot.expires_at <= current,
-                    Run.status.in_(("test_running", "test_cancelling", "awaiting_results")),
+                    or_(
+                        Run.status.in_(("test_cancelling", "awaiting_results")),
+                        (Run.status == "test_running") & (Run.lease_until <= current),
+                    ),
                 )
             ).all()
             for slot, run in expired_slots:
-                locked = db.scalar(
-                    update(Run)
-                    .where(Run.id == run.id, Run.status.in_(("test_running", "test_cancelling", "awaiting_results")))
-                    .values(status="reconciling", lease_token=None, lease_until=None)
-                    .returning(Run.id)
+                locked_run = db.scalar(
+                    select(Run)
+                    .where(
+                        Run.id == run.id,
+                        or_(
+                            Run.status.in_(("test_cancelling", "awaiting_results")),
+                            (Run.status == "test_running") & (Run.lease_until <= current),
+                        ),
+                    )
+                    .with_for_update()
                 )
-                if locked is None:
+                if locked_run is None:
                     continue
+                fresh_slot = db.scalar(
+                    select(WriteSlot)
+                    .where(WriteSlot.physical_database == slot.physical_database, WriteSlot.run_id == run.id)
+                    .with_for_update()
+                )
+                if fresh_slot is None or fresh_slot.expires_at > current:
+                    continue
+                locked_run.status = "reconciling"
+                locked_run.lease_token = locked_run.lease_until = None
                 reconciling_marked += 1
                 already = db.scalar(
                     select(TestRunEvent.id).where(

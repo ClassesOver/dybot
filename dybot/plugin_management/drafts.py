@@ -208,6 +208,8 @@ class PluginDrafts:
             return self._snapshot(db, draft, username, files, origin)
 
     def read(self, username, scope_id, draft_id, revision, *, diff=False):
+        if revision is not None and not 1 <= revision <= 2147483647:
+            return None
         with Session(self.engine) as db:
             draft = _authorized_draft(db, username, scope_id, draft_id)
             if draft is None:

@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import logging
 import os
 import ssl
 import sys
@@ -150,7 +151,10 @@ def main():
                 print(json.dumps(scheduler.run_once(), ensure_ascii=False))
                 return
             while True:
-                scheduler.run_once()
+                try:
+                    scheduler.run_once()
+                except Exception:
+                    logging.getLogger(__name__).exception("Testbot scheduler tick failed")
                 time.sleep(scheduler.poll_interval_seconds)
         if args.action == "rotate-workflow-token":
             result = Repositories(batches).rotate_trigger_token(args.username, args.workflow_id)

@@ -188,6 +188,8 @@ class ResearchTemplates:
             ResearchSelection.sequence.desc()).limit(1)
 
     def read(self, username, environment_id, template_id, revision=None, *, kind=None):
+        if revision is not None and not 1 <= revision <= 2147483647:
+            return None
         with Session(self.engine) as db:
             if db.get(EnvironmentGrant, (username, environment_id)) is None:
                 return None

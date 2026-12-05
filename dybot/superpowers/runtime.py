@@ -67,9 +67,15 @@ def execute_tool(name, arguments, workspace, store):
                                    "error_detail": error_detail, "span_id": span_id}
                     if error_category:
                         error_event["category"] = error_category
-                    append_trace(store, trace_id, error_event)
-                append_trace(store, trace_id, {
-                    "event": "tool.end", "tool": name, "status": status,
-                    "duration_ms": round((monotonic() - started_at) * 1000, 2), "span_id": span_id,
-                })
+                    try:
+                        append_trace(store, trace_id, error_event)
+                    except Exception:
+                        logger.exception("Unable to record the error event for trace %s", trace_id)
+                try:
+                    append_trace(store, trace_id, {
+                        "event": "tool.end", "tool": name, "status": status,
+                        "duration_ms": round((monotonic() - started_at) * 1000, 2), "span_id": span_id,
+                    })
+                except Exception:
+                    logger.exception("Unable to record the end event for trace %s", trace_id)
     return result, error

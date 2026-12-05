@@ -253,7 +253,7 @@ def register_superpowers_routes(app, mcp, *, engine, trace, web_user, web_write=
         return {"stored": True}
 
     @app.get("/api/mcp-traces/{trace_id}")
-    def read_local_memory_trace(trace_id: str, request: Request):
+    def read_local_memory_trace(trace_id: str, request: Request, response: Response):
         credential = local_mcp_credential(request)
         scope_id = answers.scope_for_environment(credential.username, credential.environment_id)
         try:
@@ -261,9 +261,14 @@ def register_superpowers_routes(app, mcp, *, engine, trace, web_user, web_write=
         except ValueError as exc:
             raise HTTPException(404, "Project data scope not found") from exc
         try:
-            after = max(0, int(request.query_params.get("after", "0")))
+            after = int(request.query_params.get("after", "0"))
         except ValueError as exc:
             raise HTTPException(422, "Invalid trace cursor") from exc
+        if after < 0:
+            after = 0
+        if after > 2**63 - 1:
+            raise HTTPException(422, "Invalid trace cursor")
+        response.headers["Cache-Control"] = "private, no-store"
         return Store(workspace, credential.username, credential.environment_id, scope_id).read(trace_id, after=after)
 
     def register_tool(name, spec):

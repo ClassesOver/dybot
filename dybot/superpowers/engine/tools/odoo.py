@@ -70,18 +70,21 @@ def _handle_odoo_record_read(name: str, arguments: dict, workspace: Path, store:
                 result = runtime.odoo_client(workspace).fields_get(model)
             metadata = {'field_count': len(result)}
         else:
-            client = runtime.odoo_client(workspace)
             model = 'ir.module.module'
             if name == 'dy_odoo_module_info':
                 module = arguments.get('module')
-                result = client.module_records(module)
                 operation = 'module_info'
                 metadata = {'module': module, 'limit': 100, 'offset': 0}
+                with trace_odoo_query(store, arguments['trace_id'],
+                                      dict(trace_metadata, operation=operation, model=model, **metadata)):
+                    result = runtime.odoo_client(workspace).module_records(module)
             else:
                 offset = arguments.get('offset', 0)
-                result = client.module_records(installed_only=True, offset=offset)
                 operation = 'module_list_installed'
                 metadata = {'limit': 100, 'offset': offset, 'domain_term_count': 1, 'field_count': 5}
+                with trace_odoo_query(store, arguments['trace_id'],
+                                      dict(trace_metadata, operation=operation, model=model, **metadata)):
+                    result = runtime.odoo_client(workspace).module_records(installed_only=True, offset=offset)
         from ..report_appendices import rows_digest
         event = {'event': 'odoo.read', 'operation': operation, 'tool': name, 'status': 'ok',
                  'model': model, 'count': len(result), 'result_count': len(result), 'rows_sha256': rows_digest(result),

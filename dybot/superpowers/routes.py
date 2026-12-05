@@ -283,7 +283,10 @@ def register_superpowers_routes(app, mcp, *, engine, trace, web_user, web_write=
                 workspace_access_for_scope(
                     engine, mcp_user.get(), bound_environment(), mcp_data_scope.get(), write=False,
                 )
-                business_description = arguments["business_description"].strip()
+                raw_description = arguments.get("business_description")
+                if not isinstance(raw_description, str):
+                    raise ValueError("Business description must be a string")
+                business_description = raw_description.strip()
                 trace_id = trace.start(
                     mcp_user.get(), bound_environment(), mcp_data_scope.get(),
                     business_description,
@@ -296,7 +299,7 @@ def register_superpowers_routes(app, mcp, *, engine, trace, web_user, web_write=
                 raise ValueError("Create a Trace ID with dy_trace_start before calling this tool")
             if name == "dy_research_answers_import":
                 path = arguments.get("path", "")
-                if Path(path).is_absolute() or PureWindowsPath(path).is_absolute():
+                if not isinstance(path, str) or Path(path).is_absolute() or PureWindowsPath(path).is_absolute():
                     raise ValueError("Import path must be relative to the project workspace")
             workspace, can_write = workspace_access_for_scope(
                 engine, mcp_user.get(), bound_environment(), mcp_data_scope.get(), write=name in WRITE_TOOLS,
@@ -319,7 +322,10 @@ def register_superpowers_routes(app, mcp, *, engine, trace, web_user, web_write=
             trace_id = arguments.get("trace_id")
             span_id = uuid4().hex
             store = Store(workspace)
-            arguments["trace_context"] = {**(arguments.get("trace_context") or {}),
+            raw_trace_context = arguments.get("trace_context")
+            if raw_trace_context is not None and not isinstance(raw_trace_context, dict):
+                raise ValueError("Invalid trace_context")
+            arguments["trace_context"] = {**(raw_trace_context or {}),
                                            "environment": bound_environment()}
             from dybot.superpowers.engine.odoo_jsonrpc import settings_scope
             migration_token = migration_write_allowed.set(can_write)

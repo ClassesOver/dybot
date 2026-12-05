@@ -32,7 +32,7 @@ def trace_base_url(url):
 
 def trace_metadata(raw):
     try:
-        record = json.loads(raw)
+        record = json.loads(raw, parse_constant=lambda _: None)
     except (ValueError, UnicodeError):
         return None
     if not isinstance(record, dict):
@@ -103,7 +103,7 @@ def sync_rotated_trace(client, source_id, path, state_path):
         return entry["source_id"]
 
     for candidate in sorted(path.parent.iterdir()):
-        if not pattern.fullmatch(candidate.name) or not candidate.is_file():
+        if not pattern.fullmatch(candidate.name) or candidate.is_symlink() or not candidate.is_file():
             continue
         try:
             log = candidate.open("rb")
@@ -172,7 +172,7 @@ def main():
     args = parser.parse_args()
     try:
         token = os.environ[args.token_ref]
-        with httpx.Client(base_url=trace_base_url(args.endpoint), timeout=30,
+        with httpx.Client(base_url=trace_base_url(args.endpoint), timeout=30, trust_env=False,
                           headers={"Authorization": f"Bearer {token}"}) as client:
             if args.rotation_state:
                 print(json.dumps(sync_rotated_trace(client, args.source_id, args.file, args.rotation_state)))

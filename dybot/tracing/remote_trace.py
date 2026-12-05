@@ -1,9 +1,10 @@
 """Ingest metadata from registered remote log generations."""
 
+import json
 from hashlib import sha256
 from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import ForeignKey, JSON, BigInteger, String, select, update
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
@@ -50,6 +51,17 @@ class TraceMetadata(BaseModel):
     error_code: int | Key | None = None
     count: int | None = Field(default=None, ge=0)
     output: Any | None = None
+
+    @field_validator("output")
+    @classmethod
+    def validate_output(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        try:
+            json.dumps(value, allow_nan=False)
+        except (TypeError, ValueError, RecursionError) as exc:
+            raise ValueError("Trace output must be valid JSON without NaN or Infinity") from exc
+        return value
 
 
 Offset = Annotated[int, Field(ge=0, le=2**63 - 1)]

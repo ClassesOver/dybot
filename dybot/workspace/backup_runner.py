@@ -83,7 +83,7 @@ def main():
     try:
         token = os.environ[args.token_ref]
         key = Ed25519PublicKey.from_public_bytes(bytes.fromhex(args.public_key))
-        with httpx.Client(base_url=odoo_base_url(args.endpoint), timeout=30,
+        with httpx.Client(base_url=odoo_base_url(args.endpoint), timeout=30, trust_env=False,
                           headers={"Authorization": f"Bearer {token}"}) as client:
             while (sequence := sync_next(client, args.workspace, args.scope_id, args.runner_id, key)) is not None:
                 print(sequence, flush=True)

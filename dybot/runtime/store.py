@@ -254,16 +254,20 @@ class Store:
     def environments(self, username):
         with Session(self.engine) as db:
             rows = db.execute(
-                select(Environment.id, Environment.name).join(EnvironmentGrant)
-                .where(EnvironmentGrant.username == username, Environment.active.is_(True))
+                select(Environment.id, Environment.name)
+                .join(EnvironmentGrant)
+                .join(User, User.username == EnvironmentGrant.username)
+                .where(EnvironmentGrant.username == username, User.active.is_(True), Environment.active.is_(True))
                 .order_by(Environment.id)
             )
             return [{"id": identifier, "name": name} for identifier, name in rows]
 
     def start_check(self, username, environment_id, request_id, *, binding_id=None):
         with Session(self.engine) as db, db.begin():
+            user = db.get(User, username)
             environment = db.get(Environment, environment_id)
-            if environment is None or not environment.active or not db.get(EnvironmentGrant, (username, environment_id)):
+            if (user is None or not user.active or environment is None or not environment.active
+                    or not db.get(EnvironmentGrant, (username, environment_id))):
                 return None
             binding = check_binding(db, binding_id, environment_id)
             if binding_id is not None and binding is None:
@@ -289,8 +293,11 @@ class Store:
     def get_run(self, username, run_id):
         with Session(self.engine) as db:
             run = db.scalar(
-                select(Run).join(EnvironmentGrant, Run.environment_id == EnvironmentGrant.environment_id)
-                .where(Run.id == run_id, EnvironmentGrant.username == username, run_visible_to(username))
+                select(Run)
+                .join(EnvironmentGrant, Run.environment_id == EnvironmentGrant.environment_id)
+                .join(User, User.username == EnvironmentGrant.username)
+                .where(Run.id == run_id, EnvironmentGrant.username == username,
+                       User.active.is_(True), run_visible_to(username))
             )
             return run.public() if run else None
 
@@ -329,7 +336,8 @@ class Store:
     def finish_check(self, run_id, lease, status, result):
         with Session(self.engine) as db, db.begin():
             db.execute(update(Run).where(
-                Run.id == run_id, Run.status == "running", Run.lease_token == lease, Run.tool_collection.is_(None),
+                Run.id == run_id, Run.status == "running", Run.lease_token == lease,
+                Run.lease_until > int(time.time()), Run.tool_collection.is_(None),
             ).values(status=status, result=result, lease_token=None, lease_until=None))
 
 

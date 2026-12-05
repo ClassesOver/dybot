@@ -152,7 +152,7 @@ class OdooReadClient:
                 # 只输出本地类别和本地生成的请求编号，不回显远端消息、类名或 traceback。
                 raise OdooRPCError(f"Odoo JSON-RPC 调用失败：{category}（请求 {request_id}）",
                                    category=category, request_id=request_id)
-            if payload.get("id") != request_id or "result" not in payload:
+            if type(payload.get("id")) is not int or payload.get("id") != request_id or "result" not in payload:
                 raise OdooRPCError("Odoo JSON-RPC 返回格式无效")
             return payload["result"]
 

@@ -113,6 +113,8 @@ class ProjectMemory:
             return items
 
     def changes(self, username, scope_id, after, limit, *, environment_id=None):
+        if not 1 <= limit <= 200:
+            raise ValueError("limit must be between 1 and 200")
         with Session(self.engine) as db:
             if ResearchAnswers._access(db, scope_id, username, environment_id) is None:
                 return None

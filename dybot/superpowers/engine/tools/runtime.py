@@ -38,7 +38,7 @@ def append_trace(store: TraceStore, trace_id: str, event: dict) -> bool:
     try:
         store.append(trace_id, {**_trace_context.get(), **event})
         return True
-    except OSError as exc:
+    except Exception as exc:
         sys.stderr.write(f"本地操作追踪写入失败（{type(exc).__name__}），请检查日志目录。\n")
         return False
 
@@ -103,8 +103,11 @@ def trace_odoo_query(store, trace_id, metadata):
                 '记录不存在或不可访问': 'record_unavailable', '服务端错误': 'server_error',
                 '请求超时': 'timeout', '连接失败': 'connection_failed',
             }
-            failure.update(category=category_codes[exc.diagnostic['category']],
-                           request_id=exc.diagnostic['request_id'])
+            mapped_category = category_codes.get(exc.diagnostic.get('category'))
+            if mapped_category is not None:
+                failure['category'] = mapped_category
+            if exc.diagnostic.get('request_id') is not None:
+                failure['request_id'] = exc.diagnostic['request_id']
         elif isinstance(exc, ToolRequestError):
             failure['error_code'] = exc.code
         append_trace(store, trace_id, dict(metadata, event='odoo.error', status='error', **failure))

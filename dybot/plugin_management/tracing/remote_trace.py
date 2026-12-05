@@ -180,6 +180,10 @@ class RemoteTrace:
             return {"cursor": source.cursor}
 
     def read(self, username, source_id, trace_id, after, limit, *, environment_id=None):
+        if not 0 <= after <= 2**63 - 1:
+            raise ValueError("after must be between 0 and 9223372036854775807")
+        if not 1 <= limit <= 200:
+            raise ValueError("limit must be between 1 and 200")
         with Session(self.engine) as db:
             source = db.get(TraceSource, source_id)
             if source is None:

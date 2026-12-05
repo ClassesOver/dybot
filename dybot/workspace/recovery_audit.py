@@ -7,6 +7,7 @@ from hashlib import sha256
 from sqlalchemy import and_, select, text
 
 # Import ORM modules so the inventory includes every model registered by Alembic.
+from dybot.superpowers import tracing as superpowers_tracing
 from dybot.tracing import remote_trace
 from dybot.workspace import backup as workspace_backup
 from dybot.workspace import restore as workspace_restore

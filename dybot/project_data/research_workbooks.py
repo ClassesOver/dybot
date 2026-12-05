@@ -115,7 +115,7 @@ class ResearchWorkbooks:
 
     def export(self, username, scope_id, answer_id, *, environment_id=None):
         with Session(self.engine) as db, db.begin():
-            scope = self.answers._access(db, scope_id, username, environment_id, lock=True)
+            scope = self.answers._access(db, scope_id, username, environment_id, write=True, lock=True)
             if scope is None:
                 return None
             answer = self.answers._revision(db, scope_id, answer_id)

@@ -305,7 +305,11 @@ def register_superpowers_routes(app, mcp, *, engine, trace, web_user, web_write=
                 engine, mcp_user.get(), bound_environment(), mcp_data_scope.get(), write=name in WRITE_TOOLS,
             )
             settings = None
-            if name.startswith("dy_odoo_") or name == "dy_knowledge_community_gaps":
+            needs_odoo_settings = (
+                name.startswith(("dy_odoo_", "dy_inspection_", "dy_configuration_"))
+                or name == "dy_knowledge_community_gaps"
+            )
+            if needs_odoo_settings:
                 with Session(engine) as db:
                     environment = db.get(Environment, bound_environment())
                     if environment is None or not environment.active:
@@ -338,7 +342,7 @@ def register_superpowers_routes(app, mcp, *, engine, trace, web_user, web_write=
                 return result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
             finally:
                 migration_write_allowed.reset(migration_token)
-                if name.startswith("dy_odoo_") or name == "dy_knowledge_community_gaps":
+                if needs_odoo_settings:
                     clear_odoo_client()
 
         invoke.__name__ = name

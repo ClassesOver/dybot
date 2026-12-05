@@ -91,7 +91,7 @@ class TraceStore:
     def append(self, trace_id, event):
         import requests
 
-        if not self.base_url or not self.token:
+        if not self.base_url or not self.token or not isinstance(trace_id, str) or not TRACE_ID_PATTERN.fullmatch(trace_id):
             return False
         try:
             with requests.Session() as session:
@@ -110,7 +110,7 @@ class TraceStore:
     def read(self, trace_id, *, after=0):
         import requests
 
-        if not self.base_url or not self.token:
+        if not self.base_url or not self.token or not isinstance(trace_id, str) or not TRACE_ID_PATTERN.fullmatch(trace_id):
             return []
         try:
             with requests.Session() as session:

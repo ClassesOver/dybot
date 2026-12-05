@@ -10,9 +10,9 @@ from tempfile import NamedTemporaryFile
 import httpx
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from dybot.plugin_management.project_data.research_templates import keys
+from dybot.project_data.research_templates import keys
 from dybot.runtime.runner import CheckError, odoo_base_url
-from dybot.plugin_management.workspace.backup import SignedEntry
+from dybot.workspace.backup import SignedEntry
 
 
 def write_atomic(path, content):

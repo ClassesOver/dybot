@@ -7,8 +7,8 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from dybot.artifacts import Artifact, Blob
-from dybot.plugin_management.project_data.research_answers import ScopeArtifact
-from dybot.plugin_management.tracing.remote_trace import TraceSource
+from dybot.project_data.research_answers import ScopeArtifact
+from dybot.tracing.remote_trace import TraceSource
 from dybot.runtime.store import Run
 from dybot.testbot.batches import (
     Batch, BatchRun, TestRunEvent, TestRunLogChunk, TestWebhookDelivery,

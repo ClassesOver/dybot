@@ -140,28 +140,21 @@ class Catalog:
             return binding.revision
 
     @staticmethod
-    def collection_endpoint(db, binding, username, expected_selection):
-        from dybot.plugin_management.deployments import PluginDeployments, PluginSelection
-
+    def collection_endpoint(db, binding, username):
         user = db.get(User, username)
         environment = db.get(Environment, binding.environment_id)
         if (user is None or not user.active
                 or environment is None or not environment.active
                 or db.get(EnvironmentGrant, (username, binding.environment_id)) is None):
             return None
-        pointer = db.get(PluginSelection, binding.id)
-        if (pointer.sequence if pointer else None) != expected_selection:
-            raise ValueError("Plugin selection changed")
-        if pointer:
-            return PluginDeployments.authorized_endpoint(db, binding, username, pointer)
         return db.get(Upstream, (binding.id, username))
 
-    def refresh_upstream_contract(self, identifier, username, expected_revision, *, expected_selection=None):
+    def refresh_upstream_contract(self, identifier, username, expected_revision):
         with Session(self.engine) as db:
             binding = db.get(Binding, identifier)
             if binding is None or not binding.enabled:
                 raise ValueError("Enabled private MCP endpoint not found for this account")
-            upstream = self.collection_endpoint(db, binding, username, expected_selection)
+            upstream = self.collection_endpoint(db, binding, username)
             if upstream is None:
                 raise ValueError("Enabled private MCP endpoint not found for this account")
             if binding.revision != expected_revision:
@@ -174,7 +167,7 @@ class Catalog:
             ).values(revision=Binding.revision).returning(Binding))
             if binding is None:
                 raise ValueError("Binding revision conflict")
-            current = self.collection_endpoint(db, binding, username, expected_selection)
+            current = self.collection_endpoint(db, binding, username)
             if current is None:
                 raise ValueError("Enabled private MCP endpoint not found for this account")
             if (current.tool_schema_digest, current.resource_schema_digest) != (tool_digest, resource_digest):
@@ -189,7 +182,7 @@ class Catalog:
             return {"binding_id": identifier, "revision": binding.revision, "tool_schema_digest": tool_digest,
                     "resource_schema_digest": resource_digest}
 
-    def configure_collection(self, identifier, username, expected_revision, tool, fields, *, expected_selection=None):
+    def configure_collection(self, identifier, username, expected_revision, tool, fields):
         if (not 1 <= len(tool) <= 128 or len(fields) > 64
                 or any(not 1 <= len(field) <= 128 for field in fields)):
             raise ValueError("Invalid tool name or output field list")
@@ -199,7 +192,7 @@ class Catalog:
             ).values(revision=Binding.revision).returning(Binding))
             if binding is None:
                 raise ValueError("Binding revision conflict")
-            upstream = self.collection_endpoint(db, binding, username, expected_selection)
+            upstream = self.collection_endpoint(db, binding, username)
             if upstream is None or upstream.tool_schema_digest is None:
                 raise ValueError("Discover the private MCP tool contract first")
             existing = upstream.collection_fields or {}
@@ -213,8 +206,7 @@ class Catalog:
                 binding.revision += 1
             return binding.revision
 
-    def configure_resource_collection(self, identifier, username, expected_revision, uri, fields, *,
-                                      expected_selection=None):
+    def configure_resource_collection(self, identifier, username, expected_revision, uri, fields):
         if (not 1 <= len(uri) <= 500 or len(fields) > 64
                 or any(not 1 <= len(field) <= 128 for field in fields)):
             raise ValueError("Invalid resource URI or output field list")
@@ -224,7 +216,7 @@ class Catalog:
             ).values(revision=Binding.revision).returning(Binding))
             if binding is None:
                 raise ValueError("Binding revision conflict")
-            upstream = self.collection_endpoint(db, binding, username, expected_selection)
+            upstream = self.collection_endpoint(db, binding, username)
             if (upstream is None or upstream.resource_schema_digest is None
                     or uri not in upstream.resource_catalog):
                 raise ValueError("Discover the private MCP resource contract first")
@@ -239,12 +231,12 @@ class Catalog:
                 binding.revision += 1
             return binding.revision
 
-    def record_call(self, *, binding, username, plugin_version, http_method, rpc_method,
+    def record_call(self, *, binding, username, http_method, rpc_method,
                     tool_name, status_code, duration_ms, binding_revision=None):
         with Session(self.engine) as db, db.begin():
             db.add(MCPCallLog(
                 binding_id=binding.id, service_id=binding.service_id, username=username,
-                binding_revision=binding_revision or binding.revision, plugin_version=plugin_version,
+                binding_revision=binding_revision or binding.revision,
                 http_method=http_method, rpc_method=rpc_method, tool_name=tool_name,
                 status_code=status_code, duration_ms=duration_ms,
             ))

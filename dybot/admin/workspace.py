@@ -7,11 +7,11 @@ from pathlib import Path
 from sqlalchemy.exc import IntegrityError
 
 from dybot.artifacts import ArtifactIntegrityError
-from dybot.plugin_management.project_data.project_memory import ProjectMemory
-from dybot.plugin_management.workspace.recovery_audit import capture_recovery_inventory, compare_recovery_inventory
-from dybot.plugin_management.tracing.remote_trace import RemoteTrace
-from dybot.plugin_management.workspace.backup import SignedEntry, WorkspaceBackups
-from dybot.plugin_management.workspace.restore import WorkspaceRestore
+from dybot.project_data.project_memory import ProjectMemory
+from dybot.workspace.recovery_audit import capture_recovery_inventory, compare_recovery_inventory
+from dybot.tracing.remote_trace import RemoteTrace
+from dybot.workspace.backup import SignedEntry, WorkspaceBackups
+from dybot.workspace.restore import WorkspaceRestore
 
 
 def register_commands(commands):

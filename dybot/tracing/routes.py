@@ -5,8 +5,8 @@ import json
 from fastapi import Depends, HTTPException, Query, Response
 from starlette.responses import JSONResponse
 
-from dybot.plugin_management.tracing.remote_trace import TraceAvailability, TraceGeneration, TraceUpload
-from dybot.plugin_management.routes.dependencies import backup_token
+from dybot.tracing.remote_trace import TraceAvailability, TraceGeneration, TraceUpload
+from dybot.workspace.route_dependencies import backup_token
 
 def register(app, mcp, *, trace, web_user, mcp_user, bound_environment):
     @app.get("/api/trace-sources/{source_id}/cursor")

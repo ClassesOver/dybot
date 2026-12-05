@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from cryptography.fernet import InvalidToken
 from dybot.runtime.store import Environment, decrypt_environment_password
 from dybot.artifacts import MAX_ARTIFACT_BYTES
-from dybot.plugin_management.project_data.research_answers import ResearchAnswers
+from dybot.project_data.research_answers import ResearchAnswers
 from dybot.tools.mcp_gateway import bound_environment, mcp_data_scope, mcp_token_environment, mcp_user
 from dybot.superpowers.workspace import workspace_access_for_scope, workspace_for_scope
 

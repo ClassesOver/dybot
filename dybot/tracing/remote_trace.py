@@ -1,4 +1,4 @@
-"""Ingest metadata from registered plugin log generations."""
+"""Ingest metadata from registered remote log generations."""
 
 from hashlib import sha256
 from typing import Annotated, Any
@@ -7,9 +7,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import ForeignKey, JSON, BigInteger, String, select, update
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from dybot.plugin_management.project_data.research_answers import DataScope, ResearchAnswers, ScopeMember
-from dybot.plugin_management.project_data.research_definition import Key
-from dybot.plugin_management.project_data.research_templates import keys
+from dybot.project_data.research_answers import DataScope, ResearchAnswers, ScopeMember
+from dybot.project_data.research_definition import Key
+from dybot.project_data.research_templates import keys
 from dybot.runtime.store import Base, EnvironmentGrant, Run, User
 
 

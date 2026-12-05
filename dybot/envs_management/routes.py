@@ -24,7 +24,7 @@ from dybot.envs_management.service import (
     EnvironmentNotFound,
     EnvironmentValidationError,
 )
-from dybot.plugin_management.project_data.research_answers import DataScope, ResearchAnswers, ScopeRegistrationConflict
+from dybot.project_data.research_answers import DataScope, ResearchAnswers, ScopeRegistrationConflict
 from dybot.runtime.store import Environment
 from dybot.wkf.odoo import ReadSettings
 

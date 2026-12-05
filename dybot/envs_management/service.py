@@ -12,7 +12,7 @@ from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from dybot.plugin_management.project_data.research_answers import DataScope, ScopeMember
+from dybot.project_data.research_answers import DataScope, ScopeMember
 from dybot.runtime.runner import CheckError, RPC_ERRORS, check_odoo, odoo_base_url
 from dybot.runtime.store import (
     ENVIRONMENT_PASSWORD_REF, PASSWORDS, Credential, Environment, EnvironmentGrant, Run, User,

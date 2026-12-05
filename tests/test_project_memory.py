@@ -6,8 +6,8 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 
 from dybot.api import create_app
-from dybot.plugin_management.project_data.project_memory import MemoryChange, MemoryConflict, ProjectMemory
-from dybot.plugin_management.project_data.research_answers import ResearchAnswers
+from dybot.project_data.project_memory import MemoryChange, MemoryConflict, ProjectMemory
+from dybot.project_data.research_answers import ResearchAnswers
 from dybot.runtime.store import Store
 
 

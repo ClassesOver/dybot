@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from starlette.testclient import TestClient
 
 from dybot.api import create_app
-from dybot.plugin_management.project_data.research_answers import ResearchAnswers
+from dybot.project_data.research_answers import ResearchAnswers
 from dybot.runtime.store import Base, Store
 from dybot.superpowers.tracing import MCPTraceEvent
 from dybot.superpowers.workspace import workspace_for_scope

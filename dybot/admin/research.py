@@ -4,8 +4,8 @@ from pathlib import Path
 
 from sqlalchemy.exc import IntegrityError
 
-from dybot.plugin_management.project_data.research_definition import TemplateDefinition, render
-from dybot.plugin_management.project_data.research_templates import ResearchTemplates
+from dybot.project_data.research_definition import TemplateDefinition, render
+from dybot.project_data.research_templates import ResearchTemplates
 
 
 def execute_preview(args, parser):

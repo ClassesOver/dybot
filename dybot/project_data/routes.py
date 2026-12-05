@@ -1,4 +1,4 @@
-"""Research template, answer, and project memory routes."""
+"""Project scope, research, answer, and project memory routes."""
 
 from urllib.parse import quote
 
@@ -7,10 +7,10 @@ from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse
 
 from dybot.artifacts import ArtifactIntegrityError
-from dybot.plugin_management.project_data.project_memory import MemoryChange, MemoryConflict
-from dybot.plugin_management.project_data.research_answers import AnswerChange, AnswerConflict
-from dybot.plugin_management.project_data.research_definition import FORMATS, Key, TemplateDefinition
-from dybot.plugin_management.project_data.research_templates import TemplateConflict, TemplateForbidden
+from dybot.project_data.project_memory import MemoryChange, MemoryConflict
+from dybot.project_data.research_answers import AnswerChange, AnswerConflict
+from dybot.project_data.research_definition import FORMATS, Key, TemplateDefinition
+from dybot.project_data.research_templates import TemplateConflict, TemplateForbidden
 
 class TemplatePublication(BaseModel):
     project: Key

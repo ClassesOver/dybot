@@ -82,7 +82,7 @@ def test_catalog_calls_and_list_enforce_user_active(tmp_path):
             binding = db.get(Binding, "bind-rt19")
             db.expunge(binding)
         catalog.record_call(
-            binding=binding, username="alice", plugin_version=None,
+            binding=binding, username="alice",
             http_method="POST", rpc_method="tools/call", tool_name="check",
             status_code=200, duration_ms=15,
         )

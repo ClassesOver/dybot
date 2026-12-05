@@ -6,7 +6,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from dybot.plugin_management.project_data.research_answers import DataScope, ScopeMember
+from dybot.project_data.research_answers import DataScope, ScopeMember
 from dybot.runtime.store import Environment, EnvironmentGrant, User
 
 

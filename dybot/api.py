@@ -15,17 +15,16 @@ from starlette.staticfiles import StaticFiles
 from dybot.artifacts import ArtifactService
 from dybot.tools.catalog import Catalog
 from dybot.tools.mcp_collection import CollectionRequest, MCPCollections
-from dybot.plugin_management.deployments import PluginDeployments
-from dybot.plugin_management.drafts import PluginDrafts
-from dybot.plugin_management.releases import PluginReleases
-from dybot.plugin_management.routes import register_plugin_routes
-from dybot.plugin_management.project_data.project_memory import ProjectMemory
-from dybot.plugin_management.tracing.remote_trace import RemoteTrace
+from dybot.project_data.project_memory import ProjectMemory
+from dybot.project_data.routes import register as register_project_data_routes
+from dybot.tracing.remote_trace import RemoteTrace
+from dybot.tracing.routes import register as register_trace_routes
 from dybot.superpowers.routes import register_superpowers_routes
 from dybot.superpowers.tracing import MCPTrace
-from dybot.plugin_management.project_data.research_answers import ResearchAnswers
-from dybot.plugin_management.project_data.research_templates import ResearchTemplates
-from dybot.plugin_management.project_data.research_workbooks import ResearchWorkbooks
+from dybot.project_data.research_answers import ResearchAnswers
+from dybot.project_data.research_templates import ResearchTemplates
+from dybot.project_data.research_workbooks import ResearchWorkbooks
+from dybot.project_data.scopes import register as register_project_scope_routes
 from dybot.runtime.store import RequestConflict, Store
 from dybot.envs_management.routes import register_environment_routes
 from dybot.testbot.batches import Batches
@@ -36,8 +35,9 @@ from dybot.tools import FunctionCallingService
 from dybot.tools.mcp_gateway import MCPGateway, bound_environment, mcp_binding, mcp_data_scope, mcp_user
 from dybot.wkf.drafts import Drafts
 from dybot.wkf.routes import register_wkf_routes
-from dybot.plugin_management.workspace.backup import WorkspaceBackups
-from dybot.plugin_management.workspace.restore import WorkspaceRestore
+from dybot.workspace.backup import WorkspaceBackups
+from dybot.workspace.restore import WorkspaceRestore
+from dybot.workspace.routes import register as register_workspace_routes
 from dybot.routes.artifacts import register_artifact_routes
 from dybot.routes.catalog import register_catalog_routes
 from dybot.routes.runtime import RunResult, register_runtime_routes
@@ -56,16 +56,13 @@ def create_app(store=None, *, function_calling: FunctionCallingService | None = 
     restores = WorkspaceRestore(store.engine)
     trace = RemoteTrace(store.engine)
     mcp_trace = MCPTrace(store.engine)
-    plugin_drafts = PluginDrafts(store.engine)
-    plugin_releases = PluginReleases(store.engine)
-    plugin_deployments = PluginDeployments(store.engine)
     artifacts = ArtifactService(store.engine)
     batches = Batches(store.engine)
     cases = Cases(store.engine)
     drafts = Drafts(store.engine)
 
     gateway = MCPGateway(
-        identify=store.identify, catalog=catalog, resolve_plugin=plugin_deployments.resolve,
+        identify=store.identify, catalog=catalog,
         scope_for_environment=answers.scope_for_environment,
         function_calling=function_calling, trace=mcp_trace,
     )
@@ -140,18 +137,20 @@ def create_app(store=None, *, function_calling: FunctionCallingService | None = 
         web_user=web_user, web_write=web_write, mcp_user=mcp_user, mcp_binding=mcp_binding,
         bound_environment=bound_environment, environment_admin=environment_admin,
     )
-    register_plugin_routes(
+    register_project_data_routes(
         app, mcp, templates=templates, answers=answers, workbooks=workbooks, memory=memory,
-        backups=backups, restores=restores, trace=trace,
-        plugin_drafts=plugin_drafts, plugin_releases=plugin_releases, plugin_deployments=plugin_deployments,
         web_user=web_user, web_write=web_write, file_user=file_user,
         mcp_user=mcp_user, bound_environment=bound_environment, mcp_data_scope=mcp_data_scope,
     )
+    register_project_scope_routes(app, answers=answers, web_user=web_user, file_user=file_user)
+    register_workspace_routes(app, backups=backups, restores=restores, web_user=web_user, web_write=web_write)
+    register_trace_routes(app, mcp, trace=trace, web_user=web_user, mcp_user=mcp_user,
+                          bound_environment=bound_environment)
     register_superpowers_routes(app, mcp, engine=store.engine, trace=mcp_trace, web_user=web_user,
                                 web_write=web_write, identify=store.identify)
 
     register_catalog_routes(
-        app, catalog=catalog, plugin_deployments=plugin_deployments, web_user=web_user,
+        app, catalog=catalog, web_user=web_user,
     )
 
     @mcp.resource("dybot://mcp/catalog", mime_type="application/json")

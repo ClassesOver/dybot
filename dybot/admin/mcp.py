@@ -25,19 +25,16 @@ def register_commands(commands):
     contract.add_argument("binding_id")
     contract.add_argument("username")
     contract.add_argument("expected_revision", type=int)
-    contract.add_argument("--expected-selection", type=int)
     collection = commands.add_parser("set-mcp-tool-collection")
     collection.add_argument("binding_id")
     collection.add_argument("username")
     collection.add_argument("expected_revision", type=int)
     collection.add_argument("tool")
     collection.add_argument("fields", nargs="*")
-    collection.add_argument("--expected-selection", type=int)
     resource_collection = commands.add_parser("set-mcp-resource-collection")
     for name in ("binding_id", "username", "expected_revision", "resource_uri"):
         resource_collection.add_argument(name, type=int if name == "expected_revision" else str)
     resource_collection.add_argument("fields", nargs="*")
-    resource_collection.add_argument("--expected-selection", type=int)
     state.add_argument("id")
     state.add_argument("state", choices=("enabled", "disabled"))
     state.add_argument("expected_revision", type=int)
@@ -77,7 +74,6 @@ def execute(args, store, parser):
         try:
             snapshot = Catalog(store.engine).refresh_upstream_contract(
                 args.binding_id, args.username, args.expected_revision,
-                expected_selection=args.expected_selection,
             )
         except ValueError as exc:
             parser.error(str(exc))
@@ -88,7 +84,6 @@ def execute(args, store, parser):
         try:
             revision = Catalog(store.engine).configure_collection(
                 args.binding_id, args.username, args.expected_revision, args.tool, args.fields,
-                expected_selection=args.expected_selection,
             )
         except ValueError as exc:
             parser.error(str(exc))
@@ -99,7 +94,6 @@ def execute(args, store, parser):
         try:
             revision = Catalog(store.engine).configure_resource_collection(
                 args.binding_id, args.username, args.expected_revision, args.resource_uri, args.fields,
-                expected_selection=args.expected_selection,
             )
         except ValueError as exc:
             parser.error(str(exc))

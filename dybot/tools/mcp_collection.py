@@ -24,7 +24,6 @@ class CollectionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     binding_id: str = Field(min_length=1, max_length=80)
     expected_revision: int = Field(ge=1, le=2147483647)
-    expected_selection: int | None = Field(default=None, ge=1, le=2147483647)
     tool: str | None = Field(default=None, min_length=1, max_length=128)
     resource_uri: str | None = Field(default=None, min_length=1, max_length=500)
     arguments: dict[str, JsonValue] = Field(default_factory=dict)
@@ -60,7 +59,7 @@ class MCPCollections:
             run = db.scalar(query)
             if run is None:
                 try:
-                    upstream = Catalog.collection_endpoint(db, binding, username, request.expected_selection)
+                    upstream = Catalog.collection_endpoint(db, binding, username)
                 except ValueError as exc:
                     raise RequestConflict(str(exc)) from exc
                 if upstream is None:
@@ -81,9 +80,6 @@ class MCPCollections:
                     snapshot = {"kind": "resource", "resource_uri": request.resource_uri, "fields": fields,
                                 "resource_metadata": upstream.resource_catalog[request.resource_uri],
                                 "schema_digest": upstream.resource_schema_digest, "fingerprint": fingerprint}
-                if request.expected_selection is not None:
-                    snapshot.update(selection_sequence=request.expected_selection, plugin_version=upstream.version,
-                                    access_scope_id=upstream.access_scope_id)
                 run = Run(
                     id=uuid4().hex, environment_id=binding.environment_id, username=username,
                     request_id=request.request_id, status="queued", created_at=int(time()),
@@ -152,7 +148,7 @@ class MCPCollections:
                 return "binding_revision_conflict", None
             snapshot = run.tool_collection
             try:
-                upstream = Catalog.collection_endpoint(db, binding, run.username, snapshot.get("selection_sequence"))
+                upstream = Catalog.collection_endpoint(db, binding, run.username)
             except ValueError:
                 return "binding_revision_conflict", None
             if upstream is None:
@@ -226,8 +222,6 @@ class MCPCollections:
         }
         if snapshot["kind"] == "resource":
             artifact["mime_type"] = snapshot["resource_metadata"].get("mimeType")
-        if "plugin_version" in snapshot:
-            artifact.update(plugin_version=snapshot["plugin_version"], selection_sequence=snapshot["selection_sequence"])
         content = canonical(artifact).encode()
         if len(content) > MAX_ARTIFACT_BYTES:
             return "failed", "tool_output_too_large", None

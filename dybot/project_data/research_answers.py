@@ -11,11 +11,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from dybot.artifacts import MAX_ARTIFACT_BYTES, ArtifactIntegrityError, Blob
-from dybot.plugin_management.project_data.research_definition import Key, TemplateDefinition
-from dybot.plugin_management.project_data.research_templates import ResearchRevision, ResearchTemplate, ResearchTemplates, keys
+from dybot.project_data.research_definition import Key, TemplateDefinition
+from dybot.project_data.research_templates import ResearchRevision, ResearchTemplate, ResearchTemplates, keys
 from dybot.runtime.store import Base, Environment, EnvironmentGrant, User
 from dybot.testbot.batches import fingerprint
-from dybot.plugin_management.workspace.backup import queue_backup
+from dybot.workspace.backup import queue_backup
 
 
 class DataScope(Base):

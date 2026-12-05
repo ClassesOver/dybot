@@ -12,9 +12,9 @@ from uuid import uuid4
 import httpx
 from pydantic import ValidationError
 
-from dybot.plugin_management.workspace.backup_runner import write_atomic
-from dybot.plugin_management.tracing.remote_trace import TraceMetadata
-from dybot.plugin_management.project_data.research_templates import keys
+from dybot.workspace.backup_runner import write_atomic
+from dybot.tracing.remote_trace import TraceMetadata
+from dybot.project_data.research_templates import keys
 from dybot.runtime.runner import CheckError, odoo_base_url
 
 MAX_LINE_BYTES = 1024 * 1024

@@ -11,16 +11,16 @@ from sqlalchemy.orm import Session
 
 from dybot.api import create_app
 from dybot.artifacts import ArtifactIntegrityError, Blob
-from dybot.plugin_management.workspace.backup_runner import sync_next
-from dybot.plugin_management.project_data.project_memory import MemoryChange, ProjectMemory
-from dybot.plugin_management.project_data.research_answers import AnswerChange, ResearchAnswers
-from dybot.plugin_management.project_data.research_definition import TemplateDefinition
-from dybot.plugin_management.project_data.research_templates import ResearchTemplates
-from dybot.plugin_management.project_data.research_workbooks import WorkbookExport
+from dybot.workspace.backup_runner import sync_next
+from dybot.project_data.project_memory import MemoryChange, ProjectMemory
+from dybot.project_data.research_answers import AnswerChange, ResearchAnswers
+from dybot.project_data.research_definition import TemplateDefinition
+from dybot.project_data.research_templates import ResearchTemplates
+from dybot.project_data.research_workbooks import WorkbookExport
 from dybot.runtime.store import Store
-from dybot.plugin_management.workspace.backup import BackupConflict, BackupEvent, SignedEntry, WorkspaceBackups
-from dybot.plugin_management.workspace.restore import RestoreBatch, WorkspaceRestore
-import dybot.plugin_management.workspace.restore as restore_module
+from dybot.workspace.backup import BackupConflict, BackupEvent, SignedEntry, WorkspaceBackups
+from dybot.workspace.restore import RestoreBatch, WorkspaceRestore
+import dybot.workspace.restore as restore_module
 
 
 def test_backup_retries_after_local_commit_and_checks_runner_scope(tmp_path, monkeypatch):
@@ -264,8 +264,8 @@ def test_backup_backfill_preserves_live_sequences_and_is_atomic(tmp_path, monkey
     memory.register_file("scope-a", "notes.md")
 
     with monkeypatch.context() as patch:
-        patch.setattr("dybot.plugin_management.project_data.research_answers.queue_backup", lambda *args: None)
-        patch.setattr("dybot.plugin_management.project_data.project_memory.queue_backup", lambda *args: None)
+        patch.setattr("dybot.project_data.research_answers.queue_backup", lambda *args: None)
+        patch.setattr("dybot.project_data.project_memory.queue_backup", lambda *args: None)
         attachment = answers.upload("alice", "scope-a", "attachment.xlsx", b"original")
         answer = answers.save("alice", "scope-a", "answer", AnswerChange.model_validate({
             "request_id": "draft", "expected_revision": 0, "template_id": "claims",

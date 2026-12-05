@@ -9,7 +9,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from dybot.artifacts import MAX_ARTIFACT_BYTES, ArtifactIntegrityError
-from dybot.plugin_management.project_data.research_definition import GENERATOR_VERSION, Key, TemplateDefinition, render
+from dybot.project_data.research_definition import GENERATOR_VERSION, Key, TemplateDefinition, render
 from dybot.runtime.store import Base, Environment, EnvironmentGrant, User
 
 keys = TypeAdapter(Key)

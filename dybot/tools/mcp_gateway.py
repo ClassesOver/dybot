@@ -35,11 +35,10 @@ def _function_context():
 
 
 class MCPGateway:
-    def __init__(self, *, identify, catalog, resolve_plugin, scope_for_environment, function_calling=None,
+    def __init__(self, *, identify, catalog, scope_for_environment, function_calling=None,
                  trace=None):
         self.identify = identify
         self.catalog = catalog
-        self.resolve_plugin = resolve_plugin
         self.scope_for_environment = scope_for_environment
         self.trace = trace
         self.proxy = MCPProxy(catalog, call_trace=self._record_proxy_trace)
@@ -103,12 +102,7 @@ class MCPGateway:
             if parameter_name in ("binding_id", "service_id"):
                 environment_id = await run_in_threadpool(self.catalog.resolve, credential.username, identifier)
                 if environment_id is None:
-                    pinned = self.proxy.pinned_version(headers.get("mcp-session-id"), credential, identifier)
-                    managed, upstream = await run_in_threadpool(
-                        self.resolve_plugin, credential.username, identifier, pinned,
-                    )
-                    if not managed:
-                        upstream = await run_in_threadpool(self.catalog.resolve_upstream, credential.username, identifier)
+                    upstream = await run_in_threadpool(self.catalog.resolve_upstream, credential.username, identifier)
                     if upstream is not None and (
                         token_environment not in (None, upstream[0].environment_id)
                         or not await run_in_threadpool(
@@ -124,13 +118,11 @@ class MCPGateway:
                         if audit_binding is not None and token_environment in (None, audit_binding.environment_id):
                             await self.proxy.record_rejection(
                                 audit_binding, credential, scope, 404,
-                                plugin_version=pinned if managed else None,
                             )
                         await JSONResponse({"detail": "Binding not found"}, 404)(scope, receive, send)
                     else:
                         await self.proxy.relay(
                             scope, receive, send, credential, *upstream,
-                            version=upstream[1].version if managed else None,
                         )
                     return
                 binding = identifier, environment_id

@@ -1,6 +1,6 @@
 # dybot
 
-dybot 是面向多套 Odoo 12 环境的工作台。三个业务入口为「审批流程编排」「测试中心」「插件研发与发布」。
+dybot 是面向多套 Odoo 12 环境的工作台，提供审批流程编排、测试中心和项目调研等功能。
 
 当前开发版本提供本地登录、个人 MCP 令牌、环境授权和持久化只读连接检查。Web 与 Streamable HTTP MCP 共用运行记录。业务测试入口支持提交与查询批次，并下载已归档的报告。审批入口支持 JSON 草稿的编辑和样例试跑。插件工作台可从已登记的 Git 提交创建草稿、编辑文件并查看差异。多环境业务联调和 A01 至 A16 的投产验收见[实施计划](docs/superpowers/plans/2026-11-27-dybot.md)。
 
@@ -170,7 +170,7 @@ uv run --locked python -m dybot.admin set-research-template-activator alice ENVI
 
 已授权的环境成员可调用 MCP `research_template_get(environment_id, template_id, revision)` 查询定义和制品资源，省略 `revision` 时读取该环境当前版本。Web API 使用 `/api/environments/{environment_id}/research-templates/{template_id}` 查询定义，通过追加 `/{revision}/{kind}` 下载指定的 `xlsx`、`json` 或 `txt`。显式读取历史版本须使用该环境曾启用的修订。
 
-工作台位于「插件研发与发布 → 调研模板」。管理员用 `set-research-template-editor` 按项目授予模板编辑和发布权，用 `set-research-template-activator` 按环境单独授予启用权。该工作台编辑题文、附件页与列顺序及必填规则，预览由中心生成器产生的 Excel、JSON 和指引，再按目标环境的预期启用序号切换修订。CLI 发布和启用仍可用于部署管理。
+管理员可通过 `set-research-template-editor` 按项目授予模板编辑和发布权，通过 `set-research-template-activator` 按环境单独授予启用权。模板可通过 `/api/research-templates` 接口管理，支持编辑题文、附件页与列顺序及必填规则，预览中心生成的 Excel、JSON 和指引，再按目标环境的预期启用序号切换修订。
 
 ### 调研答卷与附件
 
@@ -183,7 +183,7 @@ uv run --locked python -m dybot.admin grant-plugin-scope SCOPE_ID USERNAME write
 
 客户端用 MCP Bearer 令牌向 `POST /api/plugin-scopes/{scope_id}/artifacts?name=claims.xlsx` 上传文件字节，取得附件 `id` 和 SHA-256。通过 `GET /api/plugin-scopes/{scope_id}/artifacts/{artifact_id}` 下载。服务器校验附件所属范围与摘要。
 
-MCP `research_answer_save` 接收 `scope_id`、`answer_id` 和 `change`。草稿的 `change` 含 `request_id`、`expected_revision`、`template_id` 和按题目 ID 索引的 `items`。每项含 `value` 和可选的附件 ID 数组 `attachments`。首次保存用 `expected_revision=0`。确认时传 `confirm=true`、当前草稿修订和新的请求 ID，省略 `items`。相同请求重传返回原修订。用 `research_answer_get` 读取当前或指定历史修订。浏览器会话可通过「插件研发与发布 → 调研答卷」或 `/api/plugin-scopes/{scope_id}/answers`、`/api/plugin-scopes/{scope_id}/answers/{answer_id}` 查看列表、逐题历史和提交定义，写入要求 CSRF 令牌。
+MCP `research_answer_save` 接收 `scope_id`、`answer_id` 和 `change`。草稿的 `change` 含 `request_id`、`expected_revision`、`template_id` 和按题目 ID 索引的 `items`。每项含 `value` 和可选的附件 ID 数组 `attachments`。首次保存用 `expected_revision=0`。确认时传 `confirm=true`、当前草稿修订和新的请求 ID，省略 `items`。相同请求重传返回原修订。用 `research_answer_get` 读取当前或指定历史修订。浏览器会话可通过 `/api/plugin-scopes/{scope_id}/answers`、`/api/plugin-scopes/{scope_id}/answers/{answer_id}` 查看列表、逐题历史和提交定义，写入要求 CSRF 令牌。
 
 已有答卷可通过 `POST /api/plugin-scopes/{scope_id}/answers/{answer_id}/workbook` 导出带登记的 Excel，响应头 `X-Workbook-Export-Id` 提供导出 ID。只填写 `Answer (JSON)` 和 `Attachment IDs (JSON)` 列。文本答案使用 JSON 字符串，附件列使用同一范围内的附件 ID 数组。文件名可更改。
 
@@ -193,7 +193,7 @@ MCP `research_answer_save` 接收 `scope_id`、`answer_id` 和 `change`。草稿
 
 管理员通过 `uv run --locked python -m dybot.admin register-project-memory-file SCOPE_ID FILENAME.md` 为范围登记原生记忆文件名。成员权限沿用项目数据范围授权。
 
-MCP `project_memory_save` 的 `change` 包含 `request_id`、`expected_revision`、`expected_content`、`content` 和 `confirmed`。首次保存使用版本 `0` 和原文 `null`，后续写入需同时匹配当前版本和原文。相同请求重传返回原修订。使用 `project_memory_get` 读取当前或历史修订，使用 `project_memory_changes` 从上次保存的 `cursor` 继续读取记忆变更。浏览器会话可通过「插件研发与发布 → 项目调研」或 `/api/plugin-scopes/{scope_id}/memory`、`/api/plugin-scopes/{scope_id}/memory/{filename}` 查看列表、历史和读写，写入要求 CSRF 令牌。
+MCP `project_memory_save` 的 `change` 包含 `request_id`、`expected_revision`、`expected_content`、`content` 和 `confirmed`。首次保存使用版本 `0` 和原文 `null`，后续写入需同时匹配当前版本和原文。相同请求重传返回原修订。使用 `project_memory_get` 读取当前或历史修订，使用 `project_memory_changes` 从上次保存的 `cursor` 继续读取记忆变更。浏览器会话可通过「项目调研」页面或 `/api/plugin-scopes/{scope_id}/memory`、`/api/plugin-scopes/{scope_id}/memory/{filename}` 查看列表、历史和读写，写入要求 CSRF 令牌。
 
 ### 中心库恢复核对
 
@@ -206,7 +206,7 @@ uv run --locked python -m dybot.admin audit-center-recovery --compare center-inv
 
 审批核对列表包含工作流 ID、环境 ID、Odoo 模型名和中心草稿的当前修订。按环境使用工作台的发布状态查询核对 Odoo 生效修订，再与现场记录比较。
 
-核对命令重新计算制品、项目调研和仓库测试脚本源码的内容摘要，对比审批与答卷修订、模板生效记录及插件指针。新采集的 PostgreSQL 清单同时核对索引定义及有效、就绪状态。已有清单的核对范围以采集时记录的字段为准。差异会使比较命令以非零状态退出。输出同时列出需核对的审批流程、插件生效版本、未结束的历史副本作业、写入占用和在途/取消中的测试 Runner 租约。恢复人员据此核对实际 Odoo 发布状态和历史作业，再确认开放写入。
+核对命令重新计算制品、项目调研和仓库测试脚本源码的内容摘要，对比审批与答卷修订、模板生效记录及 Odoo 发布指针。新采集的 PostgreSQL 清单同时核对索引定义及有效、就绪状态。已有清单的核对范围以采集时记录的字段为准。差异会使比较命令以非零状态退出。输出同时列出需核对的审批流程、Odoo 发布版本、未结束的历史副本作业、写入占用和在途/取消中的测试 Runner 租约。恢复人员据此核对实际 Odoo 发布状态和历史作业，再确认开放写入。
 
 ### 工作区增量备份
 
@@ -214,7 +214,7 @@ uv run --locked python -m dybot.admin audit-center-recovery --compare center-inv
 
 ```sh
 uv run --locked python -m dybot.admin register-workspace-backup-runner SCOPE_ID RUNNER_ID BACKUP_RUNNER_TOKEN
-uv run --locked python -m dybot.plugin_management.workspace.backup_runner HTTPS_ENDPOINT SCOPE_ID RUNNER_ID WORKSPACE BACKUP_RUNNER_TOKEN PUBLIC_KEY_HEX
+uv run --locked python -m dybot.workspace.backup_runner HTTPS_ENDPOINT SCOPE_ID RUNNER_ID WORKSPACE BACKUP_RUNNER_TOKEN PUBLIC_KEY_HEX
 ```
 
 接收端按序号保存已验签的清单，按摘要复用已下载的附件。清单和附件写入后才确认进度。中断后执行同一命令继续处理，已确认的序号不会回退。更换 Runner ID 会为该范围从首条记录重新同步。
@@ -231,65 +231,18 @@ uv run --locked python -m dybot.plugin_management.workspace.backup_runner HTTPS_
 
 可将同一范围内最多 100 条答卷或记忆的签名条目放在 `entries` 数组中，提交到 `POST /api/plugin-scopes/{scope_id}/restore/batch/preview`，再将相同条目提交到 `POST /api/plugin-scopes/{scope_id}/restore/batch/{preview_id}/confirm`。每份答卷或记忆文件只能选一个备份修订。中心会重验所有条目及其依赖，在同一事务中创建修订并登记备份事件。
 
-### 插件草稿
-
-管理员从可信本地 Git 仓库导入指定提交及包目录。使用完整提交 ID，包目录为仓库根目录时填 `.`。导入读取提交内的 UTF-8 文本文件，工作区未提交改动不会进入基线。
-
-```sh
-uv run --locked python -m dybot.admin import-plugin-baseline SCOPE_ID LOCAL_REPOSITORY COMMIT PACKAGE_DIRECTORY
-```
-
-有写权限的范围成员可在「插件研发与发布 → 插件草稿」填写数据范围 ID，查看已登记的 Git 基准和发布版本（也可通过 `/api/plugin-scopes`、`/api/plugin-scopes/{scope_id}/versions` 或 MCP `plugin_list`、`plugin_version_list` 查询），再用 Git 提交 ID 或已发布版本新建草稿。已有草稿可按 ID 打开。工作台支持编辑、新增、删除文件并查看与创建基准的差异。保存使用当前修订号，发生冲突时编辑区保留待提交修改。范围成员也可从草稿 API 指定 `revision` 读取历史快照。
-
-管理员导出指定草稿修订的候选 ZIP。可信 Runner 在独立测试环境中解包运行测试，保留候选的 SHA-256、测试进程退出码和 JUnit XML。通过以下命令登记结果和发布制品。
-
-```sh
-uv run --locked python -m dybot.admin export-plugin-candidate SCOPE_ID DRAFT_ID REVISION candidate.zip
-uv run --locked python -m dybot.admin record-plugin-test SCOPE_ID DRAFT_ID REVISION CANDIDATE_SHA256 EXIT_CODE report.xml
-uv run --locked python -m dybot.admin publish-plugin-release SCOPE_ID DRAFT_ID REVISION VERSION
-```
-
-新版本发布需要同一修订、同一候选 ZIP 摘要的 pytest 通过报告，以及六项通过的发布检查。可信 Runner 用挂载或检出的同一候选执行检查，并提交各自的 JUnit 与进程退出码。对命令类检查，由可信执行流程将实际退出结果记录为 JUnit 测试项。
-
-项目成员可在草稿页点击「查看发布检查」，查看当前修订的候选 SHA-256、各项状态并下载已提交的 JUnit。刷新检查可读取 Runner 新提交的结果。
-
-```sh
-uv run --locked python -m dybot.admin record-plugin-release-check SCOPE_ID DRAFT_ID REVISION CHECK CANDIDATE_SHA256 EXIT_CODE report.xml
-```
-
-`CHECK` 依次使用 `git_diff`（Git 差异检查）、`marketplace_pytest`（市场根目录测试）、`mcp_pytest`（MCP 服务测试）、`marketplace_install`（市场校验和 Codex 实装）、`native_http`（原生 HTTP 协议验证）和 `authorized_odoo`（授权 Odoo 联调）。缺少、失败或跳过任一项都会阻止新版本发布。既有发布仍可按原版本读取。范围成员可通过 `/api/plugin-scopes/{scope_id}/drafts/{draft_id}/{revision}/test-report` 下载 pytest 报告，通过 `/api/plugin-scopes/{scope_id}/releases/{version}` 下载已发布 ZIP。
-
-可信 Runner 也可直接用 `uv run --locked python -m dybot.admin run-plugin-test SCOPE_ID DRAFT_ID REVISION IMAGE@sha256:DIGEST` 执行并登记报告。执行主机需预先准备包含 Python、pytest 及候选所需依赖的 Linux amd64 镜像。命令从中心读取冻结的候选 ZIP，在无网络容器中运行 pytest，并以候选摘要登记 JUnit。其输出包含 pytest 退出码和报告是否通过。
-
-发布后，管理员可为现有 MCP 私有绑定登记每个账号的版本端点，再选择该环境使用的制品。发布范围和端点访问范围须属于同一项目，访问范围须匹配绑定环境。登记时核对部署方提供的制品摘要。
-
-```sh
-uv run --locked python -m dybot.admin register-plugin-endpoint BINDING_ID USERNAME VERSION RELEASE_SCOPE ACCESS_SCOPE ENDPOINT TOKEN_ENV PACKAGE_SHA256
-uv run --locked python -m dybot.admin select-plugin-release BINDING_ID RELEASE_SCOPE VERSION EXPECTED_SEQUENCE
-```
-
-首次启用时预期序号填 `0`。回退时选择已登记的旧版本并传入当前序号。新 MCP 会话使用生效端点，已有会话继续使用原端点，并在每次请求时复核授权和绑定状态。MCP 管理目录显示生效制品和宿主核验状态。
-
-在受管 Codex 宿主完成安装后，管理员可核验实际安装目录。路径指向包含 `.codex-plugin/plugin.json` 的已安装插件根目录，序号使用该环境当前启用序号。
-
-```sh
-uv run --locked python -m dybot.admin verify-plugin-host BINDING_ID USERNAME EXPECTED_SEQUENCE INSTALLED_DIRECTORY
-```
-
-命令核对发布 ZIP 的 SHA-256、安装文件字节和额外的 skills、hooks 文件。核验结果按账号和启用序号登记。切换或回退后、以及当次复核失败后，目录显示「宿主版本未核验」。
-
 ### 远程 Trace
 
 管理员为每个 JSONL 文件代次登记独立的来源 ID，并固定项目范围、工作区、操作者和插件修订。可通过 `--run-id` 绑定同一环境和操作者的运行。
 
 ```sh
 uv run --locked python -m dybot.admin register-trace-source SOURCE_ID SCOPE_ID WORKSPACE_ID USERNAME PLUGIN_REVISION TRACE_TOKEN
-uv run --locked python -m dybot.plugin_management.tracing.runner HTTPS_ENDPOINT SOURCE_ID TRACE_FILE TRACE_TOKEN
+uv run --locked python -m dybot.tracing.runner HTTPS_ENDPOINT SOURCE_ID TRACE_FILE TRACE_TOKEN
 ```
 
 采集端从中心确认的字节游标继续读取完整行，只发送允许的事件元数据。给采集命令追加 `--rotation-state STATE_FILE`，即可扫描同目录中的原文件、数字后缀文件（如 `.1`）和日期变体（如 `trace-2026-11-27.jsonl`）。每个来源使用独立的状态文件，重启时继续使用它。Runner 跟踪同一文件的重命名，为新文件登记代次。已知文件消失时，中心在旧代次显示可能缺失的起始字节位置。改绑项目时使用新的来源登记和状态文件。确认后源文件仍由插件保留规则管理。
 
-项目成员可在「插件研发与发布 → 插件 Trace」查看已授权的来源和游标状态，并通过 `GET /api/trace-sources/{source_id}/events?trace_id=TRACE_ID` 查询，或在 MCP 读取 `dybot://trace/SOURCE_ID/TRACE_ID/0`。后续页使用响应中的 `cursor`。两种查询均使用中心已保存的事件。
+项目成员可在「跟踪记录」页面查看已授权的来源和游标状态，并通过 `GET /api/trace-sources/{source_id}/events?trace_id=TRACE_ID` 查询，或在 MCP 读取 `dybot://trace/SOURCE_ID/TRACE_ID/0`。后续页使用响应中的 `cursor`。两种查询均使用中心已保存的事件。
 
 用 `uv run --locked python -m dybot.admin revoke-trace-source SOURCE_ID` 撤销来源及其轮转代次的上报权限。项目成员仍可查询已保存的事件。
 
@@ -320,7 +273,6 @@ uv run --locked python -m dybot.admin set-mcp-resource-collection BINDING_ID USE
 
 外部资源在 `data` 中用 `resource_uri` 代替 `tool`。仅接受清单中已登记的精确 URI。上游资源须返回单个 JSON 对象，Runner 只归档管理员批准的顶层标量字段，记录资源 URI、MIME 类型、资源摘要和读取时间。二进制资源、多段内容和非 JSON 文本不会归档。
 
-采集已发布插件时，契约刷新、工具字段授权和资源字段授权命令均须带上 `--expected-selection SEQUENCE`，MCP 提交也须带上 `expected_selection`。契约和字段授权保存在对应版本的端点记录中。切换生效版本或回退会生成新的选择序号，旧队列项报告修订冲突。制品记录插件版本和选择序号，查询状态、重复提交和下载制品均检查当前项目权限。
 
 已登录用户可通过 `GET /api/mcp/bindings/{binding_id}/calls?limit=50` 查看自己在有权环境中对绑定的最近调用。记录包含绑定修订、插件版本、JSON-RPC 方法或工具名、HTTP 状态和完整响应流耗时，不包含请求正文或凭据。上游响应及网关拒绝（例如旧会话或停用绑定）都会记入记录。
 

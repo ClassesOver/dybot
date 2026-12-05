@@ -19,7 +19,7 @@ from starlette.responses import Response
 
 from dybot.admin.cli import main as admin_main
 from dybot.api import create_app
-from dybot.plugin_management.project_data.research_answers import ResearchAnswers
+from dybot.project_data.research_answers import ResearchAnswers
 from dybot.tools.catalog import Catalog
 from dybot.tools import (
     FunctionCallError, FunctionCallingService, FunctionContext, FunctionDefinition, FunctionRegistry,

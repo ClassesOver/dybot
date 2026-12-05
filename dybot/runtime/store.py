@@ -342,7 +342,7 @@ class Store:
 
 
 def run_visible_to(username):
-    from dybot.plugin_management.project_data.research_answers import DataScope, ScopeMember
+    from dybot.project_data.research_answers import DataScope, ScopeMember
 
     scope_id = Run.tool_collection["access_scope_id"].as_string()
     scope_access = select(DataScope.id).join(ScopeMember).where(

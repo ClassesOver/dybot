@@ -1,4 +1,4 @@
-from dybot.plugin_management.tracing.remote_trace import TraceMetadata
+from dybot.tracing.remote_trace import TraceMetadata
 from dybot.superpowers.engine.trace import TraceStore
 
 

@@ -6,9 +6,9 @@ from fastapi import Depends, HTTPException, Response, Path as PathParam
 from pydantic import BaseModel, Field
 
 from dybot.artifacts import ArtifactIntegrityError
-from dybot.plugin_management.workspace.backup import BackupConflict, SignedEntry
-from dybot.plugin_management.workspace.restore import RestoreBatch
-from dybot.plugin_management.routes.dependencies import backup_token
+from dybot.workspace.backup import BackupConflict, SignedEntry
+from dybot.workspace.restore import RestoreBatch
+from dybot.workspace.route_dependencies import backup_token
 
 class BackupAcknowledgement(BaseModel):
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")

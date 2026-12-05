@@ -73,8 +73,8 @@ class WorkspaceBackups:
         self.engine = engine
 
     def rebuild_index(self, scope_id, root, verify_key):
-        from dybot.plugin_management.project_data.research_answers import DataScope, ResearchAnswers, lock_data_scope
-        from dybot.plugin_management.project_data.research_templates import keys
+        from dybot.project_data.research_answers import DataScope, ResearchAnswers, lock_data_scope
+        from dybot.project_data.research_templates import keys
 
         keys.validate_python(scope_id)
         key = Ed25519PublicKey.from_public_bytes(bytes.fromhex(verify_key))
@@ -129,13 +129,13 @@ class WorkspaceBackups:
             return {"added": added, "latest": latest, "acknowledged": runner.acknowledged}
 
     def backfill(self, scope_id):
-        from dybot.plugin_management.project_data.project_memory import MemoryRevision
-        from dybot.plugin_management.project_data.research_answers import (
+        from dybot.project_data.project_memory import MemoryRevision
+        from dybot.project_data.research_answers import (
             AnswerRevision, DataScope, ResearchAnswers, ScopeArtifact, lock_data_scope,
         )
-        from dybot.plugin_management.project_data.research_definition import TemplateDefinition
-        from dybot.plugin_management.project_data.research_templates import ResearchRevision
-        from dybot.plugin_management.project_data.research_workbooks import WorkbookExport
+        from dybot.project_data.research_definition import TemplateDefinition
+        from dybot.project_data.research_templates import ResearchRevision
+        from dybot.project_data.research_workbooks import WorkbookExport
 
         with Session(self.engine) as db, db.begin():
             scope = lock_data_scope(db, scope_id)
@@ -190,8 +190,8 @@ class WorkspaceBackups:
             return added
 
     def register(self, scope_id, runner_id, token):
-        from dybot.plugin_management.project_data.research_answers import DataScope, lock_data_scope
-        from dybot.plugin_management.project_data.research_templates import keys
+        from dybot.project_data.research_answers import DataScope, lock_data_scope
+        from dybot.project_data.research_templates import keys
 
         keys.validate_python(runner_id)
         if len(token) < 32:
@@ -218,7 +218,7 @@ class WorkspaceBackups:
             ).values(enabled=False).returning(BackupRunner.runner_id)) is not None
 
     def status(self, username, scope_id, *, environment_id=None):
-        from dybot.plugin_management.project_data.research_answers import ResearchAnswers
+        from dybot.project_data.research_answers import ResearchAnswers
 
         with Session(self.engine) as db:
             scope = ResearchAnswers._access(db, scope_id, username, environment_id)

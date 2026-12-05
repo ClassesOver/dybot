@@ -13,7 +13,6 @@ type Binding = {
   environment_name: string
   enabled: boolean
   revision: number
-  release?: { version: string; host_verified: boolean } | null
 }
 
 type MCPCall = {
@@ -547,22 +546,8 @@ export function McpCatalog() {
                       width: 80,
                       render: (rev: number) => <CodeChip>r{rev}</CodeChip>,
                     },
-                    {
-                      title: '生效制品',
-                      width: 130,
-                      render: (_, item) => item.release?.version
-                        ? <CodeChip>{item.release.version}</CodeChip>
-                        : <span className="tb-cell-secondary">—</span>,
-                    },
-                    {
-                      title: '宿主版本',
-                      width: 110,
-                      render: (_, item) => item.release ? (
-                        <StatusPill tone={item.release.host_verified ? 'passed' : 'warn'} dot={false}>
-                          {item.release.host_verified ? '已核验' : '未核验'}
-                        </StatusPill>
-                      ) : <span className="tb-cell-secondary">—</span>,
-                    },
+
+
                   ]}
                   expandable={{ expandedRowRender: item => <McpCallHistory bindingId={item.id} /> }}
                 />

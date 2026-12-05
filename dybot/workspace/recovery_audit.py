@@ -7,17 +7,15 @@ from hashlib import sha256
 from sqlalchemy import and_, select, text
 
 # Import ORM modules so the inventory includes every model registered by Alembic.
-from dybot.plugin_management.tracing import remote_trace
-from dybot.plugin_management.workspace import backup as workspace_backup
-from dybot.plugin_management.workspace import restore as workspace_restore
+from dybot.tracing import remote_trace
+from dybot.workspace import backup as workspace_backup
+from dybot.workspace import restore as workspace_restore
 from dybot.tools import catalog
 from dybot.wkf.drafts import Workflow
 from dybot.wkf.odoo import ApprovalPublication
 from dybot.artifacts import ArtifactIntegrityError, Blob
-from dybot.plugin_management.deployments import PluginSelection
-from dybot.plugin_management.releases import PluginRelease, PluginReleaseCheck, PluginTestReport
-from dybot.plugin_management.project_data.project_memory import MemoryRevision
-from dybot.plugin_management.project_data.research_templates import ResearchArtifact
+from dybot.project_data.project_memory import MemoryRevision
+from dybot.project_data.research_templates import ResearchArtifact
 from dybot.runtime.store import Base, Run
 from dybot.testbot import case_store
 from dybot.testbot.batches import Script, WriteSlot
@@ -104,9 +102,6 @@ def capture_recovery_inventory(engine):
         content_columns = {
             Blob.__table__.name: {"content": Blob.__table__.c.sha256},
             ResearchArtifact.__table__.name: {"content": ResearchArtifact.__table__.c.sha256},
-            PluginRelease.__table__.name: {"content": PluginRelease.__table__.c.sha256},
-            PluginTestReport.__table__.name: {"junit": None},
-            PluginReleaseCheck.__table__.name: {"junit": None},
             MemoryRevision.__table__.name: {"content": MemoryRevision.__table__.c.sha256},
             Script.__table__.name: {"content": Script.__table__.c.digest},
         }
@@ -134,10 +129,6 @@ def capture_recovery_inventory(engine):
                     ApprovalPublication.environment_id, ApprovalPublication.model_name,
                     ApprovalPublication.snapshot_id, ApprovalPublication.status,
                 ).order_by(ApprovalPublication.workflow_id, ApprovalPublication.revision)).mappings()],
-                "plugin_selections": [dict(row) for row in db.execute(select(
-                    PluginSelection.binding_id, PluginSelection.release_scope_id,
-                    PluginSelection.version, PluginSelection.sequence,
-                ).order_by(PluginSelection.binding_id)).mappings()],
                 "replica_jobs": [dict(row) for row in db.execute(select(
                     ReplicaJob.id, ReplicaJob.run_id, ReplicaJob.operation, ReplicaJob.release, ReplicaJob.status,
                 ).where(ReplicaJob.status.in_(("queued", "running"))).order_by(ReplicaJob.id)).mappings()],

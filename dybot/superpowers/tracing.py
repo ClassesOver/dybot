@@ -120,22 +120,28 @@ class MCPTrace:
                 latest.label("last_at_ms"),
                 func.count(MCPTraceEvent.id).label("event_count"),
             )
+            .join(User, User.username == MCPTraceEvent.username)
             .outerjoin(Environment, Environment.id == MCPTraceEvent.environment_id)
             .outerjoin(DataScope, DataScope.id == MCPTraceEvent.scope_id)
             .outerjoin(ScopeMember, and_(ScopeMember.scope_id == MCPTraceEvent.scope_id,
                                          ScopeMember.username == username))
-            .outerjoin(User, User.username == ScopeMember.username)
             .outerjoin(EnvironmentGrant, and_(EnvironmentGrant.username == username,
                                               EnvironmentGrant.environment_id == MCPTraceEvent.environment_id))
             .where(
                 MCPTraceEvent.username == username,
+                User.active.is_(True),
                 MCPTraceEvent.trace_id.is_not(None),
                 or_(
-                    MCPTraceEvent.scope_id.is_(None),
+                    and_(
+                        MCPTraceEvent.scope_id.is_(None),
+                        or_(
+                            MCPTraceEvent.environment_id.is_(None),
+                            EnvironmentGrant.environment_id == MCPTraceEvent.environment_id,
+                        ),
+                    ),
                     and_(
                         DataScope.environment_id == MCPTraceEvent.environment_id,
                         ScopeMember.username == username,
-                        User.active.is_(True),
                         EnvironmentGrant.environment_id == MCPTraceEvent.environment_id,
                     ),
                 ),
@@ -162,6 +168,15 @@ class MCPTrace:
 
     def read(self, username, environment_id, scope_id, trace_id, *, after=0, limit=200, exact_context=False):
         with Session(self.engine) as db:
+            user = db.get(User, username)
+            if user is None or not user.active:
+                return []
+            if scope_id is not None:
+                if ResearchAnswers._access(db, scope_id, username, environment_id) is None:
+                    return []
+            elif environment_id is not None:
+                if db.get(EnvironmentGrant, (username, environment_id)) is None:
+                    return []
             statement = select(MCPTraceEvent).where(
                 MCPTraceEvent.username == username,
                 MCPTraceEvent.trace_id == trace_id,
@@ -174,10 +189,31 @@ class MCPTrace:
                 statement = statement.where(MCPTraceEvent.scope_id == scope_id)
             elif environment_id is not None or exact_context:
                 statement = statement.where(MCPTraceEvent.scope_id.is_(None))
+            if environment_id is None and scope_id is None and not exact_context:
+                statement = (
+                    statement
+                    .outerjoin(DataScope, DataScope.id == MCPTraceEvent.scope_id)
+                    .outerjoin(ScopeMember, and_(ScopeMember.scope_id == MCPTraceEvent.scope_id,
+                                                 ScopeMember.username == username))
+                    .outerjoin(EnvironmentGrant, and_(EnvironmentGrant.username == username,
+                                                      EnvironmentGrant.environment_id == MCPTraceEvent.environment_id))
+                    .where(or_(
+                        and_(
+                            MCPTraceEvent.scope_id.is_(None),
+                            or_(
+                                MCPTraceEvent.environment_id.is_(None),
+                                EnvironmentGrant.environment_id == MCPTraceEvent.environment_id,
+                            ),
+                        ),
+                        and_(
+                            DataScope.environment_id == MCPTraceEvent.environment_id,
+                            ScopeMember.username == username,
+                            EnvironmentGrant.environment_id == MCPTraceEvent.environment_id,
+                        ),
+                    ))
+                )
             rows = db.scalars(statement.order_by(MCPTraceEvent.id)
                               .offset(after).limit(limit)).all()
-            if scope_id is not None and ResearchAnswers._access(db, scope_id, username, environment_id) is None:
-                return []
             return [dict(row.event, offset=index + after) for index, row in enumerate(rows)]
 
     def delete(self, username, environment_id, scope_id, trace_id):

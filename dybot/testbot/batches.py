@@ -733,8 +733,8 @@ class Batches:
                      environment_id=None, offset=0):
         if not 1 <= limit <= 50:
             raise ValueError("Batch list limit must be between 1 and 50")
-        if offset < 0:
-            raise ValueError("Batch list offset cannot be negative")
+        if not 0 <= offset <= 2147483647:
+            raise ValueError("Batch list offset must be between 0 and 2147483647")
         with Session(self.engine) as db:
             permissions = dict(db.execute(select(EnvironmentGrant.environment_id, EnvironmentGrant.test_case_edit).join(User).where(
                 EnvironmentGrant.username == username, User.active.is_(True),
@@ -1029,8 +1029,8 @@ class Batches:
             }
 
     def _append_run_log_in(self, db, run_id: str, attempt_id: str, sequence: int, chunk: str, *, max_bytes: int = 512 * 1024):
-        if sequence < 1:
-            raise ValueError("sequence must be >= 1")
+        if not 1 <= sequence <= 2147483647:
+            raise ValueError("sequence must be between 1 and 2147483647")
         # Serialize appends to preserve a stable per-run ordering across attempts.
         if db.scalar(update(Run).where(Run.id == run_id).values(status=Run.status).returning(Run.id)) is None:
             raise ValueError("Test run not found")
@@ -1058,6 +1058,8 @@ class Batches:
         encoded = chunk.encode("utf-8")
         if len(encoded) > remaining:
             stored = encoded[:remaining].decode("utf-8", errors="ignore")
+            if not stored:
+                return {"accepted": False, "duplicate": False, "truncated": True, "sequence": sequence}
             truncated = True
         else:
             stored = chunk

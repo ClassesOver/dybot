@@ -164,19 +164,22 @@ class ResearchAnswers:
                                               set_=permissions))
 
     @staticmethod
-    def _access(db, scope_id, username, environment_id, *, write=False, restore=False, lock=False):
+    def _access(db, scope_id, username, environment_id, *, write=False, restore=False, lock=False,
+                active_environment=False):
         allowed = select(DataScope.id).join(ScopeMember).join(User).join(
             EnvironmentGrant, (EnvironmentGrant.username == User.username)
             & (EnvironmentGrant.environment_id == DataScope.environment_id),
         ).where(DataScope.id == scope_id, User.username == username, User.active.is_(True))
         if environment_id is not None:
             allowed = allowed.where(DataScope.environment_id == environment_id)
-        if write:
+        if write or restore or active_environment:
             allowed = allowed.join(Environment, Environment.id == DataScope.environment_id).where(
-                ScopeMember.can_write.is_(True), Environment.active.is_(True),
+                Environment.active.is_(True),
             )
+        if write or restore:
+            allowed = allowed.where(ScopeMember.can_write.is_(True))
         if restore:
-            allowed = allowed.where(ScopeMember.can_restore.is_(True), ScopeMember.can_write.is_(True))
+            allowed = allowed.where(ScopeMember.can_restore.is_(True))
         if lock:
             db.execute(update(DataScope).where(DataScope.id.in_(allowed)).values(
                 project=DataScope.project,

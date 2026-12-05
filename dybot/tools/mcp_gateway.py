@@ -200,9 +200,12 @@ class MCPGateway:
                            data_scope, duration_ms):
         try:
             request = json.loads(request_body)
-            responses = json.loads(response_body)
         except (UnicodeError, ValueError):
             return
+        try:
+            responses = json.loads(response_body) if response_body else []
+        except (UnicodeError, ValueError):
+            responses = []
         requests = request if isinstance(request, list) else [request]
         responses = responses if isinstance(responses, list) else [responses]
         by_id = {
@@ -224,7 +227,7 @@ class MCPGateway:
             result = response_item.get("result", {}) if isinstance(response_item, dict) else {}
             is_tool_error = rpc_error is not None or (isinstance(result, dict) and bool(result.get("isError")))
             tool_status = "error" if is_tool_error else "ok"
-            rpc_error_code = rpc_error.get("code") if isinstance(rpc_error, dict) and isinstance(rpc_error.get("code"), int) else None
+            rpc_error_code = rpc_error.get("code") if isinstance(rpc_error, dict) and type(rpc_error.get("code")) is int else None
             error_code = status_code if status_code != 200 else rpc_error_code
             try:
                 self.trace.record_http_call(

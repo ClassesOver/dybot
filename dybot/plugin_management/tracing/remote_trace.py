@@ -96,7 +96,7 @@ class RemoteTrace:
         if len(token) < 32:
             raise ValueError("Trace credential must contain at least 32 characters")
         with Session(self.engine) as db, db.begin():
-            scope = ResearchAnswers._access(db, scope_id, username, None)
+            scope = ResearchAnswers._access(db, scope_id, username, None, active_environment=True)
             if scope is None or db.get(TraceSource, source_id) is not None:
                 raise ValueError("Unknown scope membership or source already registered")
             if run_id is not None:
@@ -122,7 +122,7 @@ class RemoteTrace:
                 TraceSource.id == source_id, TraceSource.token_digest == sha256(token.encode()).hexdigest(),
                 TraceSource.enabled.is_(True),
             ).values(cursor=TraceSource.cursor).returning(TraceSource))
-            if source is None or ResearchAnswers._access(db, source.scope_id, source.username, None) is None:
+            if source is None or ResearchAnswers._access(db, source.scope_id, source.username, None, active_environment=True) is None:
                 return None
             for line in batch.lines:
                 data = line.event.model_dump(exclude_none=True) if line.event else None
@@ -145,7 +145,7 @@ class RemoteTrace:
                 TraceSource.token_digest == sha256(token.encode()).hexdigest(),
                 TraceSource.enabled.is_(True),
             ).values(cursor=TraceSource.cursor).returning(TraceSource))
-            if parent is None or ResearchAnswers._access(db, parent.scope_id, parent.username, None) is None:
+            if parent is None or ResearchAnswers._access(db, parent.scope_id, parent.username, None, active_environment=True) is None:
                 return None
             identifier = sha256(f"{parent_id}:{generation}".encode()).hexdigest()
             existing = db.get(TraceSource, identifier)
@@ -164,7 +164,7 @@ class RemoteTrace:
                 TraceSource.token_digest == sha256(token.encode()).hexdigest(),
                 TraceSource.enabled.is_(True),
             ).values(unavailable=unavailable).returning(TraceSource))
-            if source is None or ResearchAnswers._access(db, source.scope_id, source.username, None) is None:
+            if source is None or ResearchAnswers._access(db, source.scope_id, source.username, None, active_environment=True) is None:
                 db.rollback()
                 return None
             return {"cursor": source.cursor, "unavailable": source.unavailable}

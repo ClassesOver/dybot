@@ -14,6 +14,8 @@ def _drafts(root, module, sid):
     result = []
     if directory.exists():
         for path in sorted(directory.glob('*.json')):
+            if path.is_symlink() or not qa._VERSION.fullmatch(path.stem):
+                continue
             state = qa_drafts._load(root, module, path.stem)
             if state['phase'] != 'closed' and state['scope_id'] == sid:
                 result.append(state)

@@ -58,7 +58,7 @@ class MCPProxy:
                 await JSONResponse({"detail": "MCP request too large"}, 413)(scope, receive, send)
                 return
             rpc_method, tool_name = self._rpc_metadata(content)
-            await self._record_call(binding, credential, version, request, rpc_method, tool_name, 503, started)
+            await self._record_call(binding, credential, request, rpc_method, tool_name, 503, started)
             await self._record_trace(binding, credential, content, tool_name, 503, started)
             await JSONResponse({"detail": "Upstream credential unavailable"}, 503)(scope, receive, send)
             return

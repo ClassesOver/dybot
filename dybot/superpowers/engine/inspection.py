@@ -124,6 +124,7 @@ def validate_inspection(workspace: Path, report: object, *, _state=None, _includ
         if any(k in record and record[k] != basis.get(k) for k in ('module', 'scope_id', 'environment')):
             error(path, '记录不能跨模块、范围或环境')
         answer = answers.get(qid)
+        confirmed = _time(answer.get('confirmed_at')) if answer else None
         try:
             configuration_requirement(record, answer)
         except ValueError as exc:
@@ -150,7 +151,7 @@ def validate_inspection(workspace: Path, report: object, *, _state=None, _includ
                 error(path, '明确结果需要同范围当前确认答案')
             elif result in {'通过', '无需配置'} and not answer_complete:
                 error(path, '整题通过或无需配置需要完整确认依据，局部核验不能消除未决要求')
-            if answer and verified and verified <= _time(answer['confirmed_at']):
+            if answer and verified and (confirmed is None or verified <= confirmed):
                 error(path + '.verified_at', '验证时间必须晚于答案确认时间')
         requirements = record.get('requirements')
         if not isinstance(requirements, list):
@@ -182,11 +183,11 @@ def validate_inspection(workspace: Path, report: object, *, _state=None, _includ
                     return False
                 if kind == 'document':
                     observed = _time(evidence.get('observed_at'))
-                    valid = valid and answer is not None and observed is not None and observed > _time(answer['confirmed_at']) and verified is not None and observed <= verified
+                    valid = valid and answer is not None and confirmed is not None and observed is not None and observed > confirmed and verified is not None and observed <= verified
                 if kind == 'manual':
                     signed = _time(evidence.get('signed_at'))
                     valid = valid and isinstance(evidence.get('signed_by'), str) and bool(evidence['signed_by'].strip()) and signed is not None
-                    valid = valid and answer is not None and signed > _time(answer['confirmed_at']) and verified is not None and verified >= signed
+                    valid = valid and answer is not None and confirmed is not None and signed > confirmed and verified is not None and verified >= signed
                 return valid
             if kind != 'odoo' or not isinstance(evidence.get('trace_id'), str) or not isinstance(evidence.get('model'), str):
                 return False
@@ -223,8 +224,8 @@ def validate_inspection(workspace: Path, report: object, *, _state=None, _includ
                 and (not e['trace_context'].get('requirement_id')
                      or e['trace_context']['requirement_id'] == requirement_id
                      or (requirement_id is None and e['trace_context']['requirement_id'] in requirement_ids))
-                and _time(e.get('timestamp')) is not None and answer is not None
-                and _time(e['timestamp']) > _time(answer['confirmed_at'])
+                and _time(e.get('timestamp')) is not None and answer is not None and confirmed is not None
+                and _time(e['timestamp']) > confirmed
                 and verified is not None and verified >= _time(e['timestamp'])]
             # 旧格式缺少 span 时仅兼容唯一候选，不能借用其他查询的最新结果。
             if len(matching) != 1:
@@ -264,7 +265,7 @@ def validate_inspection(workspace: Path, report: object, *, _state=None, _includ
                     basis_reason = requirement.get('basis_reason')
                     if not isinstance(basis_reason, str) or not basis_reason.strip():
                         error(req_path + '.basis_reason', '局部确认的独立要求须说明已明确预期、适用范围及为何不依赖未决事项')
-                if answer and verified and verified <= _time(answer['confirmed_at']):
+                if answer and verified and (confirmed is None or verified <= confirmed):
                     error(req_path, '要求核验必须晚于确认')
             sources = requirement.get('source_refs')
             if not isinstance(sources, list) or not sources:

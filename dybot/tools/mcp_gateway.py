@@ -205,7 +205,10 @@ class MCPGateway:
             return
         requests = request if isinstance(request, list) else [request]
         responses = responses if isinstance(responses, list) else [responses]
-        by_id = {item.get("id"): item for item in responses if isinstance(item, dict)}
+        by_id = {
+            item.get("id"): item for item in responses
+            if isinstance(item, dict) and isinstance(item.get("id"), (str, int, float, type(None)))
+        }
         for item in requests:
             if not isinstance(item, dict) or item.get("method") != "tools/call":
                 continue
@@ -213,8 +216,10 @@ class MCPGateway:
             if not isinstance(params, dict) or not isinstance(params.get("name"), str):
                 continue
             arguments = params.get("arguments")
-            trace_id = arguments.get("trace_id") if isinstance(arguments, dict) else None
-            response_item = by_id.get(item.get("id"), {})
+            raw_trace_id = arguments.get("trace_id") if isinstance(arguments, dict) else None
+            trace_id = raw_trace_id[:128] if isinstance(raw_trace_id, str) and raw_trace_id else None
+            req_id = item.get("id")
+            response_item = by_id.get(req_id, {}) if isinstance(req_id, (str, int, float, type(None))) else {}
             rpc_error = response_item.get("error") if isinstance(response_item, dict) else None
             result = response_item.get("result", {}) if isinstance(response_item, dict) else {}
             is_tool_error = rpc_error is not None or (isinstance(result, dict) and bool(result.get("isError")))

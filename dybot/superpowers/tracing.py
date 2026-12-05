@@ -52,6 +52,8 @@ class MCPTrace:
 
     def append(self, username, environment_id, scope_id, trace_id, event):
         from dybot.superpowers.engine.trace import redact, sanitize_trace_event
+        if trace_id is not None:
+            trace_id = trace_id[:128] if isinstance(trace_id, str) and trace_id else None
 
         safe = sanitize_trace_event(event)
         for field in ("memory_content", "research_content", "query"):

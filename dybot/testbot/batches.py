@@ -990,6 +990,8 @@ class Batches:
                 "reports": [item for item in items if item["name"] in (*EXPECTED_REPORTS, "pytest.junit.xml")]}
 
     def get_run_logs(self, username, run_id, bound_environment=None, *, after_sequence=0):
+        if not 0 <= after_sequence <= 2147483647:
+            raise ValueError("after_sequence must be between 0 and 2147483647")
         if after_sequence < 0:
             raise ValueError("after_sequence must be non-negative")
         with Session(self.engine) as db:

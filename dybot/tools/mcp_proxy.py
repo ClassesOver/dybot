@@ -170,7 +170,8 @@ class MCPProxy:
                 if not isinstance(params, dict) or not isinstance(params.get("name"), str):
                     continue
                 arguments = params.get("arguments")
-                trace_id = arguments.get("trace_id") if isinstance(arguments, dict) and isinstance(arguments.get("trace_id"), str) else None
+                raw_tid = arguments.get("trace_id") if isinstance(arguments, dict) else None
+                trace_id = raw_tid[:128] if isinstance(raw_tid, str) and raw_tid else None
                 calls.append((params["name"][:80], trace_id))
         except (UnicodeError, ValueError, AttributeError):
             pass

@@ -1022,7 +1022,7 @@ def register_testbot_routes(app, mcp, *, batches: Batches, cases: Cases,
 
     @app.get("/api/test-runs/{run_id}/logs")
     def get_test_run_logs(run_id: str, response: Response,
-                          after_sequence: int = Query(default=0, ge=0),
+                          after_sequence: int = Query(default=0, ge=0, le=2147483647),
                           credential=Depends(web_user)):
         logs = batches.get_run_logs(credential.username, run_id, after_sequence=after_sequence)
         if logs is None:

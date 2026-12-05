@@ -23,22 +23,16 @@ class MCPProxy:
         self.call_trace = call_trace
         self.sessions = {}
 
-    def pinned_version(self, session_id, credential, binding_id):
-        session = self.sessions.get(session_id)
-        if session and session[0][:2] == (credential.digest, binding_id) and session[2] > time():
-            return session[0][4]
-        return None
-
-    async def record_rejection(self, binding, credential, scope, status_code, *, plugin_version=None):
+    async def record_rejection(self, binding, credential, scope, status_code):
         request = Request(scope)
-        await self._record_call(binding, credential, plugin_version, request, None, None,
+        await self._record_call(binding, credential, request, None, None,
                                 status_code, monotonic())
 
-    async def relay(self, scope, receive, send, credential, binding, upstream, *, version=None):
+    async def relay(self, scope, receive, send, credential, binding, upstream):
         started = monotonic()
         request = Request(scope, receive)
         session_id = request.headers.get("mcp-session-id")
-        owner = (credential.digest, binding.id, binding.revision, upstream.endpoint, version)
+        owner = (credential.digest, binding.id, binding.revision, upstream.endpoint)
         headers = {name: request.headers[name] for name in REQUEST_HEADERS if name in request.headers}
         if session_id is not None:
             session = self.sessions.get(session_id)
@@ -48,11 +42,10 @@ class MCPProxy:
                     await JSONResponse({"detail": "MCP request too large"}, 413)(scope, receive, send)
                     return
                 rpc_method, tool_name = self._rpc_metadata(content)
-                previous_owner = session[0] if session is not None and session[0][:2] == owner[:2] else None
                 await self._record_call(
-                    binding, credential, previous_owner[4] if previous_owner else version,
+                    binding, credential,
                     request, rpc_method, tool_name, 404, started,
-                    binding_revision=previous_owner[2] if previous_owner else binding.revision,
+                    binding_revision=binding.revision,
                 )
                 await self._record_trace(binding, credential, content, tool_name, 404, started)
                 await JSONResponse({"detail": "MCP session not found"}, 404)(scope, receive, send)
@@ -84,7 +77,7 @@ class MCPProxy:
             try:
                 response = await client.send(outgoing, stream=True)
             except httpx.HTTPError:
-                await self._record_call(binding, credential, version, request, rpc_method, tool_name, 502, started)
+                await self._record_call(binding, credential, request, rpc_method, tool_name, 502, started)
                 await self._record_trace(binding, credential, content, tool_name, 502, started)
                 await JSONResponse({"detail": "MCP upstream unavailable"}, 502)(scope, receive, send)
                 return
@@ -111,7 +104,7 @@ class MCPProxy:
                         async for chunk in response.aiter_bytes():
                             yield chunk
                     finally:
-                        await self._record_call(binding, credential, version, request, rpc_method,
+                        await self._record_call(binding, credential, request, rpc_method,
                                                 tool_name, response.status_code, started)
                         await self._record_trace(binding, credential, content, tool_name,
                                                  response.status_code, started)
@@ -149,12 +142,12 @@ class MCPProxy:
             content.extend(chunk)
         return bytes(content)
 
-    async def _record_call(self, binding, credential, version, request, rpc_method, tool_name,
+    async def _record_call(self, binding, credential, request, rpc_method, tool_name,
                            status_code, started, binding_revision=None):
         try:
             await run_in_threadpool(
                 self.catalog.record_call,
-                binding=binding, username=credential.username, plugin_version=version,
+                binding=binding, username=credential.username,
                 http_method=request.method, rpc_method=rpc_method, tool_name=tool_name,
                 status_code=status_code, duration_ms=max(0, int((monotonic() - started) * 1000)),
                 binding_revision=binding_revision,

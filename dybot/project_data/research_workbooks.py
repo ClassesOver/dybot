@@ -13,10 +13,10 @@ from sqlalchemy import ForeignKeyConstraint, String
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from dybot.artifacts import MAX_ARTIFACT_BYTES
-from dybot.plugin_management.project_data.research_answers import AnswerChange, AnswerRevision, ResearchAnswers
-from dybot.plugin_management.project_data.research_templates import ResearchRevision
+from dybot.project_data.research_answers import AnswerChange, AnswerRevision, ResearchAnswers
+from dybot.project_data.research_templates import ResearchRevision
 from dybot.runtime.store import Base
-from dybot.plugin_management.workspace.backup import queue_backup
+from dybot.workspace.backup import queue_backup
 
 
 class WorkbookExport(Base):

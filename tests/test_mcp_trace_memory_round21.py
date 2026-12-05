@@ -12,9 +12,9 @@ from alembic.config import Config
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from dybot.plugin_management.project_data.project_memory import MemoryChange, ProjectMemory
-from dybot.plugin_management.project_data.research_answers import DataScope, ScopeMember
-from dybot.plugin_management.tracing.remote_trace import RemoteTrace, TraceMetadata, TraceUpload, TraceUploadLine
+from dybot.project_data.project_memory import MemoryChange, ProjectMemory
+from dybot.project_data.research_answers import DataScope, ScopeMember
+from dybot.tracing.remote_trace import RemoteTrace, TraceMetadata, TraceUpload, TraceUploadLine
 from dybot.runtime.store import Store
 from dybot.superpowers.engine.odoo_jsonrpc import OdooRPCError
 from dybot.superpowers.engine.storage import atomic_write as engine_atomic_write

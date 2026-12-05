@@ -10,7 +10,7 @@ from sqlalchemy import BigInteger, ForeignKey, Index, Integer, JSON, String, and
 from sqlalchemy.orm import Mapped, Session, mapped_column
 from uuid import uuid4
 
-from dybot.plugin_management.project_data.research_answers import DataScope, ResearchAnswers, ScopeMember
+from dybot.project_data.research_answers import DataScope, ResearchAnswers, ScopeMember
 from dybot.runtime.store import Base, Environment, EnvironmentGrant, User
 
 

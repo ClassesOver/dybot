@@ -9,9 +9,9 @@ from sqlalchemy.orm import Session
 from dybot.wkf.drafts import Workflow
 from dybot.wkf.odoo import ApprovalPublication
 from dybot.artifacts import ArtifactIntegrityError, ArtifactService, Blob
-from dybot.plugin_management.workspace.recovery_audit import capture_recovery_inventory, compare_recovery_inventory
-from dybot.plugin_management.project_data.research_definition import TemplateDefinition
-from dybot.plugin_management.project_data.research_templates import ResearchSelection, ResearchTemplates
+from dybot.workspace.recovery_audit import capture_recovery_inventory, compare_recovery_inventory
+from dybot.project_data.research_definition import TemplateDefinition
+from dybot.project_data.research_templates import ResearchSelection, ResearchTemplates
 from dybot.runtime.store import Base, Store, User
 from dybot.testbot.batches import AssertionPlan, Batches, CasePlan, Target
 from dybot.testbot.replica_records import ReplicaJob
@@ -74,7 +74,7 @@ def test_recovery_inventory_matches_backup_and_detects_changes(tmp_path, monkeyp
     expected = capture_recovery_inventory(store.engine)
     assert set(expected["sections"]) == set(Base.metadata.tables)
     assert {"credentials", "environment_grants", "trace_sources", "workspace_backup_events",
-            "plugin_draft_revisions", "test_case_revisions", "approval_publications"} <= set(expected["sections"])
+            "test_case_revisions", "approval_publications"} <= set(expected["sections"])
     assert expected["reconcile"]["approval_publications"] == [{
         "workflow_id": "approval-fixture", "revision": 2, "environment_id": "a",
         "model_name": "purchase.order", "snapshot_id": 81, "status": "published",

@@ -6,7 +6,7 @@ from sqlalchemy import event, update
 from sqlalchemy.orm import Session
 
 from dybot.artifacts import ArtifactService, Blob
-from dybot.plugin_management.project_data.research_answers import ResearchAnswers
+from dybot.project_data.research_answers import ResearchAnswers
 from dybot.runtime.store import Run, Store
 from dybot.testbot.batches import Batch, Batches, Completion, Target
 from dybot.testbot.reports import AssertionPlan, CasePlan, Evidence

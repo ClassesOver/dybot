@@ -10,14 +10,14 @@ from sqlalchemy.orm import Session
 
 from dybot.api import create_app
 from dybot.artifacts import Blob
-from dybot.plugin_management.project_data.project_memory import MemoryChange, ProjectMemory
-from dybot.plugin_management.project_data.research_answers import ResearchAnswers
-from dybot.plugin_management.project_data.research_definition import TemplateDefinition
-from dybot.plugin_management.project_data.research_templates import ResearchTemplates
-from dybot.plugin_management.project_data.research_workbooks import WorkbookExport
+from dybot.project_data.project_memory import MemoryChange, ProjectMemory
+from dybot.project_data.research_answers import ResearchAnswers
+from dybot.project_data.research_definition import TemplateDefinition
+from dybot.project_data.research_templates import ResearchTemplates
+from dybot.project_data.research_workbooks import WorkbookExport
 from dybot.runtime.store import Store
-from dybot.plugin_management.workspace.backup import BackupConflict, SignedEntry, WorkspaceBackups
-from dybot.plugin_management.workspace.restore import WorkspaceRestore
+from dybot.workspace.backup import BackupConflict, SignedEntry, WorkspaceBackups
+from dybot.workspace.restore import WorkspaceRestore
 
 
 def test_scoped_attachments_and_confirmed_answer_replay(tmp_path, monkeypatch):

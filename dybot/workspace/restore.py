@@ -8,13 +8,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import ForeignKey, JSON, String, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from dybot.plugin_management.project_data.project_memory import MemoryFile, MemoryRevision
-from dybot.plugin_management.project_data.research_answers import AnswerRevision, DataScope, ResearchAnswers, lock_data_scope
-from dybot.plugin_management.project_data.research_definition import TemplateDefinition
-from dybot.plugin_management.project_data.research_templates import ResearchRevision
-from dybot.plugin_management.project_data.research_workbooks import WorkbookExport
+from dybot.project_data.project_memory import MemoryFile, MemoryRevision
+from dybot.project_data.research_answers import AnswerRevision, DataScope, ResearchAnswers, lock_data_scope
+from dybot.project_data.research_definition import TemplateDefinition
+from dybot.project_data.research_templates import ResearchRevision
+from dybot.project_data.research_workbooks import WorkbookExport
 from dybot.runtime.store import Base
-from dybot.plugin_management.workspace.backup import BackupConflict, BackupEvent, SignedEntry, encode_manifest, queue_backup
+from dybot.workspace.backup import BackupConflict, BackupEvent, SignedEntry, encode_manifest, queue_backup
 
 
 class RestoreBatch(BaseModel):

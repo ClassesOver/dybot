@@ -7,10 +7,10 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 
 from dybot.api import create_app
-from dybot.plugin_management.tracing.remote_trace import RemoteTrace
-from dybot.plugin_management.project_data.research_answers import ResearchAnswers
+from dybot.tracing.remote_trace import RemoteTrace
+from dybot.project_data.research_answers import ResearchAnswers
 from dybot.runtime.store import Store
-from dybot.plugin_management.tracing.runner import sync_rotated_trace, sync_trace
+from dybot.tracing.runner import sync_rotated_trace, sync_trace
 
 
 def test_trace_retry_rotation_scope_and_metadata(tmp_path, monkeypatch):

@@ -10,8 +10,8 @@ import pytest
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from dybot.plugin_management.project_data.project_memory import MemoryChange, ProjectMemory
-from dybot.plugin_management.project_data.research_answers import DataScope, ScopeMember
+from dybot.project_data.project_memory import MemoryChange, ProjectMemory
+from dybot.project_data.research_answers import DataScope, ScopeMember
 from dybot.runtime.store import Base, Environment, Store
 from dybot.superpowers.engine.basic_memory import BasicMemoryAdapter as EngineBasicMemoryAdapter
 from dybot.superpowers.engine.memory import WorkspaceMemory as EngineWorkspaceMemory

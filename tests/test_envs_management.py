@@ -146,7 +146,7 @@ def test_universal_dybot_plugin_uses_the_environment_token(tmp_path, monkeypatch
     import io
     import json
     import zipfile
-    from dybot.plugin_management.project_data.research_answers import ResearchAnswers, ScopeRegistrationConflict
+    from dybot.project_data.research_answers import ResearchAnswers, ScopeRegistrationConflict
 
     monkeypatch.delenv("DYBOT_PUBLIC_HOST", raising=False)
     url = f"sqlite:///{tmp_path / 'plugin-bundle.db'}"

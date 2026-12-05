@@ -11,8 +11,8 @@ from alembic.config import Config
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from dybot.plugin_management.project_data.research_answers import DataScope, ScopeMember
-from dybot.plugin_management.workspace.backup import BackupConflict, WorkspaceBackups
+from dybot.project_data.research_answers import DataScope, ScopeMember
+from dybot.workspace.backup import BackupConflict, WorkspaceBackups
 from dybot.runtime.store import Environment, Store
 from dybot.superpowers.engine.trace import TraceStore
 from dybot.superpowers.workspace import workspace_access_for_scope

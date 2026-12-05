@@ -7,10 +7,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import ForeignKey, ForeignKeyConstraint, String, Text, UniqueConstraint, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from dybot.plugin_management.project_data.research_answers import DataScope, ResearchAnswers, lock_data_scope
+from dybot.project_data.research_answers import DataScope, ResearchAnswers, lock_data_scope
 from dybot.runtime.store import Base
 from dybot.testbot.batches import fingerprint
-from dybot.plugin_management.workspace.backup import queue_backup
+from dybot.workspace.backup import queue_backup
 
 
 class MemoryFile(Base):

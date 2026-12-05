@@ -1,4 +1,4 @@
-"""Shared route dependencies for plugin component endpoints."""
+"""Shared route dependencies for workspace and Trace endpoints."""
 
 from fastapi import HTTPException, Request
 

@@ -2,10 +2,8 @@ import asyncio
 import json
 import os
 import socket
-from io import BytesIO
 from threading import Thread
 from time import monotonic, sleep
-from zipfile import ZipFile
 
 import pytest
 import uvicorn
@@ -22,10 +20,7 @@ from starlette.responses import Response
 
 from dybot.api import create_app
 from dybot.tools.catalog import Catalog
-from dybot.plugin_management.deployments import PluginDeployments
-from dybot.plugin_management.drafts import DraftChanges, PluginBaseline, PluginDraftConflict, PluginDrafts
-from dybot.plugin_management.releases import RELEASE_CHECKS, PluginReleases
-from dybot.plugin_management.project_data.research_answers import ResearchAnswers, ScopeMember
+from dybot.project_data.research_answers import ScopeMember
 from dybot.runtime.runner import run_cycle, run_once, run_test_once
 from dybot.runtime.store import EnvironmentGrant, RequestConflict, Run, Store
 from dybot.testbot.batches import Batches, ODOO_CHECK, ODOO_CHECK_REVISION
@@ -276,72 +271,7 @@ def test_private_mcp_binding_forwards_live_http_and_isolates_sessions(tmp_path, 
                 assert catalog.update_upstream(
                     "plugin-a", "alice", 1, f"http://127.0.0.1:{port}/mcp", "PRIVATE_MCP_TOKEN",
                 ) is False
-                scopes = ResearchAnswers(store.engine)
-                scopes.register_scope("plugin-scope", "private-plugin", "a")
-                scopes.grant("plugin-scope", "alice", True)
-                commit = "a" * 40
-                with Session(store.engine) as db, db.begin():
-                    db.add(PluginBaseline(scope_id="plugin-scope", commit=commit, files={
-                        ".codex-plugin/plugin.json": '{"name": "example", "version": "1.0.0"}',
-                        "skills/example/SKILL.md": "Version 1",
-                        "hooks/hooks.json": '{"hooks": {}}',
-                    }))
-                drafts = PluginDrafts(store.engine)
-                draft = drafts.create("alice", "plugin-scope", commit)
-                drafts.save("alice", "plugin-scope", draft["id"], DraftChanges(
-                    expected_revision=1, files={"skills/example/SKILL.md": "Version 2"},
-                ))
-                releases = PluginReleases(store.engine)
-                deployments = PluginDeployments(store.engine)
-                for revision in (1, 2):
-                    version = f"v{revision}"
-                    content, digest = releases.export_candidate("plugin-scope", draft["id"], revision)
-                    if revision == 1:
-                        installed = tmp_path / "installed"
-                        with ZipFile(BytesIO(content)) as archive:
-                            archive.extractall(installed)
-                    releases.record_test("plugin-scope", draft["id"], revision, digest,
-                                         b'<testsuite><testcase name="test"/></testsuite>', 0)
-                    for check in RELEASE_CHECKS:
-                        releases.record_release_check("plugin-scope", draft["id"], revision, check, digest,
-                                                      b'<testsuite><testcase name="test"/></testsuite>', 0)
-                    releases.publish("plugin-scope", draft["id"], revision, version)
-                    deployments.register("plugin-a", "alice", version, "plugin-scope", "plugin-scope",
-                                         f"http://127.0.0.1:{port}/{version}/mcp", "PRIVATE_MCP_TOKEN", digest)
-
-                deployments.activate("plugin-a", "plugin-scope", "v1", 0)
-                assert deployments.verify_host("plugin-a", "alice", 1, installed)["files"] == 3
-                assert deployments.status("alice", "plugin-a")["host_verified"] is True
-                hook = installed / "hooks" / "hooks.json"
-                original_hook = hook.read_bytes()
-                hook.write_bytes(b"tampered")
-                with pytest.raises(ValueError, match="Installed plugin file does not match"):
-                    deployments.verify_host("plugin-a", "alice", 1, installed)
-                assert deployments.status("alice", "plugin-a")["host_verified"] is False
-                hook.write_bytes(original_hook)
-                deployments.verify_host("plugin-a", "alice", 1, installed)
-                old = rpc(alice, "initialize", params).headers["mcp-session-id"]
-                assert routes[-1] == "/v1/mcp"
-                assert rpc(alice, "notifications/initialized", session=old, notification=True).is_success
-                deployments.activate("plugin-a", "plugin-scope", "v2", 1)
-                session = rpc(alice, "initialize", params).headers["mcp-session-id"]
-                assert routes[-1] == "/v2/mcp"
-                assert rpc(alice, "tools/list", session=old).is_success
-                assert routes[-1] == "/v1/mcp"
-                with pytest.raises(PluginDraftConflict, match="selection changed"):
-                    deployments.activate("plugin-a", "plugin-scope", "v1", 1)
-                deployments.activate("plugin-a", "plugin-scope", "v1", 2)
-                assert rpc(alice, "initialize", params).is_success
-                assert routes[-1] == "/v1/mcp"
-                assert deployments.status("alice", "plugin-a")["host_verified"] is False
-                with pytest.raises(PluginDraftConflict, match="selection or binding changed"):
-                    deployments.verify_host("plugin-a", "alice", 1, installed)
-                deployments.verify_host("plugin-a", "alice", 3, installed)
-                assert deployments.status("alice", "plugin-a")["host_verified"] is True
-                revoked = rpc(alice_other_token, "initialize", params).headers["mcp-session-id"]
-                assert rpc(alice_other_token, "notifications/initialized", session=revoked, notification=True).is_success
                 store.revoke(alice_other_token, "mcp", "alice")
-                assert rpc(alice_other_token, "tools/call", call, revoked).status_code == 401
                 grant_session = rpc(alice, "initialize", params).headers["mcp-session-id"]
                 assert rpc(alice, "notifications/initialized", session=grant_session,
                            notification=True).is_success
@@ -362,7 +292,7 @@ def test_private_mcp_binding_forwards_live_http_and_isolates_sessions(tmp_path, 
                            for item in call_records)
                 assert any(item["rpc_method"] == "tools/call" and item["tool_name"] == "dy_session_initialize"
                            for item in call_records)
-                assert {item["plugin_version"] for item in call_records} >= {None, "v1", "v2"}
+                assert all(item["plugin_version"] is None for item in call_records)
                 assert "debug-01" not in calls_response.text
                 with monkeypatch.context() as patch:
                     def fail_audit(self, **kwargs):
@@ -381,8 +311,7 @@ def test_private_mcp_binding_forwards_live_http_and_isolates_sessions(tmp_path, 
                                             headers={"X-CSRF-Token": bob_session})
                     assert bob_calls.status_code == 200 and bob_calls.json() == []
                 assert catalog.set_binding_enabled("plugin-a", False, 2)
-                assert rpc(alice, "tools/list", session=session).status_code == 404
-                assert rpc(alice, "tools/call", call, session).status_code == 404
+                assert rpc(alice, "tools/list", session=grant_session).status_code == 404
                 denied = rpc(alice, "initialize", params)
                 assert denied.status_code == 404
                 assert "private-plugin" not in rpc(alice, "resources/read", uri, url="/mcp").text
@@ -397,98 +326,6 @@ def test_private_mcp_binding_forwards_live_http_and_isolates_sessions(tmp_path, 
                     return {"total": 200}
 
                 assert catalog.set_binding_enabled("plugin-a", True, 3)
-                first_release = catalog.refresh_upstream_contract("plugin-a", "alice", 4, expected_selection=3)
-                assert routes[-1] == "/v1/mcp"
-                assert first_release["revision"] == 5
-                assert catalog.configure_collection(
-                    "plugin-a", "alice", 5, "read_total", ["total"], expected_selection=3,
-                ) == 6
-                resource_uri = "file:///reports/summary.json"
-                assert catalog.configure_resource_collection(
-                    "plugin-a", "alice", 6, resource_uri, ["total"], expected_selection=3,
-                ) == 7
-
-                def collect_release(revision, sequence, request_id):
-                    return rpc(alice, "tools/call", {
-                        "name": "mcp_tool_collection_start", "arguments": {"data": {
-                            "binding_id": "plugin-a", "expected_revision": revision,
-                            "expected_selection": sequence, "tool": "read_total", "request_id": request_id,
-                        }},
-                    }, url="/mcp").json()["result"]
-
-                v1 = collect_release(7, 3, "release-v1")["structuredContent"]
-                assert run_cycle(store, once=True)
-                assert routes[-1] == "/v1/mcp"
-                artifact_v1 = store.get_run("alice", v1["id"])["result"]["artifact"]
-                content_v1 = Batches(store.engine).artifacts.read("alice", artifact_v1["id"])[1]
-                assert json.loads(content_v1)["plugin_version"] == "v1"
-                resource_v1 = rpc(alice, "tools/call", {
-                    "name": "mcp_tool_collection_start", "arguments": {"data": {
-                        "binding_id": "plugin-a", "expected_revision": 7, "expected_selection": 3,
-                        "resource_uri": resource_uri, "request_id": "release-v1-resource",
-                    }},
-                }, url="/mcp").json()["result"]["structuredContent"]
-                assert run_cycle(store, once=True)
-                assert routes[-1] == "/v1/mcp"
-                resource_artifact_v1 = store.get_run("alice", resource_v1["id"])["result"]["artifact"]
-                resource_content_v1 = Batches(store.engine).artifacts.read("alice", resource_artifact_v1["id"])[1]
-                assert json.loads(resource_content_v1)["plugin_version"] == "v1"
-                assert json.loads(resource_content_v1)["data"] == {"total": 200}
-                stale_release = collect_release(7, 3, "stale-release")["structuredContent"]
-                deployments.activate("plugin-a", "plugin-scope", "v2", 3)
-                count = len(routes)
-                assert run_cycle(store, once=True)
-                assert len(routes) == count
-                assert store.get_run("alice", stale_release["id"])["result"] == {"code": "binding_revision_conflict"}
-                assert collect_release(7, 3, "new-stale-release")["isError"]
-                assert collect_release(7, 4, "release-v2")["isError"]
-                second_release = catalog.refresh_upstream_contract("plugin-a", "alice", 7, expected_selection=4)
-                assert routes[-1] == "/v2/mcp"
-                assert second_release["revision"] == 8
-                assert second_release["tool_schema_digest"] == first_release["tool_schema_digest"]
-                assert catalog.configure_collection(
-                    "plugin-a", "alice", 8, "read_total", ["total"], expected_selection=4,
-                ) == 9
-                assert catalog.configure_resource_collection(
-                    "plugin-a", "alice", 9, resource_uri, ["total"], expected_selection=4,
-                ) == 10
-                v2 = collect_release(10, 4, "release-v2")["structuredContent"]
-                assert run_cycle(store, once=True)
-                assert routes[-1] == "/v2/mcp"
-                artifact_v2 = store.get_run("alice", v2["id"])["result"]["artifact"]
-                content_v2 = Batches(store.engine).artifacts.read("alice", artifact_v2["id"])[1]
-                assert json.loads(content_v2)["plugin_version"] == "v2"
-                resource_v2 = rpc(alice, "tools/call", {
-                    "name": "mcp_tool_collection_start", "arguments": {"data": {
-                        "binding_id": "plugin-a", "expected_revision": 10, "expected_selection": 4,
-                        "resource_uri": resource_uri, "request_id": "release-v2-resource",
-                    }},
-                }, url="/mcp").json()["result"]["structuredContent"]
-                assert run_cycle(store, once=True)
-                assert routes[-1] == "/v2/mcp"
-                resource_artifact_v2 = store.get_run("alice", resource_v2["id"])["result"]["artifact"]
-                resource_content_v2 = Batches(store.engine).artifacts.read("alice", resource_artifact_v2["id"])[1]
-                assert json.loads(resource_content_v2)["plugin_version"] == "v2"
-                stale_on_rollback = collect_release(10, 4, "stale-on-rollback")["structuredContent"]
-                deployments.activate("plugin-a", "plugin-scope", "v1", 4)
-                count = len(routes)
-                assert run_cycle(store, once=True)
-                assert len(routes) == count
-                assert store.get_run("alice", stale_on_rollback["id"])["result"] == {
-                    "code": "binding_revision_conflict",
-                }
-                restored = collect_release(10, 5, "restored-v1")["structuredContent"]
-                assert run_cycle(store, once=True)
-                assert routes[-1] == "/v1/mcp"
-                assert store.get_run("alice", restored["id"])["status"] == "succeeded"
-                with Session(store.engine) as db, db.begin():
-                    db.execute(delete(ScopeMember).where(ScopeMember.scope_id == "plugin-scope"))
-                assert store.get_run("alice", v2["id"]) is None
-                assert Batches(store.engine).artifacts.read("alice", artifact_v2["id"]) is None
-                assert store.get_run("alice", resource_v2["id"]) is None
-                assert Batches(store.engine).artifacts.read("alice", resource_artifact_v2["id"]) is None
-                assert collect_release(8, 4, "release-v2")["isError"]
-                upstream.remove_tool("read_total")
 
                 endpoint = f"http://127.0.0.1:{port}/contract"
                 catalog.bind_upstream("contract-a", "private-contract", "a", "alice",

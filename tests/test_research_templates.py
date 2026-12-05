@@ -9,8 +9,8 @@ from openpyxl import load_workbook
 from sqlalchemy.orm import Session
 
 from dybot.api import create_app
-from dybot.plugin_management.project_data.research_definition import TemplateDefinition, render
-from dybot.plugin_management.project_data.research_templates import ResearchRevision, ResearchTemplates
+from dybot.project_data.research_definition import TemplateDefinition, render
+from dybot.project_data.research_templates import ResearchRevision, ResearchTemplates
 from dybot.runtime.store import Store
 
 

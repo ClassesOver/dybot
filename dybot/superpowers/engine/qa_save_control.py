@@ -35,7 +35,10 @@ def _load(path):
 @contextmanager
 def _owner(path):
     """独立于短控制锁；进程退出时由内核释放，不用 PID/超时猜测。"""
-    with path.with_suffix('.owner').open('a+') as handle:
+    owner_path = path.with_suffix('.owner')
+    if owner_path.is_symlink():
+        raise ValueError('保存控制锁文件不能是符号链接')
+    with owner_path.open('a+') as handle:
         try:
             if os.name == 'nt':
                 handle.seek(0)
@@ -196,6 +199,8 @@ def active_for_draft(root, module, draft_id):
     directory = qa._path(root, '.dy_superpowers', 'research-saves', module)
     if directory.exists():
         for path in directory.glob('*.json'):
+            if path.is_symlink():
+                continue
             with record_lock(path):
                 value = _load(path)
                 if value and value.get('draft_id') == draft_id:

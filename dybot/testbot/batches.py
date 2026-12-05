@@ -862,7 +862,10 @@ class Batches:
                 ).scalar_subquery()
                 candidate_ids = db.scalars(
                     select(submitted.c.batch_id)
-                    .where(submitted.c.submitted_at < current_submission)
+                    .where(or_(
+                        submitted.c.submitted_at < current_submission,
+                        (submitted.c.submitted_at == current_submission) & (submitted.c.batch_id < batch_id),
+                    ))
                     .order_by(submitted.c.submitted_at.desc(), submitted.c.batch_id.desc())
                 ).all()
                 for candidate_id in candidate_ids:

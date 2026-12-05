@@ -9,6 +9,7 @@ import posixpath
 import shutil
 import subprocess
 import warnings
+from defusedxml import ElementTree as DefusedET
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -18,6 +19,12 @@ from .text_encoding import detect_text_encoding
 _W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 _A = 'http://schemas.openxmlformats.org/drawingml/2006/main'
 _R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+
+
+
+
+def _parse_xml(raw: bytes) -> ET.Element:
+    return DefusedET.fromstring(raw, forbid_dtd=True)
 
 
 def _local(tag: str) -> str:
@@ -103,7 +110,7 @@ def _relationships(package: zipfile.ZipFile) -> dict[str, list[dict]]:
     for name in package.namelist():
         if not name.endswith('.rels'):
             continue
-        root = ET.fromstring(package.read(name))
+        root = _parse_xml(package.read(name))
         parent = posixpath.dirname(posixpath.dirname(name))
         owner = posixpath.join(parent, posixpath.basename(name)[:-5])
         if name == '_rels/.rels':
@@ -152,7 +159,7 @@ def _package_objects(path: Path, result: dict, prefix: str) -> None:
                 _issue(result, code, locator, '已保留嵌入对象；未执行宏或嵌入程序，需单独解析其内容。', asset_name=name)
             elif name.startswith(f'{prefix}/charts/') and name.endswith('.xml') and '/_rels/' not in name:
                 raw = package.read(name)
-                root = ET.fromstring(raw)
+                root = _parse_xml(raw)
                 values = []
                 for node in root.iter():
                     if node.text is not None and _local(node.tag) in {'t', 'v', 'f'}:
@@ -166,7 +173,7 @@ def _package_objects(path: Path, result: dict, prefix: str) -> None:
             elif name.startswith(f'{prefix}/diagrams/') and name.endswith('.xml'):
                 raw = package.read(name)
                 _asset(result, name, raw, locator)
-                root = ET.fromstring(raw)
+                root = _parse_xml(raw)
                 _unit(result, 'diagram_text', locator, _xml_content(root))
                 _issue(result, 'diagram_visual_review_required', locator, '已保留 SmartArt/图示部件，其图形语义需要视觉复核。', asset_name=name)
         # 原始 XML 保留全部属性与关系，可复核图片锚点、隐藏内容及未解释的样式。
@@ -262,7 +269,7 @@ def _xlsx(path: Path, result: dict) -> None:
     with zipfile.ZipFile(path) as package:
         for name in package.namelist():
             if name.startswith('xl/drawings/') and name.endswith('.xml') and '/_rels/' not in name:
-                root = ET.fromstring(package.read(name))
+                root = _parse_xml(package.read(name))
                 if any(_local(node.tag) in {'sp', 'cxnSp', 'graphicFrame'} for node in root.iter()):
                     _unit(result, 'drawing_text', f'part:{name}', _xml_content(root))
                     _issue(result, 'drawing_visual_review_required', f'part:{name}', '绘图文字和源 XML 已保留，绘图语义需要视觉复核。')
@@ -304,7 +311,7 @@ def _docx(path: Path, result: dict) -> None:
         for name in package.namelist():
             if not name.startswith('word/') or not name.endswith('.xml') or '/_rels/' in name:
                 continue
-            root = ET.fromstring(package.read(name))
+            root = _parse_xml(package.read(name))
             parents = {child: parent for parent in root.iter() for child in parent}
             for index, paragraph in enumerate(root.iter(f'{{{_W}}}p'), 1):
                 paragraphs += 1
@@ -463,7 +470,7 @@ def _pptx(path: Path, result: dict) -> None:
                     _issue(result, 'unsupported_slide_object', locator, f'此幻灯片对象类型尚未完整解释：{shape.shape_type}')
         visit(slide.shapes, slide_locator)
         if slide.has_notes_slide:
-            root = ET.fromstring(slide.notes_slide.part.blob)
+            root = _parse_xml(slide.notes_slide.part.blob)
             for index, paragraph in enumerate(root.iter(f'{{{_A}}}p'), 1):
                 _unit(result, 'speaker_notes', f'{slide_locator}/notes/paragraph:{index}', _xml_content(paragraph), hidden=hidden)
     _package_objects(path, result, 'ppt')
@@ -471,7 +478,7 @@ def _pptx(path: Path, result: dict) -> None:
         for name in package.namelist():
             if not name.startswith(('ppt/slideMasters/', 'ppt/slideLayouts/', 'ppt/notesMasters/', 'ppt/comments/')) or not name.endswith('.xml') or '/_rels/' in name:
                 continue
-            root = ET.fromstring(package.read(name))
+            root = _parse_xml(package.read(name))
             for index, paragraph in enumerate(root.iter(f'{{{_A}}}p'), 1):
                 _unit(result, 'master_or_comment_text', f'part:{name}/paragraph:{index}', _xml_content(paragraph))
 

@@ -1096,9 +1096,10 @@ class Batches:
             attempt_started_at = {}
             for event in events:
                 item = event.public()
-                if event.kind in ("runner_claimed", "write_package_started") and event.attempt_id:
-                    attempt_started_at[event.attempt_id] = event.occurred_at_ms
-                if event.kind in ("runner_lease_expired", "run_finished") and event.attempt_id:
+                if event.kind in ("runner_claimed", "physical_database_claimed", "write_package_started") and event.attempt_id:
+                    attempt_started_at.setdefault(event.attempt_id, event.occurred_at_ms)
+                if event.kind in ("runner_lease_expired", "write_claim_expired", "reconciliation_requested",
+                                  "retry_scheduled", "run_finished") and event.attempt_id:
                     started_at = attempt_started_at.get(event.attempt_id)
                     if started_at is not None:
                         item["details"] = {

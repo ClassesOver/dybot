@@ -167,6 +167,10 @@ class MCPTrace:
             return [dict(row._mapping) for row in db.execute(statement)]
 
     def read(self, username, environment_id, scope_id, trace_id, *, after=0, limit=200, exact_context=False):
+        if not 0 <= after <= 2**63 - 1:
+            raise ValueError("after must be between 0 and 9223372036854775807")
+        if not 1 <= limit <= 1000:
+            raise ValueError("limit must be between 1 and 1000")
         with Session(self.engine) as db:
             user = db.get(User, username)
             if user is None or not user.active:

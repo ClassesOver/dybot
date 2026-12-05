@@ -173,6 +173,7 @@ class MCPGateway:
         response_body = bytearray()
         started = monotonic()
         response_status = 200
+        recorded = False
 
         async def traced_receive():
             message = await receive()
@@ -181,20 +182,31 @@ class MCPGateway:
             return message
 
         async def traced_send(message):
-            nonlocal response_status
+            nonlocal response_status, recorded
             if message.get("type") == "http.response.start":
                 response_status = message.get("status", 200)
             if message.get("type") == "http.response.body":
                 response_body.extend(message.get("body", b""))
             await send(message)
             if message.get("type") == "http.response.body" and not message.get("more_body", False):
+                recorded = True
                 await run_in_threadpool(
                     self._record_http_trace, request_body, response_body, response_status,
                     credential, environment_id, data_scope,
                     round((monotonic() - started) * 1000),
                 )
 
-        await self.app(scope, traced_receive, traced_send)
+        try:
+            await self.app(scope, traced_receive, traced_send)
+        except Exception:
+            if not recorded and request_body:
+                recorded = True
+                await run_in_threadpool(
+                    self._record_http_trace, request_body, b"", 500,
+                    credential, environment_id, data_scope,
+                    round((monotonic() - started) * 1000),
+                )
+            raise
 
     def _record_http_trace(self, request_body, response_body, status_code, credential, environment_id,
                            data_scope, duration_ms):

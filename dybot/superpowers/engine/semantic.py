@@ -32,9 +32,15 @@ class RemoteEmbedder:
             headers = {'Content-Type': 'application/json'}
             if self.token:
                 headers['Authorization'] = f'Bearer {self.token}'
-            response = requests.post(self.endpoint,
-                                     headers=headers,
-                                     json={'model': self.model, 'input': texts}, timeout=self.timeout)
+            with requests.Session() as session:
+                session.trust_env = False
+                response = session.post(
+                    self.endpoint,
+                    headers=headers,
+                    json={'model': self.model, 'input': texts},
+                    timeout=self.timeout,
+                    allow_redirects=False,
+                )
             response.raise_for_status()
             payload = response.json()
             data = payload['data']
@@ -169,8 +175,10 @@ class SemanticIndex:
             self.db.close()
             raise SemanticUnavailable('语义数据库版本不符')
         if bundle_id and metadata.get('bundle_id') != bundle_id:
+            self.db.close()
             raise SemanticUnavailable('语义数据库与 Zoekt 版本不符')
         if model_sha256 and metadata.get('model_sha256') != model_sha256:
+            self.db.close()
             raise SemanticUnavailable('语义模型版本不符')
         if model_name and metadata.get('model_name') != model_name:
             self.db.close()

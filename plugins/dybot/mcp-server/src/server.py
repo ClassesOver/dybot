@@ -94,11 +94,15 @@ class TraceStore:
         if not self.base_url or not self.token:
             return False
         try:
-            response = requests.post(
-                f"{self.base_url}/api/mcp-traces/events",
-                headers={"Authorization": f"Bearer {self.token}"},
-                json={"trace_id": trace_id, "event": event}, timeout=10,
-            )
+            with requests.Session() as session:
+                session.trust_env = False
+                response = session.post(
+                    f"{self.base_url}/api/mcp-traces/events",
+                    headers={"Authorization": f"Bearer {self.token}"},
+                    json={"trace_id": trace_id, "event": event},
+                    timeout=10,
+                    allow_redirects=False,
+                )
             return response.ok
         except requests.RequestException:
             return False
@@ -109,11 +113,15 @@ class TraceStore:
         if not self.base_url or not self.token:
             return []
         try:
-            response = requests.get(
-                f"{self.base_url}/api/mcp-traces/{trace_id}",
-                params={"after": after},
-                headers={"Authorization": f"Bearer {self.token}"}, timeout=10,
-            )
+            with requests.Session() as session:
+                session.trust_env = False
+                response = session.get(
+                    f"{self.base_url}/api/mcp-traces/{trace_id}",
+                    params={"after": after},
+                    headers={"Authorization": f"Bearer {self.token}"},
+                    timeout=10,
+                    allow_redirects=False,
+                )
             response.raise_for_status()
             result = response.json()
             return result if isinstance(result, list) else []

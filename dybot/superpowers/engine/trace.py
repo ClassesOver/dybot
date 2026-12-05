@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -151,7 +152,7 @@ def sanitize_trace_event(event: dict[str, Any]) -> dict[str, Any]:
             continue
         if key == "output":
             serialized = json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str)
-            safe_event[key] = json.loads(serialized)
+            safe_event[key] = json.loads(serialized, parse_constant=lambda _: None)
             continue
         if key == "business_description":
             if isinstance(value, str) and len(value) <= 200:
@@ -186,7 +187,11 @@ def sanitize_trace_event(event: dict[str, Any]) -> dict[str, Any]:
             elif not TRACE_CODE_PATTERN.fullmatch(value):
                 continue
             safe_event[key] = value
-        elif isinstance(value, (int, float, bool)):
+        elif isinstance(value, bool):
+            safe_event[key] = value
+        elif isinstance(value, (int, float)):
+            if isinstance(value, float) and not math.isfinite(value):
+                continue
             safe_event[key] = value
     return safe_event
 
@@ -273,7 +278,7 @@ class TraceStore:
         if "error_detail" in safe_event:
             record["error_detail"] = safe_event["error_detail"]
         path = self.directory / f"{trace_id}.{now.date().isoformat()}.jsonl"
-        line = json.dumps(record, ensure_ascii=True, sort_keys=True)
+        line = json.dumps(record, ensure_ascii=True, sort_keys=True, allow_nan=False)
         if len(line.encode("utf-8")) + 1 > self.max_bytes // 2:
             raise OSError("单条追踪事件超过日志容量限制")
         max_file_bytes = min(5 * 1024 * 1024, self.max_bytes // 2)

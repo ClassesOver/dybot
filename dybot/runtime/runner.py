@@ -38,7 +38,12 @@ def odoo_base_url(url):
     private_http = False
     if parsed.scheme == "http" and parsed.hostname:
         try:
-            private_http = ipaddress.ip_address(parsed.hostname).is_private
+            addr = ipaddress.ip_address(parsed.hostname)
+            if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+                addr = addr.ipv4_mapped
+            private_http = addr.is_private and not (
+                addr.is_link_local or addr.is_unspecified or addr.is_multicast
+            )
         except ValueError:
             private_http = False
     if (parsed.scheme != "https" and not private_http or not parsed.hostname or parsed.username is not None

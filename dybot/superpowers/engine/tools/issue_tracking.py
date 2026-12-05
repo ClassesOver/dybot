@@ -48,6 +48,19 @@ def _handle_issue_platform_search_read(name: str, arguments: dict, workspace: Pa
         result = client.search_read(model, domain, fields, limit, offset)
     except OdooRPCError as exc:
         category = exc.diagnostic['category'] if exc.diagnostic else '错误类别未明确'
+        category_codes = {
+            '权限拒绝': 'permission_denied', '认证拒绝': 'authentication_denied',
+            '业务校验失败': 'business_validation', '业务操作被拒绝': 'operation_rejected',
+            '记录不存在或不可访问': 'record_unavailable', '服务端错误': 'server_error',
+            '请求超时': 'timeout', '连接失败': 'connection_failed',
+        }
+        failure = {'error_type': type(exc).__name__}
+        mapped_category = category_codes.get(category)
+        if mapped_category is not None:
+            failure['category'] = mapped_category
+        if exc.diagnostic and exc.diagnostic.get('request_id') is not None:
+            failure['request_id'] = exc.diagnostic['request_id']
+        append_trace(store, arguments['trace_id'], dict(metadata, event='issue_tracking.error', status='error', **failure))
         action = '可有限重试，保持过滤条件不变' if category == '请求超时' else '不盲目重试，请先核查该类错误'
         raise ToolRequestError(-32603, f'项目平台 JSON-RPC 只读查询失败：{category}；{action}') from exc
     finally:
@@ -67,7 +80,7 @@ def resolve_module_owners(workspace, bot_id, modules, trace_id, store, *, search
         raise ValueError('模块负责人查询包含未知模块')
 
     def query(model, domain, fields, suffix):
-        arguments = {'trace_id': trace_id + '-' + suffix, 'model_name': model,
+        arguments = {'trace_id': trace_id, 'model_name': model,
                      'domain': domain, 'fields': fields, 'limit': 100, 'offset': 0}
         if search_read is not None:
             return search_read(model, domain, fields, suffix)

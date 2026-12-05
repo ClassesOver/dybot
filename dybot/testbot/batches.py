@@ -1649,6 +1649,18 @@ class Batches:
             elif completion.outcome == "cancelled":
                 raise BatchConflict("Pytest cancellation was not requested")
         if executor == ODOO_E2E_PYTEST:
+            if not completion.cleanup_ok and db.scalar(select(WriteSlot.run_id).where(WriteSlot.run_id == run.id)):
+                run.status = "reconciling"
+                run.lease_token = run.lease_until = None
+                self._record_rpc_calls(db, run.id, claim.attempt_id, rpc_calls)
+                self._record_event(
+                    db, run.id, "reconciliation_requested", attempt_id=claim.attempt_id,
+                    details={"reference": f"E2E-{run.id}", "reason": completion.diagnostic or completion.outcome},
+                )
+                batch = db.get(Batch, link.batch_id)
+                if batch is not None and batch.workflow_id is not None:
+                    db.info.setdefault("notify_batches", set()).add((self.engine, batch.id))
+                return run.public()
             deleted = db.scalar(delete(WriteSlot).where(
                 WriteSlot.run_id == run.id, WriteSlot.token == claim.lease,
             ).returning(WriteSlot.run_id))

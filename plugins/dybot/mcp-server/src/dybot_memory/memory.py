@@ -42,6 +42,11 @@ class WorkspaceMemory:
             raise ValueError("memory file cannot be a symlink")
         if not path.resolve().is_relative_to(resolved_directory):
             raise ValueError("memory file must stay inside the workspace memory directory")
+        lock_path = path.with_suffix(path.suffix + ".lock")
+        if lock_path.is_symlink():
+            raise ValueError("memory lock file cannot be a symlink")
+        if not lock_path.resolve().is_relative_to(resolved_directory):
+            raise ValueError("memory lock file must stay inside the workspace memory directory")
         return resolved_directory, path
 
     def read(self, name: str) -> str:

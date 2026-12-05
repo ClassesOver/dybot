@@ -612,7 +612,7 @@ def execute_odoo_e2e_pytest(
             finally:
                 reader.join(timeout=5)
 
-        if rpc_calls is not None and rpc_log_path.exists():
+        if rpc_calls is not None and rpc_log_path.exists() and not rpc_log_path.is_symlink():
             with rpc_log_path.open("r", encoding="utf-8", errors="replace") as handle:
                 for index, line in enumerate(handle):
                     if index >= MAX_RPC_EVENTS:
@@ -638,24 +638,28 @@ def execute_odoo_e2e_pytest(
                 log.clear()
                 log.extend(redacted_log[:MAX_PYTEST_LOG_BYTES])
 
-        if not cancelled and junit is not None and junit_path.exists():
+        if not cancelled and junit is not None and junit_path.exists() and not junit_path.is_symlink():
             with junit_path.open("rb") as output:
                 junit.extend(_redact_secrets(
                     output.read(MAX_PYTEST_REPORT_BYTES + _secret_overlap(secret_values, resolve_env=False) + 1),
                     secret_values, resolve_env=False,
                 )[:MAX_PYTEST_REPORT_BYTES + 1])
 
-        if extra_artifacts is not None and artifacts_dir.exists():
+        if extra_artifacts is not None and artifacts_dir.exists() and not artifacts_dir.is_symlink():
             reserved = {"pytest.log", "pytest.junit.xml", "pytest.receipt.json", "report.html", "report.junit.xml"}
+            artifact_overlap = _secret_overlap(secret_values, resolve_env=False)
             for path in sorted(artifacts_dir.iterdir()):
                 if len(extra_artifacts) >= 4:
                     break
-                if not path.is_file() or path.name in reserved or len(path.name) > 80:
+                if path.is_symlink() or not path.is_file() or path.name in reserved or len(path.name) > 80:
                     continue
-                content = path.read_bytes()[:512 * 1024]
-                if path.suffix.lower() in (".txt", ".log", ".json", ".html", ".xml", ".csv"):
-                    content = _redact_secrets(content, secret_values, resolve_env=False)[:512 * 1024]
-                extra_artifacts[path.name] = content
+                is_text = path.suffix.lower() in (".txt", ".log", ".json", ".html", ".xml", ".csv")
+                read_limit = 512 * 1024 + (artifact_overlap if is_text else 0)
+                with path.open("rb") as handle:
+                    content = handle.read(read_limit)
+                if is_text:
+                    content = _redact_secrets(content, secret_values, resolve_env=False)
+                extra_artifacts[path.name] = content[:512 * 1024]
 
         return e2e_receipt(exit_code, digest, cancelled=cancelled)
 

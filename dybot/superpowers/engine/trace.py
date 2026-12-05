@@ -263,10 +263,12 @@ class TraceStore:
         self.directory = codex_root / "dy_superpowers" / "traces" / self.workspace_id
 
     def append(self, trace_id: str, event: dict[str, Any]) -> Path:
-        if not TRACE_ID_PATTERN.fullmatch(trace_id):
+        if not isinstance(trace_id, str) or not TRACE_ID_PATTERN.fullmatch(trace_id):
             raise ValueError("trace_id must contain 1-128 letters, digits, underscores, or hyphens")
         if self.backend is not None:
             return self.backend.append(trace_id, event)
+        if self.directory.is_symlink():
+            raise ValueError("trace directory cannot be a symlink")
         self.directory.mkdir(parents=True, exist_ok=True)
         safe_event = sanitize_trace_event(event)
         now = datetime.now(timezone.utc)
@@ -284,6 +286,8 @@ class TraceStore:
         max_file_bytes = min(5 * 1024 * 1024, self.max_bytes // 2)
         payload_bytes = len(line.encode("utf-8")) + 1
         with record_lock(self.directory / ".retention"):
+            if path.is_symlink():
+                raise ValueError("trace file cannot be a symlink")
             if path.is_file():
                 try:
                     current_size = path.stat().st_size
@@ -291,6 +295,8 @@ class TraceStore:
                     current_size = 0
                 if current_size > 0 and current_size + payload_bytes > max_file_bytes:
                     backup = Path(f"{path}.1")
+                    if backup.is_symlink():
+                        raise ValueError("trace backup file cannot be a symlink")
                     os.replace(path, backup)
             with path.open("a", encoding="utf-8") as handle:
                 handle.write(line + "\n")
@@ -338,7 +344,7 @@ class TraceStore:
                 continue
 
     def read(self, trace_id: str) -> list[dict[str, Any]]:
-        if not TRACE_ID_PATTERN.fullmatch(trace_id):
+        if not isinstance(trace_id, str) or not TRACE_ID_PATTERN.fullmatch(trace_id):
             raise ValueError("trace_id must contain 1-128 letters, digits, underscores, or hyphens")
         if self.backend is not None:
             return self.backend.read(trace_id)

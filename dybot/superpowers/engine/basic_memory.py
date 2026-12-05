@@ -200,8 +200,12 @@ class BasicMemoryAdapter:
         read_full_files = []
         sources = []
         if module is None:
-            sources.extend((name, WorkspaceMemory(self.workspace).read(name), None)
-                           for name in sorted(MEMORY_FILES))
+            memory = WorkspaceMemory(self.workspace)
+            for name in sorted(MEMORY_FILES):
+                try:
+                    sources.append((name, memory.read(name), None))
+                except (OSError, UnicodeDecodeError):
+                    continue
         else:
             module_dir = self.memory_root / "modules" / module
             if module_dir.is_dir() and not module_dir.is_symlink():

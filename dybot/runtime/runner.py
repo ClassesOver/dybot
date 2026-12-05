@@ -209,23 +209,27 @@ def _make_log_flusher(batches, claim, log: bytearray, log_lock: Lock):
         while pos < len(raw):
             chunk_bytes = raw[pos:pos + 16384]
             is_last = final and (pos + len(chunk_bytes) >= len(raw))
+            decoder_state = decoder.getstate()
             chunk_text = decoder.decode(chunk_bytes, final=is_last)
             if chunk_text:
                 try:
                     batches.append_run_log(claim.run_id, claim.attempt_id, sent["seq"] + 1, chunk_text)
                 except Exception:
+                    decoder.setstate(decoder_state)
                     logger.warning("Failed to append live log chunk for run %s", claim.run_id, exc_info=True)
                     return
                 sent["seq"] += 1
             pos += len(chunk_bytes)
             sent["offset"] += len(chunk_bytes)
         if final and not raw:
+            decoder_state = decoder.getstate()
             tail = decoder.decode(b"", final=True)
             if tail:
                 try:
                     batches.append_run_log(claim.run_id, claim.attempt_id, sent["seq"] + 1, tail)
                     sent["seq"] += 1
                 except Exception:
+                    decoder.setstate(decoder_state)
                     logger.warning("Failed to append trailing live log chunk for run %s", claim.run_id, exc_info=True)
 
     return flush_log

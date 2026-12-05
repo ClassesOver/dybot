@@ -1363,7 +1363,7 @@ class Batches:
                 return False
             slot = db.scalar(select(WriteSlot).where(
                 WriteSlot.run_id == claim.run_id, WriteSlot.token == claim.lease,
-            ))
+            ).with_for_update())
             if slot is not None:
                 if slot.expires_at <= now:
                     raise BatchConflict("Write claim expired and requires reconciliation")
@@ -1377,7 +1377,7 @@ class Batches:
     @staticmethod
     def _pytest_should_stop(run, lease):
         return (run is None or run.status != "test_running" or run.lease_token != lease
-                or run.lease_until <= int(time()))
+                or run.lease_until is None or run.lease_until <= int(time()))
 
     def expire_pytest_cancellations(self):
         with Session(self.engine) as db, db.begin():
@@ -2251,7 +2251,7 @@ class Batches:
         with Session(self.engine) as db, db.begin():
             expired_cancels = self._expire_pytest_cancellations_in(db, now=current)
             expired_slots = db.execute(
-                select(WriteSlot, Run)
+                select(WriteSlot.physical_database, Run.id)
                 .join(Run, Run.id == WriteSlot.run_id)
                 .where(
                     WriteSlot.expires_at <= current,
@@ -2261,24 +2261,26 @@ class Batches:
                     ),
                 )
             ).all()
-            for slot, run in expired_slots:
+            for physical_database, run_id in expired_slots:
                 locked_run = db.scalar(
                     select(Run)
                     .where(
-                        Run.id == run.id,
+                        Run.id == run_id,
                         or_(
                             Run.status.in_(("test_cancelling", "awaiting_results")),
                             (Run.status == "test_running") & (Run.lease_until <= current),
                         ),
                     )
-                    .with_for_update()
+                    .with_for_update(),
+                    execution_options={"populate_existing": True},
                 )
                 if locked_run is None:
                     continue
                 fresh_slot = db.scalar(
                     select(WriteSlot)
-                    .where(WriteSlot.physical_database == slot.physical_database, WriteSlot.run_id == run.id)
-                    .with_for_update()
+                    .where(WriteSlot.physical_database == physical_database, WriteSlot.run_id == run_id)
+                    .with_for_update(),
+                    execution_options={"populate_existing": True},
                 )
                 if fresh_slot is None or fresh_slot.expires_at > current:
                     continue
@@ -2287,21 +2289,21 @@ class Batches:
                 reconciling_marked += 1
                 already = db.scalar(
                     select(TestRunEvent.id).where(
-                        TestRunEvent.run_id == run.id,
+                        TestRunEvent.run_id == run_id,
                         TestRunEvent.kind == "reconciliation_requested",
                     ).limit(1)
                 )
                 if already is None:
                     attempt_id = db.scalar(select(WriteAttempt.id).where(
-                        WriteAttempt.run_id == run.id,
-                        WriteAttempt.token_digest == sha256(slot.token.encode()).hexdigest(),
+                        WriteAttempt.run_id == run_id,
+                        WriteAttempt.token_digest == sha256(fresh_slot.token.encode()).hexdigest(),
                     ))
                     self._record_event(
-                        db, run.id, "reconciliation_requested",
+                        db, run_id, "reconciliation_requested",
                         attempt_id=attempt_id,
-                        details={"reference": slot.reference, "physical_database": slot.physical_database, "reason": "write_lease_expired"},
+                        details={"reference": fresh_slot.reference, "physical_database": fresh_slot.physical_database, "reason": "write_lease_expired"},
                     )
-                link = db.get(BatchRun, run.id)
+                link = db.get(BatchRun, run_id)
                 batch = db.get(Batch, link.batch_id) if link is not None else None
                 if batch is not None and batch.workflow_id is not None:
                     db.info.setdefault("notify_batches", set()).add((self.engine, batch.id))

@@ -957,7 +957,7 @@ def register_testbot_routes(app, mcp, *, batches: Batches, cases: Cases,
 
     @app.get("/api/test-batches")
     def list_test_batches(response: Response, limit: int = Query(default=20, ge=1, le=50),
-                          offset: int = Query(default=0, ge=0),
+                          offset: int = Query(default=0, ge=0, le=2147483647),
                           environment_id: str | None = Query(default=None, min_length=1, max_length=80),
                           credential=Depends(web_user)):
         response.headers["Cache-Control"] = "private, no-store"

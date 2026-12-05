@@ -19,13 +19,16 @@ WRITE_HEARTBEAT_INTERVAL = WRITE_LEASE_SECONDS / 3
 def verified_run_page(browser, batches, run_id, role, *, write_token=None, observe=None, trace=None):
     """Resolve a registered role in the authorized run's environment."""
     environment, account = batches.browser_target(run_id, role, write_token=write_token)
-    if account.password_ciphertext:
-        password = decrypt_environment_password(account.password_ciphertext)
-    elif account.password_ref == ENVIRONMENT_PASSWORD_REF:
-        password = (decrypt_environment_password(environment.password_ciphertext)
-                    if environment.password_ciphertext else None)
-    else:
-        password = os.environ.get(account.password_ref)
+    try:
+        if account.password_ciphertext:
+            password = decrypt_environment_password(account.password_ciphertext)
+        elif account.password_ref == ENVIRONMENT_PASSWORD_REF:
+            password = (decrypt_environment_password(environment.password_ciphertext)
+                        if environment.password_ciphertext else None)
+        else:
+            password = os.environ.get(account.password_ref)
+    except (RuntimeError, InvalidToken) as exc:
+        raise CheckError("invalid_environment_credentials") from exc
     extra = {k: v for k, v in (("observe", observe), ("trace", trace)) if v is not None}
     page = verified_odoo_page(
         browser, environment, role_login=account.login,

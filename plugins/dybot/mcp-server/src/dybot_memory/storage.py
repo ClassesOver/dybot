@@ -16,6 +16,8 @@ else:
 def record_lock(path: Path, cancel_check=None):
     """串行化线程和进程之间的读取、修改与写入。"""
     lock_path = path.with_suffix(path.suffix + ".lock")
+    if lock_path.is_symlink():
+        raise ValueError("lock file cannot be a symlink")
     lock_path.touch(exist_ok=True)
     handle = lock_path.open("r+", encoding="utf-8")
     try:

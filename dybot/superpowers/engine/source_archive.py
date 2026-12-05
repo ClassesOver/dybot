@@ -5,6 +5,8 @@ import hashlib
 import json
 import re
 import secrets
+from defusedxml import ElementTree as DefusedET
+from defusedxml.common import DefusedXmlException
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
@@ -105,7 +107,7 @@ def _clean_asset(asset: dict, redactions: list) -> tuple[bytes, bool]:
     suffix = Path(asset['name']).suffix.lower()
     locator = asset.get('locator', asset['name'])
     if suffix == '.xml':
-        root = ET.fromstring(raw)
+        root = DefusedET.fromstring(raw, forbid_dtd=True)
         changed = False
         grouped = set()
         # Word 段落和 Excel 共享字符串可能把凭据拆成多个 run。
@@ -225,7 +227,7 @@ def archive_source(workspace: Path, source: Path, module: str, *, force=False,
             asset_path = _safe(workspace, relative, 'assets', f'{number:06d}{extension}')
             try:
                 data, redacted = _clean_asset(asset, redactions)
-            except (UnicodeError, ET.ParseError):
+            except (UnicodeError, ET.ParseError, DefusedXmlException):
                 issues.append({'code': 'asset_text_redaction_failed', 'blocking': True,
                                'locator': asset.get('locator', f'asset:{number}'),
                                'message': '文本资产无法安全脱敏，未写出副本；需核对原始来源。'})

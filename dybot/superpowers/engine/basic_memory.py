@@ -202,6 +202,16 @@ class BasicMemoryAdapter:
         if module is None:
             sources.extend((name, WorkspaceMemory(self.workspace).read(name), None)
                            for name in sorted(MEMORY_FILES))
+        else:
+            module_dir = self.memory_root / "modules" / module
+            if module_dir.is_dir() and not module_dir.is_symlink():
+                for path in sorted(module_dir.glob("*.md")):
+                    if not path.is_file() or path.is_symlink():
+                        continue
+                    try:
+                        sources.append((path.name, path.read_text(encoding="utf-8"), module))
+                    except (OSError, UnicodeDecodeError):
+                        continue
         for name, content, module_name in sources:
             matches = [
                 line.strip()

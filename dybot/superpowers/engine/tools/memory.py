@@ -17,7 +17,7 @@ def _handle_trace_event(name: str, arguments: dict, workspace: Path, store: Trac
     event_name = event.get('event')
     if not isinstance(event_name, str) or not event_name.strip() or len(event_name) > 128:
         raise ToolRequestError(-32602, 'event.event 必须是 1 到 128 个字符的事件名')
-    if event_name in {'tool.start', 'tool.error', 'tool.end', 'odoo.query', 'odoo.read'}:
+    if event_name in {'trace.start', 'tool.start', 'tool.result', 'tool.error', 'tool.end', 'http.tool_call', 'odoo.query', 'odoo.read', 'odoo.error'}:
         raise ToolRequestError(-32602, '工具生命周期与 Odoo 读取事件由服务端生成')
     # 自报业务事件不得伪造工具身份、本地/远程关联标识、调用状态或操作名。
     event = {key: value for key, value in event.items()

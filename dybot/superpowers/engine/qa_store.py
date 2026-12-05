@@ -1060,55 +1060,57 @@ def parse_qa_workbook(workspace, path):
     if not file.is_file():
         raise ValueError('答卷必须是当前工作区内已有文件')
     book, metadata = qa_workbook.metadata_from(file)
-    from .qa_templates import load_template_revision, question_mapping
     try:
-        latest = load_template(metadata['module'])
-        template = load_template_revision(metadata['module'], metadata.get('template_revision'))
-    except (KeyError, TypeError) as exc:
-        raise ValueError('未知答卷模板') from exc
-    if metadata.get('format') != 'dy-template-qa-v1' or metadata.get('workspace_id') != workspace_id_for(root):
-        raise ValueError('答卷模板或工作区元数据不匹配')
-    sid = _scope_id(metadata.get('scope_id'))
-    export_id = metadata.get('export_id')
-    if isinstance(export_id, str) and export_id.startswith('version-'):
-        version = metadata.get('base_version')
-        if not sid or export_id != 'version-' + str(version):
-            raise ValueError('版本答卷元数据无效')
-        _, _, registration = _snapshot(root, template, sid, version=version)
-    elif isinstance(export_id, str) and _VERSION.fullmatch(export_id):
-        registry = _path(root, str(_base(root, template['module']).relative_to(root)), 'exports', export_id + '.json')
-        registration = _open_envelope(registry)
-    else:
-        raise ValueError('答卷未登记')
-    if registration['metadata'] != metadata:
-        raise ValueError('答卷元数据被伪造或修改')
-    answers, changes = qa_workbook.extract_candidates(book, template, registration)
-    for answer in answers:
-        _safe_text(answer['answer'], '答卷答案')
-    for change in changes:
-        if isinstance(change['value'], str):
-            _safe_text(change['value'], '附件候选')
-    pending = []
-    if template['revision'] != latest['revision']:
-        from .qa_imports import _migrated_revisions
-        state = read_qa(root, latest['module'], sid)
-        question_map = question_mapping(template, latest)
-        revisions, conflicts = _migrated_revisions(state['records'], registration['revisions'], question_map)
-        old_questions = {q['question_id']: q for q in template['questions']}
-        projected = []
+        from .qa_templates import load_template_revision, question_mapping
+        try:
+            latest = load_template(metadata['module'])
+            template = load_template_revision(metadata['module'], metadata.get('template_revision'))
+        except (KeyError, TypeError) as exc:
+            raise ValueError('未知答卷模板') from exc
+        if metadata.get('format') != 'dy-template-qa-v1' or metadata.get('workspace_id') != workspace_id_for(root):
+            raise ValueError('答卷模板或工作区元数据不匹配')
+        sid = _scope_id(metadata.get('scope_id'))
+        export_id = metadata.get('export_id')
+        if isinstance(export_id, str) and export_id.startswith('version-'):
+            version = metadata.get('base_version')
+            if not sid or export_id != 'version-' + str(version):
+                raise ValueError('版本答卷元数据无效')
+            _, _, registration = _snapshot(root, template, sid, version=version)
+        elif isinstance(export_id, str) and _VERSION.fullmatch(export_id):
+            registry = _path(root, str(_base(root, template['module']).relative_to(root)), 'exports', export_id + '.json')
+            registration = _open_envelope(registry)
+        else:
+            raise ValueError('答卷未登记')
+        if registration['metadata'] != metadata:
+            raise ValueError('答卷元数据被伪造或修改')
+        answers, changes = qa_workbook.extract_candidates(book, template, registration)
         for answer in answers:
-            source_qid = answer['question_id']
-            target_qid = question_map.get(source_qid)
-            if target_qid is None:
-                pending.append({**answer, 'original_question': old_questions[source_qid],
-                                'reason': '题目业务规约变化，须重新确认'})
-                continue
-            projected.append({**answer, 'question_id': target_qid,
-                              'expected_revision': revisions.get(target_qid)})
-        answers = projected
-    else:
-        conflicts = []
-    book.close()
+            _safe_text(answer['answer'], '答卷答案')
+        for change in changes:
+            if isinstance(change['value'], str):
+                _safe_text(change['value'], '附件候选')
+        pending = []
+        if template['revision'] != latest['revision']:
+            from .qa_imports import _migrated_revisions
+            state = read_qa(root, latest['module'], sid)
+            question_map = question_mapping(template, latest)
+            revisions, conflicts = _migrated_revisions(state['records'], registration['revisions'], question_map)
+            old_questions = {q['question_id']: q for q in template['questions']}
+            projected = []
+            for answer in answers:
+                source_qid = answer['question_id']
+                target_qid = question_map.get(source_qid)
+                if target_qid is None:
+                    pending.append({**answer, 'original_question': old_questions[source_qid],
+                                    'reason': '题目业务规约变化，须重新确认'})
+                    continue
+                projected.append({**answer, 'question_id': target_qid,
+                                  'expected_revision': revisions.get(target_qid)})
+            answers = projected
+        else:
+            conflicts = []
+    finally:
+        book.close()
     return {'module': template['module'], 'template_revision': latest['revision'], 'scope_id': sid,
             'scope': registration.get('scope'), 'base_version': metadata['base_version'], 'answers': answers, 'attachment_changes': changes,
             'can_write_confirmed': False,

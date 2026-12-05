@@ -323,7 +323,12 @@ def _live_scan_sources(query: str, module: str | None, limit: int) -> list[dict[
     allowed = {'.py', '.xml', '.js', '.json', '.csv', '.ts', '.tsx', '.jsx', '.vue', '.md'}
     candidates = []
     for path in root.rglob('*'):
-        if not path.is_file() or path.suffix.lower() not in allowed:
+        if path.is_symlink() or not path.is_file() or path.suffix.lower() not in allowed:
+            continue
+        try:
+            if not path.resolve().is_relative_to(root):
+                continue
+        except OSError:
             continue
         relative = path.relative_to(root).as_posix()
         parts = relative.split('/')

@@ -24,7 +24,15 @@ from dybot.testbot.batches import (
 from dybot.testbot.case_store import CaseRevision  # noqa: F401 — 注册环境级联删除所需的表。
 from dybot.testbot.replica_records import EnvironmentReplicaAgent  # noqa: F401 — 注册环境级联删除所需的表。
 from dybot.tools.catalog import Binding, Service
+from dybot.artifacts import Artifact  # noqa: F401 — 注册环境级联删除所需的表。
+from dybot.project_data.project_memory import MemoryFile  # noqa: F401 — 注册环境级联删除所需的表。
+from dybot.project_data.research_templates import ResearchSelection  # noqa: F401 — 注册环境级联删除所需的表。
+from dybot.project_data.research_workbooks import WorkbookExport  # noqa: F401 — 注册环境级联删除所需的表。
+from dybot.superpowers.tracing import MCPTraceEvent  # noqa: F401 — 注册环境级联删除所需的表。
+from dybot.tracing.remote_trace import TraceSource  # noqa: F401 — 注册环境级联删除所需的表。
 from dybot.wkf.drafts import Workflow  # noqa: F401 — 注册环境级联删除所需的表。
+from dybot.workspace.backup import BackupEvent  # noqa: F401 — 注册环境级联删除所需的表。
+from dybot.workspace.restore import RestorePreview  # noqa: F401 — 注册环境级联删除所需的表。
 from dybot.wkf.odoo import ReadContract, ReadSettings
 
 

@@ -32,10 +32,14 @@ class WorkspaceMemory:
         if name not in MEMORY_FILES:
             raise ValueError("unsupported memory file")
         directory = self.workspace / ".dy_superpowers"
+        if directory.is_symlink():
+            raise ValueError("memory directory cannot be a symlink")
         resolved_directory = directory.resolve()
         if not resolved_directory.is_relative_to(self.workspace):
             raise ValueError("memory directory must stay inside the workspace")
         path = resolved_directory / name
+        if path.is_symlink():
+            raise ValueError("memory file cannot be a symlink")
         if not path.resolve().is_relative_to(resolved_directory):
             raise ValueError("memory file must stay inside the workspace memory directory")
         return resolved_directory, path
@@ -51,6 +55,8 @@ class WorkspaceMemory:
             raise PermissionError("memory updates require explicit user confirmation")
         if not isinstance(content, str):
             raise TypeError("memory content must be text")
+        if "\x00" in content:
+            raise ValueError("memory content must be UTF-8 text without NUL characters")
         directory, path = self._paths(name)
         directory.mkdir(parents=True, exist_ok=True)
         with record_lock(path):

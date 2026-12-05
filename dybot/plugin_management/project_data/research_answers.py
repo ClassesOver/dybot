@@ -172,7 +172,9 @@ class ResearchAnswers:
         if environment_id is not None:
             allowed = allowed.where(DataScope.environment_id == environment_id)
         if write:
-            allowed = allowed.where(ScopeMember.can_write.is_(True))
+            allowed = allowed.join(Environment, Environment.id == DataScope.environment_id).where(
+                ScopeMember.can_write.is_(True), Environment.active.is_(True),
+            )
         if restore:
             allowed = allowed.where(ScopeMember.can_restore.is_(True), ScopeMember.can_write.is_(True))
         if lock:

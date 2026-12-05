@@ -16,6 +16,25 @@ def _handle_configuration_write(name: str, arguments: dict, workspace: Path, sto
     except OdooConfigurationError as exc:
         raise ToolRequestError(-32602, str(exc)) from exc
     except OdooRPCError as exc:
+        category_codes = {
+            '权限拒绝': 'permission_denied', '认证拒绝': 'authentication_denied',
+            '业务校验失败': 'business_validation', '业务操作被拒绝': 'operation_rejected',
+            '记录不存在或不可访问': 'record_unavailable', '服务端错误': 'server_error',
+            '请求超时': 'timeout', '连接失败': 'connection_failed',
+        }
+        failure = {'error_type': type(exc).__name__}
+        if exc.diagnostic:
+            mapped_category = category_codes.get(exc.diagnostic.get('category'))
+            if mapped_category is not None:
+                failure['category'] = mapped_category
+            if exc.diagnostic.get('request_id') is not None:
+                failure['request_id'] = exc.diagnostic['request_id']
+        append_trace(store, arguments['trace_id'], {
+            'event': 'odoo.configuration', 'operation': operation, 'tool': name,
+            'status': 'error', 'model': arguments.get('model'),
+            'field_count': len(arguments['values']) if isinstance(arguments.get('values'), dict) else 0,
+            'span_id': span_id, **failure,
+        })
         raise ToolRequestError(-32603, str(exc)) from exc
     event = {'event': 'odoo.configuration', 'operation': operation, 'tool': name,
              'status': result.get('execution_status', 'not_executed'),

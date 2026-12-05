@@ -154,6 +154,8 @@ class MCPTrace:
                                         MCPTraceEvent.scope_id == scope_id)
             if environment_id is None:
                 statement = statement.where(MCPTraceEvent.environment_id.is_(None))
+        elif scope_id is not None:
+            statement = statement.where(MCPTraceEvent.scope_id == scope_id)
         statement = statement.group_by(
             MCPTraceEvent.environment_id, Environment.name, MCPTraceEvent.scope_id, DataScope.project,
             MCPTraceEvent.trace_id,

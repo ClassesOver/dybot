@@ -42,7 +42,7 @@ def migrate_drafts(workspace, module):
     if not directory.exists():
         return report
     for path in sorted(directory.glob('*.json')):
-        if not qa._VERSION.fullmatch(path.stem):
+        if path.is_symlink() or not qa._VERSION.fullmatch(path.stem):
             continue
         with record_lock(path):
             state = _load(root, module, path.stem)
@@ -396,6 +396,8 @@ def draft_action(workspace, module, *, action, draft_id=None, expected_revision=
         items = []
         if directory.exists():
             for path in sorted(directory.glob('*.json')):
+                if path.is_symlink() or not qa._VERSION.fullmatch(path.stem):
+                    continue
                 value = draft_action(root, module, action='read', draft_id=path.stem)
                 if value['phase'] != 'closed':
                     items.append({k: value[k] for k in ('draft_id', 'draft_revision', 'phase', 'scope_id', 'mode')}

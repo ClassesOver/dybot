@@ -1061,6 +1061,8 @@ def register_testbot_routes(app, mcp, *, batches: Batches, cases: Cases,
             selected = (batches.resolve_odoo_user(
                 mcp_user.get(), environment_id, item.odoo_user, bound_environment(),
             ) if item.odoo_user is not None else None)
+            if item.odoo_user is not None and selected is None:
+                raise ValueError("Environment not found")
             resolved_targets.append(Target(
                 environment_id=environment_id,
                 script_id=item.script_id,
@@ -1108,6 +1110,8 @@ def register_testbot_routes(app, mcp, *, batches: Batches, cases: Cases,
         env_id = resolve_mcp_environment(environment_id)
         selected = (batches.resolve_odoo_user(mcp_user.get(), env_id, odoo_user, bound_environment())
                     if odoo_user is not None else None)
+        if odoo_user is not None and selected is None:
+            raise ValueError("Environment not found")
         target = Target(
             environment_id=env_id, script_id=script_id, revision=script_revision,
             **({"odoo_user_uid": selected["id"], "odoo_user_login": selected["login"]} if selected else {}),

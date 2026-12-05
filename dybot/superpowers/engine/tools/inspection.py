@@ -49,7 +49,7 @@ def _handle_inspection_report_save(name: str, arguments: dict, workspace: Path, 
         items = arguments.get('reports') if 'reports' in arguments else [arguments['report']]
         if arguments.get('confirmed') is False:
             raise ToolRequestError(-32602, '已明确不保存巡检报告')
-        result = save_delivery(workspace, items, project_name=arguments.get('project_name'), document_narrative=arguments.get('document_narrative'))
+        result = save_delivery(workspace, items, project_name=arguments.get('project_name'), document_narrative=arguments.get('document_narrative'), trace_id=arguments['trace_id'], store=store)
     event = {'event': 'inspection.report.save', 'operation': 'save', 'tool': name, 'status': 'ok',
              'module': result['module'], 'report_id': result['report_id'], 'result': result['gate'],
              'span_id': span_id}

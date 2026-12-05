@@ -177,7 +177,7 @@ def _verify_staged(stage, word, pdf, appendices, hashes):
         raise ValueError('交付产物或附录重新校验失败：' + str(exc)) from exc
 
 
-def save_delivery(workspace, report_list, *, project_name=None, document_narrative=None):
+def save_delivery(workspace, report_list, *, project_name=None, document_narrative=None, trace_id=None, store=None):
     """生成完整暂存交付物，在发布锁内复核依据并一次发布。"""
     from . import qa_store, report_word, report_summary
     from .report_appendices import build_appendices
@@ -206,7 +206,9 @@ def save_delivery(workspace, report_list, *, project_name=None, document_narrati
     if bot_id:
         from .tools.issue_tracking import resolve_module_owners
         module_owners = resolve_module_owners(
-            workspace, bot_id, modules, 'module-owner-' + secrets.token_hex(8), TraceStore(workspace))
+            workspace, bot_id, modules,
+            trace_id or ('module-owner-' + secrets.token_hex(8)),
+            store if store is not None else TraceStore(workspace))
     # 快照只在本次保存中复用，不跨调用缓存；发布前仍重新读取并完整校验。
     states = [qa_store.read_inspection_qa(workspace, module, report['basis'].get('scope_id'),
               scope=report.get('scope') if report['basis'].get('answer_version') is None else None)
@@ -325,7 +327,7 @@ def _delivery_directory(workspace, module, report_id):
     matches = []
     if module_dir.exists():
         for day in module_dir.iterdir():
-            if day.is_dir() and re.fullmatch(r'\d{4}-\d{2}-\d{2}', day.name):
+            if not day.is_symlink() and day.is_dir() and re.fullmatch(r'\d{4}-\d{2}-\d{2}', day.name):
                 candidate = _path(root, str(day.relative_to(root)), report_id)
                 if candidate.is_dir():
                     matches.append(candidate)
@@ -347,7 +349,7 @@ def _registered_pdf(root, directory, filename, digest):
         return False
     snapshot_digest = hashlib.sha256((directory / 'snapshot.json').read_bytes()).hexdigest()
     for entry in registry.iterdir():
-        if entry.suffix != '.json':
+        if entry.is_symlink() or entry.suffix != '.json':
             continue
         registration = _open_envelope(_path(root, str(entry.relative_to(root))))
         if (registration.get('snapshot_sha256') == snapshot_digest and registration.get('filename') == filename

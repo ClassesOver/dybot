@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from dybot.plugin_management.project_data.research_answers import DataScope, ScopeMember
-from dybot.runtime.store import EnvironmentGrant, User
+from dybot.runtime.store import Environment, EnvironmentGrant, User
 
 
 def workspace_for_scope(engine, username: str, environment_id: str | None, scope_id: str | None,
@@ -44,7 +44,9 @@ def workspace_access_for_scope(engine, username: str, environment_id: str | None
             )
         )
         if write:
-            statement = statement.where(ScopeMember.can_write.is_(True))
+            statement = statement.join(Environment, Environment.id == DataScope.environment_id).where(
+                ScopeMember.can_write.is_(True), Environment.active.is_(True),
+            )
         can_write = db.scalar(statement)
         if can_write is None:
             raise ValueError("Project data scope not found")

@@ -343,6 +343,8 @@ class TraceStore:
             self._prune()
             paths = []
             for path in self.directory.glob(f"{trace_id}*.jsonl*"):
+                if path.is_symlink() or not path.is_file():
+                    continue
                 match = TRACE_FILE_PATTERN.fullmatch(path.name)
                 if match is not None and match.group("trace_id") == trace_id:
                     paths.append(path)
@@ -367,7 +369,10 @@ class TraceStore:
                 ts = record.get("timestamp")
                 if isinstance(ts, str):
                     try:
-                        return datetime.fromisoformat(ts.replace("Z", "+00:00"))
+                        parsed_ts = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+                        if parsed_ts.tzinfo is None:
+                            parsed_ts = parsed_ts.replace(tzinfo=timezone.utc)
+                        return parsed_ts
                     except ValueError:
                         pass
                 return datetime.min.replace(tzinfo=timezone.utc)

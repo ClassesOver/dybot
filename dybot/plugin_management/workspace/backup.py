@@ -280,6 +280,8 @@ class WorkspaceBackups:
             }}
 
     def blob(self, scope_id, sequence, digest, token):
+        if not 1 <= sequence <= 2147483647:
+            return None
         with Session(self.engine) as db:
             if self._authorized(db, scope_id, token) is None:
                 return None
@@ -300,6 +302,8 @@ class WorkspaceBackups:
             ).values(acknowledged=BackupRunner.acknowledged).returning(BackupRunner))
             if runner is None:
                 return None
+            if not 1 <= sequence <= 2147483647:
+                raise BackupConflict("Backup sequence is not available for acknowledgement")
             event = db.get(BackupEvent, (scope_id, sequence))
             if event is None or sequence > runner.acknowledged + 1:
                 raise BackupConflict("Backup sequence is not available for acknowledgement")

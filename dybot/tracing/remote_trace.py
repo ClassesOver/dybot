@@ -206,6 +206,8 @@ class RemoteTrace:
             raise ValueError("after must be between 0 and 9223372036854775807")
         if not 1 <= limit <= 200:
             raise ValueError("limit must be between 1 and 200")
+        if "\x00" in source_id or "\x00" in trace_id:
+            return None
         with Session(self.engine) as db:
             source = db.get(TraceSource, source_id)
             if source is None:
@@ -224,7 +226,9 @@ class RemoteTrace:
                     "gap": {"after": source.cursor, "reason": "source_file_unavailable"} if source.unavailable else None,
                     "cursor": rows[min(len(rows), limit) - 1].end if rows else max(after, source.cursor)}
 
-    def list_sources(self, username, *, scope_id=None, environment_id=None):
+    def list_sources(self, username, *, scope_id=None, environment_id=None, limit=500):
+        if (scope_id is not None and "\x00" in scope_id) or (environment_id is not None and "\x00" in environment_id):
+            return []
         with Session(self.engine) as db:
             allowed_scopes = (
                 select(DataScope.id)
@@ -243,6 +247,7 @@ class RemoteTrace:
                 .join(DataScope, DataScope.id == TraceSource.scope_id)
                 .where(TraceSource.scope_id.in_(allowed_scopes))
                 .order_by(TraceSource.scope_id, TraceSource.id)
+                .limit(max(1, min(limit, 2000)))
             )
             return [{
                 "source_id": source.id,

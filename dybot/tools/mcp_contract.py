@@ -13,11 +13,38 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 
+FORBIDDEN_TOKEN_REF_PREFIXES = (
+    "DYBOT_", "DY_", "PYTHON", "PYTEST_", "LD_", "DYLD_",
+    "NODE_", "PLAYWRIGHT_", "UV_", "PIP_", "SSL_", "REQUESTS_", "CURL_",
+    "AWS_", "GITHUB_",
+)
+FORBIDDEN_TOKEN_REFS = frozenset({
+    "DATABASE_URL", "SECRET_KEY", "PATH", "HOME", "USERPROFILE",
+    "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+})
+MAX_DISCOVERY_PAGES = 100
+MAX_DISCOVERY_ITEMS = 5000
+
+
+def _is_allowed_token_ref(token_ref: str) -> bool:
+    if not isinstance(token_ref, str) or not token_ref.isascii() or not token_ref.isidentifier() or len(token_ref) > 128:
+        return False
+    upper = token_ref.upper()
+    if upper in FORBIDDEN_TOKEN_REFS or upper.startswith(FORBIDDEN_TOKEN_REF_PREFIXES):
+        return False
+    return True
+
+
 def validate_upstream(endpoint, token_ref, *, allow_query=False):
     url = urlsplit(endpoint)
-    if (not url.hostname or url.username is not None or url.fragment or (url.query and not allow_query)
+    try:
+        _ = url.port
+    except ValueError as exc:
+        raise ValueError("Expected a private MCP endpoint and token environment variable") from exc
+    if (not url.hostname or url.username is not None or url.password is not None
+            or url.fragment or (url.query and not allow_query)
             or (url.scheme != "https" and not (url.scheme == "http" and url.hostname in ("127.0.0.1", "::1")))
-            or len(endpoint) > 500 or not token_ref.isascii() or not token_ref.isidentifier() or len(token_ref) > 128):
+            or len(endpoint) > 500 or not _is_allowed_token_ref(token_ref)):
         raise ValueError("Expected a private MCP endpoint and token environment variable")
 
 
@@ -46,11 +73,17 @@ async def discover_tools(session, capabilities):
         return tools
     cursor = None
     seen_cursors = set()
+    pages = 0
     while True:
+        pages += 1
+        if pages > MAX_DISCOVERY_PAGES:
+            raise ValueError("Upstream tool pagination limit exceeded")
         page = await session.list_tools(cursor)
         for tool in page.tools:
             if tool.name in tools:
                 raise ValueError("Duplicate tool name")
+            if len(tools) >= MAX_DISCOVERY_ITEMS:
+                raise ValueError("Upstream tool count limit exceeded")
             tools[tool.name] = tool
         cursor = page.nextCursor
         if cursor is None:
@@ -66,12 +99,18 @@ async def discover_resources(session, capabilities):
         return resources
     cursor = None
     seen_cursors = set()
+    pages = 0
     while True:
+        pages += 1
+        if pages > MAX_DISCOVERY_PAGES:
+            raise ValueError("Upstream resource pagination limit exceeded")
         page = await session.list_resources(cursor)
         for resource in page.resources:
             uri = str(resource.uri)
             if uri in resources:
                 raise ValueError("Duplicate resource URI")
+            if len(resources) >= MAX_DISCOVERY_ITEMS:
+                raise ValueError("Upstream resource count limit exceeded")
             resources[uri] = resource.model_dump(mode="json", exclude_none=True)
         cursor = page.nextCursor
         if cursor is None:

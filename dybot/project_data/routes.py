@@ -119,7 +119,13 @@ def register(app, mcp, *, templates, answers, workbooks, memory, web_user, web_w
     def research_template_resource(environment_id: str, template_id: str, revision: str, kind: str) -> bytes:
         if bound_environment() not in (None, environment_id):
             raise ValueError("Environment does not match connection binding")
-        content = templates.read(mcp_user.get(), environment_id, template_id, int(revision), kind=kind)
+        try:
+            parsed_revision = int(revision, 10)
+        except ValueError as exc:
+            raise ValueError("Invalid template revision") from exc
+        if not 1 <= parsed_revision <= 2147483647:
+            raise ValueError("Invalid template revision")
+        content = templates.read(mcp_user.get(), environment_id, template_id, parsed_revision, kind=kind)
         if content is None:
             raise ValueError("Template artifact not found")
         return content
@@ -169,6 +175,8 @@ def register(app, mcp, *, templates, answers, workbooks, memory, web_user, web_w
         credential = file_user(request, write=True)
         try:
             result = workbooks.export(credential.username, scope_id, answer_id, environment_id=credential.environment_id)
+        except ArtifactIntegrityError as exc:
+            raise HTTPException(409, "Attachment failed integrity verification") from exc
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         if result is None:

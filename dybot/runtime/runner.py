@@ -47,6 +47,10 @@ class OdooRPCError(ValueError):
 
 def odoo_base_url(url):
     parsed = urlsplit(url)
+    try:
+        _ = parsed.port
+    except ValueError as exc:
+        raise CheckError("invalid_endpoint") from exc
     private_http = False
     if parsed.scheme == "http" and parsed.hostname:
         try:

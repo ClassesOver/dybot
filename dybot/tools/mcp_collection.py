@@ -172,8 +172,8 @@ class MCPCollections:
         executed = False
         try:
             async with upstream_session(*route) as (session, capabilities):
-                tools = await discover_tools(session, capabilities)
                 if snapshot["kind"] == "tool":
+                    tools = await discover_tools(session, capabilities)
                     if snapshot["tool"] not in tools or tool_schema_digest(tools) != snapshot["schema_digest"]:
                         return "not_executed", "binding_revision_conflict", None
                     resource = None
@@ -204,8 +204,10 @@ class MCPCollections:
                         if not isinstance(getattr(item, "text", None), str) or len(item.text.encode()) > MAX_ARTIFACT_BYTES:
                             return "failed", "resource_content_invalid", None
                         try:
-                            data = json.loads(item.text)
-                        except (UnicodeError, json.JSONDecodeError):
+                            def _reject_constant(token):
+                                raise ValueError(f"Non-standard JSON constant: {token}")
+                            data = json.loads(item.text, parse_constant=_reject_constant)
+                        except (UnicodeError, ValueError):
                             return "failed", "resource_content_invalid", None
                         if not isinstance(data, dict):
                             return "failed", "resource_content_invalid", None

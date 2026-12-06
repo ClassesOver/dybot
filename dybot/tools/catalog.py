@@ -218,6 +218,7 @@ class Catalog:
                 raise ValueError("Binding revision conflict")
             upstream = self.collection_endpoint(db, binding, username)
             if (upstream is None or upstream.resource_schema_digest is None
+                    or not isinstance(upstream.resource_catalog, dict)
                     or uri not in upstream.resource_catalog):
                 raise ValueError("Discover the private MCP resource contract first")
             existing = upstream.collection_resources or {}

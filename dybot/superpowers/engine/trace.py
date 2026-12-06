@@ -217,8 +217,8 @@ def sanitize_trace_event(event: dict[str, Any]) -> dict[str, Any]:
             content, truncated = _sanitize_trace_content(key, value)
             if content is not None:
                 safe_event[key] = content
-                if truncated:
-                    safe_event["content_truncated"] = True
+            if truncated:
+                safe_event["content_truncated"] = True
             continue
         if isinstance(value, str):
             value = redact(value)
@@ -239,8 +239,14 @@ def sanitize_trace_event(event: dict[str, Any]) -> dict[str, Any]:
 
 def _sanitize_trace_content(key: str, value: Any) -> tuple[str | None, bool]:
     if key == "research_content" and isinstance(value, (dict, list)):
-        value = redact(value)
-        text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+        try:
+            check_trace_output_depth(value)
+            redacted = redact(value)
+            serialized = json.dumps(redacted, ensure_ascii=False, separators=(",", ":"), default=str)
+            normalized = json.loads(serialized, parse_constant=lambda _: None)
+            text = json.dumps(normalized, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        except (TypeError, ValueError, RecursionError):
+            return None, True
     elif isinstance(value, str):
         text = redact(value)
     else:
@@ -285,7 +291,7 @@ def _sanitize_domain(value: Any, model: Any = None) -> str | None:
         raise ValueError("domain contains a non-JSON value")
 
     try:
-        serialized = json.dumps(clean(value), ensure_ascii=True, separators=(",", ":"))
+        serialized = json.dumps(clean(value), ensure_ascii=True, separators=(",", ":"), allow_nan=False)
     except (TypeError, ValueError, RecursionError):
         return None
     return serialized if len(serialized) <= MAX_TRACE_DOMAIN_CHARS else None

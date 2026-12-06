@@ -372,6 +372,19 @@ def _uno_python():
                        + '未找到能导入 UNO 的 Python，请安装 python3-uno，或通过 DY_REPORT_UNO_PYTHON 指定支持 UNO 的解释器')
 
 
+_OFFICE_ENV_KEYS = (
+    'PATH', 'HOME', 'USERPROFILE', 'LANG', 'LC_ALL', 'LC_CTYPE',
+    'TMPDIR', 'TEMP', 'TMP', 'SYSTEMROOT', 'WINDIR', 'COMSPEC',
+    'FONTCONFIG_FILE', 'FONTCONFIG_PATH', 'LD_LIBRARY_PATH',
+    'UNO_PATH', 'URE_BOOTSTRAP', 'PYTHONPATH',
+    'XDG_CACHE_HOME', 'XDG_CONFIG_HOME', 'XDG_RUNTIME_DIR',
+)
+
+
+def _sanitized_office_env():
+    return {key: os.environ[key] for key in _OFFICE_ENV_KEYS if key in os.environ}
+
+
 def convert_word(path, directory):
     """隔离 LibreOffice 实例刷新目录、页码，保存 Word 并由该 Word 导出 PDF。"""
     executable, python = _libreoffice_executable(), _uno_python()
@@ -379,15 +392,19 @@ def convert_word(path, directory):
     source, output_dir = Path(path).resolve(), Path(directory).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
     pdf = output_dir / source.with_suffix('.pdf').name
+    child_env = _sanitized_office_env()
     with tempfile.TemporaryDirectory(prefix='dy-report-lo-') as temporary:
         profile = Path(temporary) / 'profile'
         pipe = 'dy_report_' + uuid.uuid4().hex
         command = [str(executable), '-env:UserInstallation=' + profile.as_uri(), '--headless', '--norestore',
                    '--nodefault', '--nofirststartwizard', f'--accept=pipe,name={pipe};urp;StarOffice.ServiceManager']
-        process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        process = subprocess.Popen(command, env=child_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
-            result = subprocess.run([python, str(Path(__file__).with_name('report_uno.py')), pipe, str(source), str(pdf)],
-                                    capture_output=True, text=True, timeout=120, check=False)
+            try:
+                result = subprocess.run([python, str(Path(__file__).with_name('report_uno.py')), pipe, str(source), str(pdf)],
+                                        env=child_env, capture_output=True, text=True, timeout=120, check=False)
+            except subprocess.TimeoutExpired as exc:
+                raise RuntimeError('LibreOffice 目录刷新或 PDF 转换超时') from exc
             if result.returncode or not pdf.is_file() or pdf.read_bytes()[:5] != b'%PDF-':
                 raise RuntimeError('LibreOffice 目录刷新或 PDF 转换失败，请检查 DY_REPORT_UNO_PYTHON 与 python3-uno：'
                                    + result.stderr.strip()[-1500:])

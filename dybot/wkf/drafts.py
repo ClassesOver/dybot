@@ -3,7 +3,7 @@
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 from sqlalchemy import JSON, ForeignKey, ForeignKeyConstraint, String, UniqueConstraint, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, Session, mapped_column
@@ -58,16 +58,32 @@ class Revision(Base):
         }
 
 
+def _no_nul(value: str) -> str:
+    if "\x00" in value:
+        raise ValueError("Value must not contain NUL characters")
+    return value
+
+
 class SaveDraft(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     request_id: str = Field(min_length=1, max_length=120)
     graph: DraftGraph
 
+    @field_validator("request_id")
+    @classmethod
+    def check_request_id(cls, value: str) -> str:
+        return _no_nul(value)
+
 
 class CreateDraft(SaveDraft):
     name: str = Field(min_length=1, max_length=120)
     model_name: str = Field(min_length=1, max_length=80, pattern=r"^[a-z_][a-z0-9_.]*$")
+
+    @field_validator("name")
+    @classmethod
+    def check_name(cls, value: str) -> str:
+        return _no_nul(value)
 
 
 class UpdateDraft(SaveDraft):
@@ -75,9 +91,16 @@ class UpdateDraft(SaveDraft):
 
 
 class RestoreDraft(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     request_id: str = Field(min_length=1, max_length=120)
     expected_revision: int = Field(ge=1, lt=2147483647)
     source_revision: int = Field(ge=1, le=2147483647)
+
+    @field_validator("request_id")
+    @classmethod
+    def check_request_id(cls, value: str) -> str:
+        return _no_nul(value)
 
 
 class Selection(Base):
@@ -95,6 +118,8 @@ class Selection(Base):
 
 
 class SelectDraft(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     expected_revision: int = Field(ge=1, le=2147483647)
     node_ids: list[str] = Field(default_factory=list)
     edge_ids: list[str] = Field(default_factory=list)
@@ -126,8 +151,15 @@ class PatchDraft(BaseModel):
     selection_id: str = Field(min_length=32, max_length=32)
     changes: list[Change] = Field(min_length=1)
 
+    @field_validator("request_id", "selection_id")
+    @classmethod
+    def check_no_nul(cls, value: str) -> str:
+        return _no_nul(value)
+
 
 class DryRun(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     record_id: int | None = Field(default=None, strict=True, gt=0, le=2147483647)
     values: dict[str, object] = Field(default_factory=dict)
     groups: dict[str, list[str]] = Field(default_factory=dict)
@@ -147,6 +179,11 @@ class PublishDraft(BaseModel):
     expected_active_revision: int = Field(strict=True, ge=0, le=2147483647)
     request_id: str = Field(min_length=1, max_length=120)
 
+    @field_validator("request_id")
+    @classmethod
+    def check_request_id(cls, value: str) -> str:
+        return _no_nul(value)
+
 
 class WorkflowNotFound(ValueError):
     pass
@@ -163,6 +200,8 @@ class DraftConflict(ValueError):
 
 
 def access(db, username, environment_id, *, edit=False):
+    if "\x00" in environment_id:
+        raise WorkflowNotFound("Approval environment not found")
     level = db.scalar(
         select(EnvironmentGrant.approval_access).join(User).where(
             EnvironmentGrant.username == username,
@@ -207,6 +246,8 @@ class Drafts:
     def catalog(self, username, environment_id, model_name=None):
         with Session(self.engine) as db:
             access(db, username, environment_id)
+            if model_name is not None and "\x00" in model_name:
+                return {"environment_id": environment_id, "models": []}
             statement = select(ReadContract).where(
                 ReadContract.environment_id == environment_id,
             ).order_by(ReadContract.model_name)
@@ -232,6 +273,8 @@ class Drafts:
                                   settings=settings.model_dump()))
 
     def _workflow(self, db, username, workflow_id, environment_id=None, *, edit=False):
+        if "\x00" in workflow_id or (environment_id is not None and "\x00" in environment_id):
+            raise WorkflowNotFound("Workflow not found")
         flow = db.get(Workflow, workflow_id)
         if flow is None or (environment_id is not None and flow.environment_id != environment_id):
             raise WorkflowNotFound("Workflow not found")
@@ -256,11 +299,13 @@ class Drafts:
         if data.record_id is not None:
             with Session(self.engine) as db:
                 access(db, username, item["environment_id"])
+                environment = db.get(Environment, item["environment_id"])
+                if environment is None or not environment.active:
+                    raise WorkflowNotFound("Approval environment not found")
                 contract = db.get(ReadContract, (item["environment_id"], item["model_name"]))
                 if contract is None:
                     raise ApprovalReadError("Odoo approval model is not registered for reads")
                 settings = ReadSettings.model_validate(contract.settings)
-                environment = db.get(Environment, item["environment_id"])
             values, groups = read_inputs(environment, item["model_name"], data.record_id, graph, settings)
             source = {"type": "odoo", "environment_id": item["environment_id"],
                       "model_name": item["model_name"], "record_id": data.record_id}
@@ -290,6 +335,8 @@ class Drafts:
             settings = ReadSettings.model_validate(contract.settings) if contract else ReadSettings()
             payload = {"workflow_id": flow.id, "model_name": flow.model_name, "name": flow.name, "actor": username}
             if revision is not None:
+                if type(revision) is not int or not 1 <= revision <= 2147483647:
+                    raise WorkflowNotFound("Approval revision not found")
                 item = db.get(Revision, (flow.id, revision))
                 if item is None:
                     raise WorkflowNotFound("Approval revision not found")
@@ -395,6 +442,8 @@ class Drafts:
             return {"selection_id": selection.id, "revision": selection.revision}
 
     def _selection(self, db, username, workflow_id, selection_id, environment_id, *, edit=False):
+        if "\x00" in selection_id:
+            raise WorkflowNotFound("Approval selection not found")
         flow = self._workflow(db, username, workflow_id, environment_id, edit=edit)
         selection = db.get(Selection, selection_id)
         if selection is None or selection.username != username or selection.workflow_id != flow.id:

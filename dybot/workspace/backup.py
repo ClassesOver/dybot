@@ -284,6 +284,8 @@ class WorkspaceBackups:
             runner = self._authorized(db, scope_id, token)
             if runner is None:
                 return None
+            if runner.acknowledged >= 2147483647:
+                return {"acknowledged": runner.acknowledged, "entry": None}
             event = db.get(BackupEvent, (scope_id, runner.acknowledged + 1))
             if event is None:
                 return {"acknowledged": runner.acknowledged, "entry": None}

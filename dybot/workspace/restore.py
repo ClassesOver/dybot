@@ -38,6 +38,8 @@ class WorkspaceRestore:
         self.engine = engine
 
     def recover_workbook_export(self, scope_id, entry, public_key):
+        if "\x00" in scope_id:
+            raise BackupConflict("Restore the data scope first")
         with Session(self.engine) as db, db.begin():
             scope = lock_data_scope(db, scope_id)
             if scope is None:
@@ -100,6 +102,8 @@ class WorkspaceRestore:
         raise BackupConflict("Select an answer or memory backup entry")
 
     def preview(self, username, scope_id, entry, public_key, *, environment_id=None):
+        if "\x00" in scope_id or (environment_id is not None and "\x00" in environment_id):
+            return None
         with Session(self.engine) as db, db.begin():
             scope = ResearchAnswers._access(db, scope_id, username, environment_id, restore=True, lock=True)
             if scope is None:
@@ -114,6 +118,8 @@ class WorkspaceRestore:
                     "current": current.public(), "backup": event.manifest["record"]}
 
     def confirm(self, username, scope_id, preview_id, entry, public_key, *, environment_id=None):
+        if "\x00" in scope_id or "\x00" in preview_id or (environment_id is not None and "\x00" in environment_id):
+            return None
         with Session(self.engine) as db, db.begin():
             scope = ResearchAnswers._access(db, scope_id, username, environment_id, restore=True, lock=True)
             if scope is None:
@@ -134,6 +140,8 @@ class WorkspaceRestore:
 
     @staticmethod
     def _restore(db, scope, username, digest, event, current, file):
+        if current.revision >= 2147483647:
+            raise BackupConflict("Revision limit reached")
         source = event.manifest["record"]
         common = {"scope_id": scope.id, "revision": current.revision + 1, "username": username,
                   "request_id": uuid4().hex, "request_digest": digest, "restored_from": event.sequence}
@@ -154,6 +162,8 @@ class WorkspaceRestore:
         return item.public()
 
     def restore_batch(self, username, scope_id, batch, public_key, *, preview_id=None):
+        if "\x00" in scope_id or (preview_id is not None and "\x00" in preview_id):
+            return None
         digest = sha256(encode_manifest(sorted(entry.sha256 for entry in batch.entries))).hexdigest()
         with Session(self.engine) as db, db.begin():
             scope = ResearchAnswers._access(db, scope_id, username, None, restore=True, lock=True)

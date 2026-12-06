@@ -123,6 +123,8 @@ class RemoteTrace:
                                revision=revision, run_id=run_id, token_digest=sha256(token.encode()).hexdigest(), cursor=0))
 
     def revoke(self, source_id):
+        if "\x00" in source_id:
+            return False
         with Session(self.engine) as db, db.begin():
             source = db.scalar(update(TraceSource).where(TraceSource.id == source_id)
                                .values(enabled=False).returning(TraceSource.id))
@@ -133,6 +135,8 @@ class RemoteTrace:
             return True
 
     def ingest(self, source_id, token, batch):
+        if "\x00" in source_id:
+            return None
         with Session(self.engine) as db, db.begin():
             source = db.scalar(update(TraceSource).where(
                 TraceSource.id == source_id, TraceSource.token_digest == sha256(token.encode()).hexdigest(),
@@ -155,6 +159,8 @@ class RemoteTrace:
             return {"cursor": source.cursor}
 
     def register_generation(self, parent_id, token, generation):
+        if "\x00" in parent_id:
+            return None
         with Session(self.engine) as db, db.begin():
             parent = db.scalar(update(TraceSource).where(
                 TraceSource.id == parent_id, TraceSource.parent_id.is_(None),
@@ -180,6 +186,8 @@ class RemoteTrace:
             return {"source_id": identifier}
 
     def set_unavailable(self, source_id, token, unavailable):
+        if "\x00" in source_id:
+            return None
         with Session(self.engine) as db, db.begin():
             source = db.scalar(update(TraceSource).where(
                 TraceSource.id == source_id, TraceSource.parent_id.is_not(None),
@@ -192,6 +200,8 @@ class RemoteTrace:
             return {"cursor": source.cursor, "unavailable": source.unavailable}
 
     def cursor(self, source_id, token):
+        if "\x00" in source_id:
+            return None
         with Session(self.engine) as db:
             source = db.scalar(select(TraceSource).where(
                 TraceSource.id == source_id, TraceSource.token_digest == sha256(token.encode()).hexdigest(),

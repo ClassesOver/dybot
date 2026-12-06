@@ -50,11 +50,12 @@ def _write_new_file(path: Path, content: str) -> None:
             handle.flush()
             os.fsync(handle.fileno())
         os.link(temporary, path)
-        directory_fd = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
-        try:
-            os.fsync(directory_fd)
-        finally:
-            os.close(directory_fd)
+        if os.name != "nt":
+            directory_fd = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
     except FileExistsError as exc:
         raise ValueError("报告编号已存在；历史报告不会被覆盖") from exc
     finally:
@@ -321,7 +322,8 @@ def _delivery_directory(workspace, module, report_id):
     from .qa_store import _path
     root, base = _report_root(workspace)
     if (module not in {*MODULE_LABELS, 'system'} or not isinstance(report_id, str) or not report_id
-            or len(report_id) > 250 or any(c in report_id for c in '/\\') or report_id in {'.', '..'}):
+            or len(report_id) > 250 or any(c in report_id for c in '/\\:')
+            or any(ord(c) < 32 for c in report_id) or report_id in {'.', '..'}):
         raise ValueError('模块或报告编号格式不合法')
     module_dir = _path(root, str(base.relative_to(root)), module)
     matches = []
@@ -442,6 +444,7 @@ def export_report_pdf(workspace, module, report_id):
     with tempfile.TemporaryDirectory(prefix='.reexport-', dir=directory.parent) as temporary:
         temporary = Path(temporary)
         source = temporary / word.name
+        data = None
         if not pdf.is_file():
             shutil.copyfile(word, source)
             converted = report_word.convert_word(source, temporary)
@@ -455,6 +458,11 @@ def export_report_pdf(workspace, module, report_id):
                 _load_delivery(directory, allow_missing_pdf=True)
                 if pdf.is_file():
                     return pdf, False
+                if data is None:
+                    shutil.copyfile(word, source)
+                    converted = report_word.convert_word(source, temporary)
+                    data = Path(converted).read_bytes()
+                    _verify_pdf(Path(converted))
                 from .qa_store import _json, _envelope
                 registry = _pdf_registry(root, directory)
                 registry.mkdir(parents=True, exist_ok=True)

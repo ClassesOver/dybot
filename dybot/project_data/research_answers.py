@@ -237,6 +237,10 @@ class ResearchAnswers:
             return [row.public() for row in rows]
 
     def save(self, username, scope_id, answer_id, change: AnswerChange, *, confirm=False, environment_id=None):
+        if "\x00" in scope_id or (environment_id is not None and "\x00" in environment_id):
+            return None
+        if "\x00" in change.request_id:
+            raise ValueError("Request ID must not contain NUL characters")
         keys.validate_python(answer_id)
         digest = fingerprint({"answer_id": answer_id, "confirm": confirm, "change": change.model_dump(mode="json")})
         with Session(self.engine) as db, db.begin():
@@ -307,6 +311,8 @@ class ResearchAnswers:
         return row
 
     def upload(self, username, scope_id, name, content, *, environment_id=None):
+        if "\x00" in scope_id or (environment_id is not None and "\x00" in environment_id):
+            return None
         if (not name or name in (".", "..") or len(name.encode("utf-8")) > 240
                 or any(char in '/\\"' or not char.isprintable() for char in name) or len(content) > MAX_ARTIFACT_BYTES):
             raise ValueError("Invalid artifact name or content exceeds 8 MiB")

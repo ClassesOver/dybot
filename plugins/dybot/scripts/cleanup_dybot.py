@@ -13,6 +13,38 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 
+_HEX32 = re.compile(r"^[0-9a-f]{32}$")
+
+
+def _has_symlink_ancestor(root: Path, target: Path) -> bool:
+    try:
+        relative = target.relative_to(root)
+    except ValueError:
+        return True
+    current = root
+    for part in relative.parts:
+        current = current / part
+        if current.is_symlink():
+            return True
+    return False
+
+
+def _safe_child(directory: Path, name: str) -> Path:
+    if (
+        not isinstance(name, str)
+        or not name
+        or "\x00" in name
+        or "/" in name
+        or "\\" in name
+        or name in {".", ".."}
+    ):
+        raise ValueError(f"非法文件名：{name!r}")
+    target = directory / name
+    if target.is_symlink() or not target.resolve().is_relative_to(directory.resolve()):
+        raise ValueError(f"文件路径越界或为符号链接：{target}")
+    return target
+
+
 def _json(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
@@ -41,24 +73,35 @@ def _version_time(memory, directory):
 
 def _version_sets(root):
     base = root / ".dy_superpowers/modules"
+    if base.is_symlink():
+        raise ValueError(f"工作区模块目录不能为符号链接：{base}")
     grouped = {}
     pointers = set()
     for current in base.glob("*/qa/scopes/*/*/current.json"):
+        if _has_symlink_ancestor(root, current):
+            raise ValueError(f"答卷路径包含符号链接：{current}")
         pointer = json.loads(current.read_text(encoding="utf-8"))
         module = current.parents[4].name
         scope_id = current.parents[1].name
         revision = current.parent.name
         version = pointer.get("answer_version")
-        version_dir = current.parent / "versions" / str(version)
-        manifest_sha = _digest((version_dir / "manifest.json").read_bytes())
+        if not isinstance(version, str) or not _HEX32.fullmatch(version):
+            raise ValueError(f"当前答卷版本标识非法：{current}")
+        version_dir = current.parent / "versions" / version
+        if _has_symlink_ancestor(root, version_dir):
+            raise ValueError(f"当前答卷目录包含符号链接：{version_dir}")
+        manifest_path = _safe_child(version_dir, "manifest.json")
+        manifest_sha = _digest(manifest_path.read_bytes())
         if pointer.get("manifest_sha256") != manifest_sha:
             raise ValueError(f"当前答卷指针与登记清单不匹配：{current}")
         pointers.add((module, scope_id, revision, version))
     for version_dir in base.glob("*/qa/scopes/*/*/versions/*"):
-        if not version_dir.is_dir():
+        if version_dir.is_symlink() or _has_symlink_ancestor(root, version_dir) or not version_dir.is_dir():
             continue
-        memory = json.loads((version_dir / "memory.json").read_text(encoding="utf-8"))
-        manifest = _open_envelope(version_dir / "manifest.json")
+        if not _HEX32.fullmatch(version_dir.name):
+            continue
+        memory = json.loads(_safe_child(version_dir, "memory.json").read_text(encoding="utf-8"))
+        manifest = _open_envelope(_safe_child(version_dir, "manifest.json"))
         module = memory["module"]
         scope_id = memory["scope_id"]
         revision = memory["template_revision"]
@@ -71,8 +114,9 @@ def _version_sets(root):
                 or manifest.get("metadata", {}).get("base_version") != version):
             raise ValueError(f"答卷登记身份不匹配：{version_dir}")
         for filename, expected in manifest.get("hashes", {}).items():
-            if _digest((version_dir / filename).read_bytes()) != expected:
-                raise ValueError(f"答卷文件摘要不匹配：{version_dir / filename}")
+            file_path = _safe_child(version_dir, filename)
+            if _digest(file_path.read_bytes()) != expected:
+                raise ValueError(f"答卷文件摘要不匹配：{file_path}")
         key = (module, scope_id)
         grouped.setdefault(key, []).append((
             _version_time(memory, version_dir), (module, scope_id, revision, version), version_dir))
@@ -82,9 +126,15 @@ def _version_sets(root):
 def _references(root, version_ids):
     import_references, version_references = set(), set()
     imports_root = root / ".dy_superpowers/research-imports"
-    import_ids = {path.name for path in imports_root.iterdir() if path.is_dir()} if imports_root.exists() else set()
+    import_ids = (
+        {path.name for path in imports_root.iterdir() if not path.is_symlink() and path.is_dir()}
+        if imports_root.exists() and not imports_root.is_symlink()
+        else set()
+    )
     pattern = re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")
     for path in root.rglob("*.json"):
+        if path.is_symlink() or _has_symlink_ancestor(root, path):
+            continue
         try:
             raw = path.read_text(encoding="utf-8")
         except (OSError, UnicodeError):
@@ -98,6 +148,8 @@ def _references(root, version_ids):
         import_references.update((found & import_ids) - {own_import})
         version_references.update((found & version_ids) - {own_version})
     for path in root.rglob('*.xlsx'):
+        if path.is_symlink() or _has_symlink_ancestor(root, path):
+            continue
         parts = path.relative_to(root).parts
         own_version = None
         if (len(parts) > 8 and parts[:2] == ('.dy_superpowers', 'modules')
@@ -129,7 +181,7 @@ def _tree_fingerprint(path):
 def plan_cleanup(root, *, now=None, keep=3, import_max_age_days=7):
     root = Path(root).resolve(strict=True)
     data_root = root / ".dy_superpowers"
-    if not data_root.is_dir():
+    if data_root.is_symlink() or not data_root.is_dir():
         raise ValueError(f"找不到工作区数据目录：{data_root}")
     now = now or datetime.now(timezone.utc)
     grouped, pointers = _version_sets(root)
@@ -149,17 +201,20 @@ def plan_cleanup(root, *, now=None, keep=3, import_max_age_days=7):
     cutoff = now.astimezone(timezone.utc) - timedelta(days=import_max_age_days)
     imports = []
     imports_root = data_root / "research-imports"
+    if imports_root.is_symlink():
+        raise ValueError(f"导入快照目录不能为符号链接：{imports_root}")
     for directory in imports_root.iterdir() if imports_root.exists() else ():
-        if not directory.is_dir() or directory.name in references:
+        if directory.is_symlink() or not directory.is_dir() or not _HEX32.fullmatch(directory.name) or directory.name in references:
             continue
         try:
-            manifest = _open_envelope(directory / "manifest.json")
+            manifest = _open_envelope(_safe_child(directory, "manifest.json"))
             if manifest.get("import_id") != directory.name:
                 continue
             for filename, expected in manifest.get("hashes", {}).items():
-                if _digest((directory / filename).read_bytes()) != expected:
-                    raise ValueError(f"导入文件摘要不匹配：{directory / filename}")
-            source = directory / manifest["source_file"]
+                file_path = _safe_child(directory, filename)
+                if _digest(file_path.read_bytes()) != expected:
+                    raise ValueError(f"导入文件摘要不匹配：{file_path}")
+            source = _safe_child(directory, manifest["source_file"])
             if _digest(source.read_bytes()) != manifest.get("source_sha256"):
                 raise ValueError(f"导入源文件摘要不匹配：{source}")
             imported = datetime.fromisoformat(manifest["imported_at"])
@@ -180,7 +235,9 @@ def plan_cleanup(root, *, now=None, keep=3, import_max_age_days=7):
 
 
 def cleanup(root, *, apply=False, plan_id=None, now=None):
-    plan = plan_cleanup(root, now=now)
+    root_resolved = Path(root).resolve(strict=True)
+    data_root = (root_resolved / ".dy_superpowers").resolve()
+    plan = plan_cleanup(root_resolved, now=now)
     result = {"planned_answer_versions": plan["answer_versions"], "planned_imports": plan["imports"],
               "plan_id": plan["plan_id"], "answer_bytes": plan["answer_bytes"],
               "import_bytes": plan["import_bytes"], "deleted": [], "deleted_imports": []}
@@ -191,9 +248,13 @@ def cleanup(root, *, apply=False, plan_id=None, now=None):
     if plan_id != plan["plan_id"]:
         raise ValueError("清理候选已变化，请重新预览并确认新计划")
     for path in plan["answer_versions"]:
+        if path.is_symlink() or _has_symlink_ancestor(root_resolved, path) or not path.resolve().is_relative_to(data_root):
+            raise ValueError(f"拒绝删除越界或符号链接路径：{path}")
         shutil.rmtree(path)
         result["deleted"].append(path)
     for path in plan["imports"]:
+        if path.is_symlink() or _has_symlink_ancestor(root_resolved, path) or not path.resolve().is_relative_to(data_root):
+            raise ValueError(f"拒绝删除越界或符号链接路径：{path}")
         shutil.rmtree(path)
         result["deleted_imports"].append(path)
     return result

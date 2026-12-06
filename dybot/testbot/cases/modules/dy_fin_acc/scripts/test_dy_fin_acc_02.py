@@ -40,45 +40,45 @@ def test_voucher_roles_respect_company_read_scope(
         })
         role_users.append((role_name, role_uid, execute, role_user))
 
-    source = None
-    move_id = None
+    source_moves = []
     for role in role_users:
         role_company_id = role[3]["company_id"][0]
         role_companies = set(role[3].get("company_ids", []))
         if role_company_id not in role_companies:
-            continue
+            pytest.skip(f"岗位 {role[0]} 的当前公司不在其授权公司范围内")
         posted_moves = role[2]("account.move", "search", [[
             ["company_id", "=", role_company_id], ["state", "=", "posted"],
         ]], {"order": "id desc", "limit": 1})
-        if posted_moves:
-            source = role
-            move_id = posted_moves[0]
-            break
-    if source is None or move_id is None:
-        pytest.skip("已登记岗位所在公司没有可用于授权读取验证的已登账凭证")
+        if not posted_moves:
+            pytest.skip(f"岗位 {role[0]} 所在公司没有可用于访问矩阵验证的已登账凭证")
+        source_moves.append((role, posted_moves[0], role_company_id))
 
-    source_company_id = source[3]["company_id"][0]
-    authorized_count = source[2]("account.move", "search_count", [[['id', '=', move_id]]], {})
-    authorized_company_can_read = authorized_count == 1
+    authorized_company_can_read = all(
+        role[2]("account.move", "search_count", [[['id', '=', move_id]]], {}) == 1
+        for role, move_id, _company_id in source_moves
+    )
     record_assertion("authorized_company_role_can_read_posted_voucher", authorized_company_can_read)
     expected = {item["id"]: item["expected"] for item in e2e_case.assertions}
     assert authorized_company_can_read == expected["authorized_company_role_can_read_posted_voucher"]
 
-    target = next((
-        role for role in role_users
-        if role[0] != source[0] and source_company_id not in set(role[3].get("company_ids", []))
-    ), None)
-    if target is None:
+    denied_reads = []
+    for source, move_id, source_company_id in source_moves:
+        for target in role_users:
+            if target[0] == source[0] or source_company_id in set(target[3].get("company_ids", [])):
+                continue
+            try:
+                out_of_scope_count = target[2]("account.move", "search_count", [[['id', '=', move_id]]], {})
+            except OdooRPCError as error:
+                if error.odoo_name not in {"odoo.exceptions.AccessError", "odoo.exceptions.AccessDenied"}:
+                    raise
+                out_of_scope_count = 0
+            denied_reads.append(out_of_scope_count == 0)
+
+    if not denied_reads:
         pytest.skip("当前账套没有已登记且未获源公司授权的岗位，跨公司隔离断言不适用")
 
-    try:
-        out_of_scope_count = target[2]("account.move", "search_count", [[['id', '=', move_id]]], {})
-    except OdooRPCError as error:
-        if error.odoo_name not in {"odoo.exceptions.AccessError", "odoo.exceptions.AccessDenied"}:
-            raise
-        out_of_scope_count = 0
     actuals = {
-        "out_of_scope_company_role_cannot_read_voucher": out_of_scope_count == 0,
+        "out_of_scope_company_role_cannot_read_voucher": all(denied_reads),
     }
     for assertion_id, actual in actuals.items():
         record_assertion(assertion_id, actual)

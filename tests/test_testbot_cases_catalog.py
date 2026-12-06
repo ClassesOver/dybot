@@ -142,7 +142,9 @@ def test_multi_company_role_scope_records_authorized_and_denied_reads():
     users = {
         7: {"id": 7, "company_id": [3, "Company A"], "company_ids": [3]},
         8: {"id": 8, "company_id": [5, "Company B"], "company_ids": [5]},
+        9: {"id": 9, "company_id": [8, "Company C"], "company_ids": [8]},
     }
+    vouchers = {3: 42, 5: 52, 8: 82}
 
     def execute_for(user_id):
         def execute(model, method, args, options):
@@ -151,14 +153,20 @@ def test_multi_company_role_scope_records_authorized_and_denied_reads():
             if (model, method) == ("res.users", "read"):
                 return [users[user_id]]
             if (model, method) == ("account.move", "search"):
-                return [42]
+                company_id = next(term[2] for term in args[0] if term[0] == "company_id")
+                return [vouchers[company_id]]
             if (model, method) == ("account.move", "search_count"):
-                return int(user_id == 7)
+                move_id = next(term[2] for term in args[0] if term[0] == "id")
+                return int(move_id == vouchers[users[user_id]["company_id"][0]])
             raise AssertionError(f"未预期的 Odoo 调用 {(model, method)}")
 
         return execute
 
-    role_users = {"accountant": (7, execute_for(7)), "other_company": (8, execute_for(8))}
+    role_users = {
+        "accountant": (7, execute_for(7)),
+        "other_company": (8, execute_for(8)),
+        "budget_accountant": (9, execute_for(9)),
+    }
 
     def connect(role, *, retry):
         assert retry is False

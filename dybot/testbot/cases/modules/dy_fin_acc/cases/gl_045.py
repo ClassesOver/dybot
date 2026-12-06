@@ -22,5 +22,7 @@ CASE = {'id': 'GL-045',
  'expected': '1）在约定数据量下，当前查询或操作在项目约定时限内完成。\n2）查询结果完整显示，无重复记录或分页缺失。',
  'assertions': [{'id': 'ledger_query_within_project_response_threshold', 'expected': True},
                 {'id': 'ledger_query_pages_are_complete', 'expected': True},
+                {'id': 'financial_balance_query_meets_project_response_threshold', 'expected': True},
                 {'id': 'budget_ledger_query_when_enabled_meets_project_threshold', 'expected': True},
-                {'id': 'budget_ledger_pages_when_enabled_are_complete', 'expected': True}]}
+                {'id': 'budget_ledger_pages_when_enabled_are_complete', 'expected': True},
+                {'id': 'budget_balance_query_when_enabled_meets_project_threshold', 'expected': True}]}

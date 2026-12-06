@@ -114,11 +114,55 @@ def test_gl045_ledger_query_performance_and_pagination(
     assert within_threshold, f"财务明细账耗时 {elapsed_seconds:.3f}s，超过项目阈值 {max_seconds:.3f}s"
     assert pages_complete and detail_complete, "账簿分页或明细账穿透结果存在遗漏或重复"
 
+    def run_balance_report(model, report_account_id, report_period_id):
+        """通过财务或预算余额表原生向导执行一次限定科目查询并计时。"""
+        balance_options = {"context": {"lang": user.get("lang") or "zh_CN"}}
+        balance_wizard_id = execute(model, "create", [{
+            "company_id": company_id,
+            "period_from_id": report_period_id,
+            "period_to_id": report_period_id,
+            "currency_id": False,
+            "account_from_id": report_account_id,
+            "account_to_id": report_account_id,
+            "detail_account": True,
+            "include_inactive_account": False,
+            "include_unposted_entries": False,
+            "display_partner": False,
+            "display_analytics_account": False,
+            "show_beginning_balance": False,
+            "show_year_accumulation": False,
+            "range_of_display": "journal_with_accrual_amount_cumulative",
+        }], balance_options)
+        query_started = time.perf_counter()
+        try:
+            balance_action = execute(model, "open_report", [[balance_wizard_id]], balance_options)
+            query_seconds = time.perf_counter() - query_started
+        finally:
+            assert execute(model, "unlink", [[balance_wizard_id]], balance_options), \
+                "GL-045 临时余额表查询向导未清理"
+        balance_lines = balance_action.get("context", {}).get("lines", []) \
+            if isinstance(balance_action, dict) else []
+        has_selected_account = any(row.get("account_id") == report_account_id for row in balance_lines)
+        return balance_action, query_seconds, has_selected_account
+
+    balance_action, balance_seconds, balance_has_account = run_balance_report(
+        "dy.fin.account.balance.report", account_id, period_id,
+    )
+    balance_within_threshold = (
+        isinstance(balance_action, dict)
+        and balance_action.get("type") == "ir.actions.dy.report"
+        and balance_has_account
+        and balance_seconds <= max_seconds
+    )
+    record_assertion("financial_balance_query_meets_project_response_threshold", balance_within_threshold)
+    assert balance_within_threshold, f"财务科目余额表耗时 {balance_seconds:.3f}s 或结果范围不正确"
+
     budget_enabled = execute("ir.module.module", "search_count", [[
         ["name", "=", "dy_fin_gaap"], ["state", "=", "installed"],
     ]], {}) > 0
     budget_within_threshold = True
     budget_pages_complete = True
+    budget_balance_within_threshold = True
     if budget_enabled:
         budget_feature = execute("ir.model.data", "search_count", [[
             ["module", "=", "dy_fin_gaap"], ["name", "=", "dy_fin_budget_account_detail_report_action"],
@@ -198,6 +242,15 @@ def test_gl045_ledger_query_performance_and_pagination(
                     sorted(budget_report_ids) == sorted(budget_ids)
                     and len(budget_report_ids) == len(set(budget_report_ids))
                 )
+                budget_balance_action, budget_balance_seconds, budget_balance_has_account = run_balance_report(
+                    "dy.fin.budget.account.balance.report", budget_account_id, budget_period_id,
+                )
+                budget_balance_within_threshold = (
+                    isinstance(budget_balance_action, dict)
+                    and budget_balance_action.get("type") == "ir.actions.dy.report"
+                    and budget_balance_has_account
+                    and budget_balance_seconds <= max_seconds
+                )
             else:
                 pytest.skip("预算模块已启用，但当前期间没有达到项目最小行数的预算科目样本")
         else:
@@ -205,8 +258,10 @@ def test_gl045_ledger_query_performance_and_pagination(
 
     record_assertion("budget_ledger_query_when_enabled_meets_project_threshold", budget_within_threshold)
     record_assertion("budget_ledger_pages_when_enabled_are_complete", budget_pages_complete)
+    record_assertion("budget_balance_query_when_enabled_meets_project_threshold", budget_balance_within_threshold)
     assert budget_within_threshold, "预算明细账未在项目响应时限内返回完整结果"
     assert budget_pages_complete, "预算明细账分页或穿透结果存在遗漏或重复"
+    assert budget_balance_within_threshold, "预算科目余额表未在项目响应时限内返回所选科目结果"
 
 
 @pytest.mark.case("GL-036-C")

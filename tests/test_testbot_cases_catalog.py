@@ -1480,6 +1480,15 @@ def test_gl045_uses_project_thresholds_and_verifies_report_pages(monkeypatch, bu
             case "dy.account.gl.detail.report", "unlink":
                 deleted.append(args[0][0])
                 return True
+            case "dy.fin.account.balance.report", "create":
+                return 102
+            case "dy.fin.account.balance.report", "open_report":
+                return {"type": "ir.actions.dy.report", "context": {
+                    "lines": [{"account_id": 20}],
+                }}
+            case "dy.fin.account.balance.report", "unlink":
+                deleted.append(args[0][0])
+                return True
             case "dy.budget.account.detail.and.summary.report", "create":
                 return 202
             case "dy.budget.account.detail.and.summary.report", "open_report":
@@ -1487,6 +1496,15 @@ def test_gl045_uses_project_thresholds_and_verifies_report_pages(monkeypatch, bu
                     "lines": [{"account_move_id": 81}, {"account_move_id": 82}],
                 }}
             case "dy.budget.account.detail.and.summary.report", "unlink":
+                deleted.append(args[0][0])
+                return True
+            case "dy.fin.budget.account.balance.report", "create":
+                return 203
+            case "dy.fin.budget.account.balance.report", "open_report":
+                return {"type": "ir.actions.dy.report", "context": {
+                    "lines": [{"account_id": 30}],
+                }}
+            case "dy.fin.budget.account.balance.report", "unlink":
                 deleted.append(args[0][0])
                 return True
             case _:
@@ -1497,14 +1515,14 @@ def test_gl045_uses_project_thresholds_and_verifies_report_pages(monkeypatch, bu
             assert capability == "dy_fin_acc.general_and_detail_ledger"
             assert probe(execute), reason
 
-    ticks = iter((10.0, 10.25, 20.0, 20.5))
+    ticks = iter((10.0, 10.25, 15.0, 15.25, 20.0, 20.5, 25.0, 25.5))
     monkeypatch.setattr(ledger_script.time, "perf_counter", lambda: next(ticks))
     ledger_script.test_gl045_ledger_query_performance_and_pagination(
         SimpleNamespace(**case), FeatureGate(), lambda role, *, retry: (7, execute), observations.__setitem__,
     )
 
     assert observations == {item["id"]: True for item in case["assertions"]}
-    assert deleted == ([101, 202] if budget_enabled else [101])
+    assert deleted == ([101, 102, 202, 203] if budget_enabled else [101, 102])
 
 
 def test_gl045_skips_before_connecting_when_project_thresholds_are_missing(monkeypatch):

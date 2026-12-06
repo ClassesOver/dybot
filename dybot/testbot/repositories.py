@@ -650,9 +650,15 @@ class Repositories:
                     continue
                 source = {"trigger": "schedule", "interval_seconds": interval, "scheduled_for": slot}
                 request_id = f"ci-schedule:{workflow.id}:{slot}"
-                batch = self._dispatch(
-                    db, workflow.username, workflow, repo, request_id, source, repo.environment_id,
-                )
+                try:
+                    with db.begin_nested():
+                        batch = self._dispatch(
+                            db, workflow.username, workflow, repo, request_id, source, repo.environment_id,
+                        )
+                except (BatchConflict, ValueError, PermissionError) as exc:
+                    logger.warning("Skipping scheduled workflow %s slot %s: dispatch failed (%s)",
+                                   workflow.id, slot, exc)
+                    continue
                 if batch is not None:
                     workflow.last_scheduled_at = current
                     dispatched = True

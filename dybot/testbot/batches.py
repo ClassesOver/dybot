@@ -121,6 +121,7 @@ class Batch(Base):
 
 
 class TestWorkflow(Base):
+    __test__ = False
     __tablename__ = "test_workflows"
     __table_args__ = (UniqueConstraint("username", "request_id", name="uq_test_workflow_request"),)
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
@@ -171,6 +172,7 @@ class TestWorkflow(Base):
 
 
 class TestRepository(Base):
+    __test__ = False
     __tablename__ = "test_repositories"
     __table_args__ = (UniqueConstraint("environment_id", "slug", name="uq_test_repository_slug"),)
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
@@ -221,6 +223,7 @@ class BatchRun(Base):
 
 
 class TestRunEvent(Base):
+    __test__ = False
     __tablename__ = "test_run_events"
     __table_args__ = (
         UniqueConstraint("run_id", "sequence", name="uq_test_run_events_run_sequence"),

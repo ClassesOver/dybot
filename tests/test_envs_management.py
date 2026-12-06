@@ -211,8 +211,12 @@ def test_universal_dybot_plugin_uses_the_environment_token(tmp_path, monkeypatch
             assert initialized.json() == {"project": env}
             assert web.get(path).json() == initialized.json()
             assert web.post(path, headers=admin_headers).status_code == 200
+            started = rpc(token, servers["dybot-http"]["url"], "tools/call", {
+                "name": "dy_trace_start", "arguments": {"business_description": f"from-{env}"},
+            }).json()["result"]
+            trace_id = json.loads(started["content"][0]["text"])["trace_id"]
             result = rpc(token, servers["dybot-http"]["url"], "tools/call", {
-                "name": "dy_odoo_environment_info", "arguments": {"trace_id": f"from-{env}"},
+                "name": "dy_odoo_environment_info", "arguments": {"trace_id": trace_id},
             }).json()["result"]
             assert json.loads(result["content"][0]["text"])["environment"] == env
             for server, tool in (("wkf", "workflow_list"), ("testbot", "test_repository_list")):

@@ -73,4 +73,6 @@ def test_builtin_testbot_executes_and_archives_only_with_current_lease(tmp_path,
         raise AssertionError("Revoked account must not reach Odoo")
 
     assert run_test_once(store, probe=unexpected_probe)
-    assert store.get_run("alice", revoked)["result"]["result"] == "not_executed"
+    assert store.get_run("alice", revoked) is None
+    with Session(store.engine) as db:
+        assert db.get(Run, revoked).result["result"] == "not_executed"

@@ -27,4 +27,6 @@ CASE = {'id': 'GL-045',
                 {'id': 'financial_batch_export_matches_selected_source_rows', 'expected': True},
                 {'id': 'budget_ledger_query_when_enabled_meets_project_threshold', 'expected': True},
                 {'id': 'budget_ledger_pages_when_enabled_are_complete', 'expected': True},
-                {'id': 'budget_balance_query_when_enabled_meets_project_threshold', 'expected': True}]}
+                {'id': 'budget_balance_query_when_enabled_meets_project_threshold', 'expected': True},
+                {'id': 'budget_batch_export_when_enabled_meets_project_threshold', 'expected': True},
+                {'id': 'budget_batch_export_when_enabled_matches_source_rows', 'expected': True}]}

@@ -241,6 +241,8 @@ def test_gl045_ledger_query_performance_and_pagination(
     budget_within_threshold = True
     budget_pages_complete = True
     budget_balance_within_threshold = True
+    budget_export_within_threshold = True
+    budget_export_content_complete = True
     if budget_enabled:
         budget_feature = execute("ir.model.data", "search_count", [[
             ["module", "=", "dy_fin_gaap"], ["name", "=", "dy_fin_budget_account_detail_report_action"],
@@ -329,6 +331,102 @@ def test_gl045_ledger_query_performance_and_pagination(
                     and budget_balance_has_account
                     and budget_balance_seconds <= max_seconds
                 )
+
+                budget_export_model = "budget.books.printed.report"
+                budget_export_action = execute("ir.model.data", "search_count", [[
+                    ["module", "=", "dy_fin_gaap"], ["name", "=", "budget_books_printed_report_action"],
+                ]], {})
+                if not budget_export_action:
+                    pytest.skip("预算模块已启用，但预算账簿导出入口未启用")
+                budget_export_page = odoo_page(e2e_case.role)
+                budget_export_wizard_id = execute(budget_export_model, "create", [{
+                    "company_id": company_id,
+                    "period_from_id": budget_period_id,
+                    "period_to_id": budget_period_id,
+                    "account_from_id": budget_account_id,
+                    "account_to_id": budget_account_id,
+                    "print_type": "general_journals",
+                    "input_type": "excel",
+                    "include_unposted": False,
+                    "range_of_display": "journal_items_with_accrual_amount",
+                }], {})
+                budget_export_file_id = None
+                try:
+                    budget_export_started = time.perf_counter()
+                    budget_export_action_result = execute(
+                        budget_export_model, "open_report", [[budget_export_wizard_id]], {},
+                    )
+                    budget_export_url = budget_export_action_result.get("url", "") \
+                        if isinstance(budget_export_action_result, dict) else ""
+                    budget_export_query = parse_qs(urlsplit(budget_export_url).query)
+                    budget_export_file_id = int(budget_export_query["id"][0]) \
+                        if budget_export_query.get("id") else None
+                    budget_export_response = budget_export_page.request.get(
+                        f"{e2e_context.base_url}{budget_export_url}"
+                    ) if budget_export_file_id else None
+                    budget_export_body = (
+                        budget_export_response.body()
+                        if budget_export_response is not None and budget_export_response.ok else b""
+                    )
+                    budget_export_seconds = time.perf_counter() - budget_export_started
+                    budget_export_content_complete = False
+                    budget_source_lines = []
+                    if budget_export_body:
+                        budget_workbook = load_workbook(
+                            BytesIO(budget_export_body), data_only=True, read_only=True,
+                        )
+                        budget_sheet = budget_workbook["预算科目明细账"]
+                        budget_rows = list(budget_sheet.iter_rows(values_only=True))
+                        budget_header_index = next((index for index, row in enumerate(budget_rows)
+                                                     if len(row) >= 7 and row[0] == "期间"
+                                                     and row[3] == "凭证编号" and row[5] == "借方"
+                                                     and row[6] == "贷方"), None)
+                        budget_exported_entries = []
+                        if budget_header_index is not None:
+                            for row in budget_rows[budget_header_index + 2:]:
+                                if len(row) < 7 or (row[0] is None and row[3] is None and row[4] is None):
+                                    continue
+                                if row[4] in {"期初余额", "调整期初余额", "本期合计", "本月合计", "本年累计"}:
+                                    continue
+                                budget_exported_entries.append((
+                                    str(row[0]), str(row[1]).zfill(2), str(row[2]).zfill(2), str(row[4]),
+                                    Decimal(str(row[5] or 0).replace(",", "")).quantize(Decimal("0.01")),
+                                    Decimal(str(row[6] or 0).replace(",", "")).quantize(Decimal("0.01")),
+                                ))
+                        budget_source_lines = execute("budget.account.move.line", "search_read", [
+                            budget_line_domain,
+                        ], {"fields": ["date", "name", "debit", "credit"], "order": "date, id"})
+                        budget_source_entries = Counter(
+                            (line["date"][:4], line["date"][5:7], line["date"][8:10],
+                             str(line["name"]) if line["name"] else "None",
+                             Decimal(str(line["debit"] or 0)).quantize(Decimal("0.01")),
+                             Decimal(str(line["credit"] or 0)).quantize(Decimal("0.01")))
+                            for line in budget_source_lines
+                        )
+                        budget_export_content_complete = (
+                            budget_sheet.title == "预算科目明细账"
+                            and Counter(budget_exported_entries) == budget_source_entries
+                        )
+                        budget_workbook.close()
+                    budget_export_within_threshold = (
+                        isinstance(budget_export_action_result, dict)
+                        and budget_export_action_result.get("type") == "ir.actions.act_url"
+                        and budget_export_action_result.get("target") == "new"
+                        and budget_export_query.get("model") == [budget_export_model]
+                        and budget_export_query.get("field") == ["file"]
+                        and budget_export_file_id is not None
+                        and budget_export_response is not None
+                        and budget_export_response.ok
+                        and len(budget_export_body) > 0
+                        and len(budget_source_lines) >= min_rows
+                        and budget_export_seconds <= max_seconds
+                    )
+                finally:
+                    if budget_export_file_id is not None:
+                        assert execute(budget_export_model, "unlink", [[budget_export_file_id]], {}), \
+                            "GL-045 预算账簿临时导出文件未清理"
+                    assert execute(budget_export_model, "unlink", [[budget_export_wizard_id]], {}), \
+                        "GL-045 预算账簿临时导出向导未清理"
             else:
                 pytest.skip("预算模块已启用，但当前期间没有达到项目最小行数的预算科目样本")
         else:
@@ -337,9 +435,13 @@ def test_gl045_ledger_query_performance_and_pagination(
     record_assertion("budget_ledger_query_when_enabled_meets_project_threshold", budget_within_threshold)
     record_assertion("budget_ledger_pages_when_enabled_are_complete", budget_pages_complete)
     record_assertion("budget_balance_query_when_enabled_meets_project_threshold", budget_balance_within_threshold)
+    record_assertion("budget_batch_export_when_enabled_meets_project_threshold", budget_export_within_threshold)
+    record_assertion("budget_batch_export_when_enabled_matches_source_rows", budget_export_content_complete)
     assert budget_within_threshold, "预算明细账未在项目响应时限内返回完整结果"
     assert budget_pages_complete, "预算明细账分页或穿透结果存在遗漏或重复"
     assert budget_balance_within_threshold, "预算科目余额表未在项目响应时限内返回所选科目结果"
+    assert budget_export_within_threshold, "预算账簿批量导出未在项目响应时限内生成完整文件"
+    assert budget_export_content_complete, "预算账簿批量导出明细与来源预算凭证行不一致"
 
 
 @pytest.mark.case("GL-036-C")

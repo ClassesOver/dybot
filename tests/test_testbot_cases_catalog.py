@@ -1446,6 +1446,16 @@ def test_gl045_uses_project_thresholds_and_verifies_report_pages(monkeypatch, bu
     export_buffer = BytesIO()
     workbook.save(export_buffer)
     export_content = export_buffer.getvalue()
+    budget_workbook = Workbook()
+    budget_sheet = budget_workbook.active
+    budget_sheet.title = "预算科目明细账"
+    budget_sheet.append(["期间", None, None, "凭证编号", "摘要", "借方", "贷方", "方向", "余额"])
+    budget_sheet.append(["年", "月", "日", None, None, None, None])
+    budget_sheet.append(["2026", "1", "3", "BP001", "预算借方", 7, 0, "借", 7])
+    budget_sheet.append(["2026", "1", "4", "BP002", "预算贷方", 0, 7, "平", 0])
+    budget_export_buffer = BytesIO()
+    budget_workbook.save(budget_export_buffer)
+    budget_export_content = budget_export_buffer.getvalue()
     for name, value in {
         "DYBOT_GL045_MIN_ROWS": "2",
         "DYBOT_GL045_MAX_SECONDS": "1.0",
@@ -1457,6 +1467,8 @@ def test_gl045_uses_project_thresholds_and_verifies_report_pages(monkeypatch, bu
         match model, method:
             case "ir.model.data", "search_count":
                 if "dy_fin_budget_account_detail_report_action" in str(args):
+                    return int(budget_enabled)
+                if "budget_books_printed_report_action" in str(args):
                     return int(budget_enabled)
                 return 2
             case "ir.module.module", "search_count":
@@ -1486,6 +1498,11 @@ def test_gl045_uses_project_thresholds_and_verifies_report_pages(monkeypatch, bu
                 if options.get("offset") == 1:
                     return [82]
                 return [81, 82]
+            case "budget.account.move.line", "search_read":
+                return [
+                    {"date": "2026-01-03", "name": "预算借方", "debit": 7, "credit": 0},
+                    {"date": "2026-01-04", "name": "预算贷方", "debit": 0, "credit": 7},
+                ]
             case "dy.account.gl.detail.report", "create":
                 return 101
             case "dy.account.gl.detail.report", "open_report":
@@ -1530,6 +1547,14 @@ def test_gl045_uses_project_thresholds_and_verifies_report_pages(monkeypatch, bu
             case "dy.fin.budget.account.balance.report", "unlink":
                 deleted.append(args[0][0])
                 return True
+            case "budget.books.printed.report", "create":
+                return 204
+            case "budget.books.printed.report", "open_report":
+                return {"type": "ir.actions.act_url", "target": "new",
+                        "url": "/web/content?model=budget.books.printed.report&id=305&field=file&download=true"}
+            case "budget.books.printed.report", "unlink":
+                deleted.append(args[0][0])
+                return True
             case _:
                 pytest.fail(f"GL-045 模拟用例不应执行：{model}.{method}")
 
@@ -1541,20 +1566,26 @@ def test_gl045_uses_project_thresholds_and_verifies_report_pages(monkeypatch, bu
     class FakeResponse:
         ok = True
 
+        def __init__(self, content):
+            self.content = content
+
         def body(self):
-            return export_content
+            return self.content
 
     class FakeRequest:
         def get(self, url):
+            if "model=budget.books.printed.report" in url:
+                assert url == "https://odoo.example/web/content?model=budget.books.printed.report&id=305&field=file&download=true"
+                return FakeResponse(budget_export_content)
             assert url == "https://odoo.example/web/content?model=books.printed.report&id=302&field=file&download=true"
-            return FakeResponse()
+            return FakeResponse(export_content)
 
     def open_page(role):
         assert role is None
         return SimpleNamespace(request=FakeRequest())
 
     ticks = iter((10.0, 10.25, 15.0, 15.25, 18.0, 18.25,
-                  20.0, 20.5, 25.0, 25.5))
+                  20.0, 20.5, 25.0, 25.5, 30.0, 30.5))
     monkeypatch.setattr(ledger_script.time, "perf_counter", lambda: next(ticks))
     ledger_script.test_gl045_ledger_query_performance_and_pagination(
         SimpleNamespace(**case), FeatureGate(), lambda role, *, retry: (7, execute), open_page,
@@ -1562,7 +1593,8 @@ def test_gl045_uses_project_thresholds_and_verifies_report_pages(monkeypatch, bu
     )
 
     assert observations == {item["id"]: True for item in case["assertions"]}
-    assert deleted == ([101, 102, 302, 301, 202, 203] if budget_enabled else [101, 102, 302, 301])
+    assert deleted == ([101, 102, 302, 301, 202, 203, 305, 204]
+                       if budget_enabled else [101, 102, 302, 301])
 
 
 def test_gl045_skips_before_connecting_when_project_thresholds_are_missing(monkeypatch):

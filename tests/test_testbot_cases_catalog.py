@@ -1,6 +1,9 @@
 import ast
 import base64
+import io
 import os
+import re
+import tokenize
 from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
@@ -47,6 +50,10 @@ def _case_markers(tree):
     return case_ids
 
 
+def _contains_chinese(text):
+    return re.search(r"[\u4e00-\u9fff]", text) is not None
+
+
 def test_numbered_cases_are_bound_to_standalone_scripts():
     assert set(MODULES) == {"dy_fin_acc", "dy_fin_gaap", "dy_fin_mdm"}
     all_case_ids = []
@@ -68,6 +75,15 @@ def test_numbered_cases_are_bound_to_standalone_scripts():
             for case_id in script["case_ids"]:
                 for assertion in cases_by_id[case_id].get("assertions", []):
                     assert assertion["id"] in source
+            # 标准脚本的注释和文档字符串统一使用中文，保持用例说明可直接供业务人员复核。
+            for token in tokenize.generate_tokens(io.StringIO(source).readline):
+                if token.type == tokenize.COMMENT:
+                    assert _contains_chinese(token.string)
+            for node in ast.walk(tree):
+                if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                    docstring = ast.get_docstring(node)
+                    if docstring:
+                        assert _contains_chinese(docstring)
             assert len(bound_cases) == len(set(bound_cases))
             assert len(bound_cases) <= 10
             assert not any(isinstance(node, ast.ImportFrom) and node.level for node in ast.walk(tree))

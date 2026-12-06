@@ -15,7 +15,7 @@ import re
 import pytest
 from mcp import ClientSession
 from mcp.client.stdio import stdio_client
-from mcp.shared.exceptions import MCPError
+from mcp.shared.exceptions import McpError as MCPError
 
 from test_inspection_skill_e2e import _parameters, _report
 from dybot.superpowers.engine.qa_templates import load_template

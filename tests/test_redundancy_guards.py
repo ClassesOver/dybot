@@ -90,3 +90,8 @@ def test_all_superpowers_tool_schemas_use_canonical_trace_id_pattern():
             assert trace_prop.get("pattern") == TRACE_ID_PATTERN.pattern, f"{name} trace_id pattern mismatch"
             checked += 1
     assert checked > 20
+
+
+def test_conftest_migrated_store_fixture_works(migrated_store):
+    migrated_store.add_user("conftest_smoke_user", "password123456")
+    assert migrated_store.authenticate("conftest_smoke_user", "password123456") is True

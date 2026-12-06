@@ -35,7 +35,7 @@ def test_plugin_directory_does_not_trust_stale_pwd(tmp_path, monkeypatch):
 def test_shipped_launcher_discovers_tools_before_workspace_binding(tmp_path, root_kind):
     from mcp import ClientSession, StdioServerParameters, types
     from mcp.client.stdio import stdio_client
-    from mcp.shared.exceptions import MCPError
+    from mcp.shared.exceptions import McpError as MCPError
 
     config = json.loads((PLUGIN / '.mcp.json').read_text(encoding='utf-8'))['mcpServers']['dybot-memory']
     workspace = tmp_path / '项目 with spaces'

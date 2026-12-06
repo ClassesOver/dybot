@@ -125,7 +125,7 @@ def execute(workspace, client_factory, args):
     journal = _journal(workspace, 'imports-' + args['idempotency_key'])
     with record_lock(journal):
         if journal.exists():
-            prior = json.loads(journal.read_text())
+            prior = json.loads(journal.read_text(encoding='utf-8'))
             if prior.get('contract_version') != CONTRACT_VERSION or prior.get('digest') != fingerprint:
                 raise OdooConfigurationError('导入幂等键已用于不同批次内容')
             return {'status': 'already_attempted', 'execution_status': prior['execution_status'],

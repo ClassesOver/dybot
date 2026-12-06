@@ -125,7 +125,7 @@ def module_operation(workspace, operation, args, client_factory):
     journal = _journal(workspace, 'modules-' + args['idempotency_key'])
     with record_lock(journal):
         if journal.exists():
-            prior = json.loads(journal.read_text())
+            prior = json.loads(journal.read_text(encoding='utf-8'))
             if (prior.get('request_digest', prior['digest']) != fingerprint
                     or prior['digest'] != args.get('confirmation_digest')):
                 raise OdooConfigurationError('幂等键已用于其他操作')

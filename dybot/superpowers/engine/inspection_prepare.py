@@ -17,12 +17,13 @@ def _attachment_guidance(module, state):
         for name, page in _business_pages(book, load_template(module)).items():
             # 指引沿用原模板；当前正式答卷额外绑定的附件保留真实列定义。
             instructions = ([row for row in source[name].iter_rows(min_row=page['header_row'] + 1)
-                             if row[0].value == '填写指引'] if name in source else [])
+                             if row and row[0].value == '填写指引'] if name in source else [])
             result.append(dict(sheet=name, business_kind=page['business_kind'],
                 collection_required=page['business_kind'] != 'material',
                 question_ids=page['question_ids'], columns=[dict(column, instructions=[
                 row[column['column'] - 1].value for row in instructions
-                if row[column['column'] - 1].value is not None]) for column in page['columns']]))
+                if 0 <= column['column'] - 1 < len(row) and row[column['column'] - 1].value is not None])
+                for column in page['columns']]))
         return result
     finally:
         if book is not source:

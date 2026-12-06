@@ -89,28 +89,34 @@ def odoo_client(workspace):
     return cached[2]
 
 
+RPC_CATEGORY_CODES = {
+    '权限拒绝': 'permission_denied', '认证拒绝': 'authentication_denied',
+    '业务校验失败': 'business_validation', '业务操作被拒绝': 'operation_rejected',
+    '记录不存在或不可访问': 'record_unavailable', '服务端错误': 'server_error',
+    '请求超时': 'timeout', '连接失败': 'connection_failed',
+}
+
+
+def rpc_error_fields(exc: Exception) -> dict:
+    failure = {'error_type': type(exc).__name__}
+    if isinstance(exc, OdooRPCError) and exc.diagnostic:
+        mapped_category = RPC_CATEGORY_CODES.get(exc.diagnostic.get('category'))
+        if mapped_category is not None:
+            failure['category'] = mapped_category
+        if exc.diagnostic.get('request_id') is not None:
+            failure['request_id'] = exc.diagnostic['request_id']
+    elif isinstance(exc, ToolRequestError):
+        failure['error_code'] = exc.code
+    return failure
+
+
 @contextmanager
 def trace_odoo_query(store, trace_id, metadata):
     append_trace(store, trace_id, dict(metadata, event='odoo.query', status='running'))
     try:
         yield
     except Exception as exc:
-        failure = {'error_type': type(exc).__name__}
-        if isinstance(exc, OdooRPCError) and exc.diagnostic:
-            category_codes = {
-                '权限拒绝': 'permission_denied', '认证拒绝': 'authentication_denied',
-                '业务校验失败': 'business_validation', '业务操作被拒绝': 'operation_rejected',
-                '记录不存在或不可访问': 'record_unavailable', '服务端错误': 'server_error',
-                '请求超时': 'timeout', '连接失败': 'connection_failed',
-            }
-            mapped_category = category_codes.get(exc.diagnostic.get('category'))
-            if mapped_category is not None:
-                failure['category'] = mapped_category
-            if exc.diagnostic.get('request_id') is not None:
-                failure['request_id'] = exc.diagnostic['request_id']
-        elif isinstance(exc, ToolRequestError):
-            failure['error_code'] = exc.code
-        append_trace(store, trace_id, dict(metadata, event='odoo.error', status='error', **failure))
+        append_trace(store, trace_id, dict(metadata, event='odoo.error', status='error', **rpc_error_fields(exc)))
         raise
 
 

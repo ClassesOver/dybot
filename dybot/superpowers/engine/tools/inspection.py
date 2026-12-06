@@ -1,7 +1,6 @@
 """巡检工具：准备、校验、保存、读取与 PDF 导出。"""
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from ..inspection import validate_inspection

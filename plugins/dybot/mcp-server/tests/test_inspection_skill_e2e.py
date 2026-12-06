@@ -13,7 +13,7 @@ from threading import Thread
 import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
-from mcp.shared.exceptions import MCPError
+from mcp.shared.exceptions import McpError as MCPError
 
 PLUGIN = Path(__file__).parents[2]
 sys.path.insert(0, str(PLUGIN / "mcp-server/src"))

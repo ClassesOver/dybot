@@ -20,7 +20,10 @@ from dybot.superpowers.engine.zoekt_service import ZoektService
 PLUGIN = Path(__file__).resolve().parents[2]
 AUDIT = PLUGIN.parents[1] / 'docs/research-sources/zoekt/hrp-20261030-excluded'
 SOURCE = Path(os.environ.get('DY_HRP_SOURCE_ROOT', '/home/junge/pros/dypowers/data'))
-MANIFESTS = sorted(path for path in json.loads((AUDIT / 'content-sha256.json').read_text())
+_CONTENT_SHA256 = AUDIT / 'content-sha256.json'
+if not _CONTENT_SHA256.is_file():
+    pytest.skip('缺少外部源码审计清单 content-sha256.json', allow_module_level=True)
+MANIFESTS = sorted(path for path in json.loads(_CONTENT_SHA256.read_text())
                    if path.endswith('/__manifest__.py'))
 REPOSITORIES = sorted({path.split('/')[0] for path in MANIFESTS})
 SUMMARY_MODULES = sorted(name for name, info in knowledge.MODULES.items() if 'source_repo' in info)

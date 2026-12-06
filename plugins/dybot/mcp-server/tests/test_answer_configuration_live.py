@@ -28,7 +28,7 @@ def answer_binding(context):
 def test_confirmed_answer_drives_configuration_lifecycle(tmp_path, module, qid, model, app):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
-    from mcp.shared.exceptions import MCPError
+    from mcp.shared.exceptions import McpError as MCPError
 
     env = _isolated_environment(tmp_path)
     env['DY_ODOO_CONFIG_WRITE_ENABLED'] = '1'

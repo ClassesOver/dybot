@@ -72,7 +72,7 @@ def test_all_50_mcp_tools_over_real_stdio_and_isolated_odoo(tmp_path):
     """真实读取、真实本地生命周期、明确预览/禁用/外部阻塞分别登记。"""
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
-    from mcp.shared.exceptions import MCPError
+    from mcp.shared.exceptions import McpError as MCPError
 
     env = _isolated_environment(tmp_path)
     workspace = tmp_path / 'workspace'

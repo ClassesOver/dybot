@@ -13,6 +13,7 @@ from starlette.responses import FileResponse
 from starlette.staticfiles import StaticFiles
 
 from dybot.artifacts import ArtifactService
+from dybot.net import parse_bearer_token
 from dybot.tools.catalog import Catalog
 from dybot.tools.mcp_collection import CollectionRequest, MCPCollections
 from dybot.project_data.project_memory import ProjectMemory
@@ -108,8 +109,8 @@ def create_app(store=None, *, function_calling: FunctionCallingService | None = 
         if "authorization" not in request.headers:
             credential = web_user(request)
             return web_write(request, credential) if write else credential
-        scheme, _, token = request.headers["authorization"].partition(" ")
-        credential = store.identify(token, "mcp") if scheme.lower() == "bearer" else None
+        token = parse_bearer_token(request.headers)
+        credential = store.identify(token, "mcp") if token else None
         if credential is None:
             raise HTTPException(401, "Bearer token required", headers={"WWW-Authenticate": "Bearer"})
         return credential

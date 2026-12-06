@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from dybot.net import is_allowed_private_http_ip, is_non_routable_blocked_ip, unwrap_ip
+from dybot.net import is_allowed_private_http_ip, is_non_routable_blocked_ip, parse_bearer_token, unwrap_ip
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -61,3 +61,32 @@ def test_mirrored_dybot_memory_modules_stay_in_sync(filename):
     assert engine_file.read_bytes() == plugin_file.read_bytes(), (
         f"Mirrored file {filename} drifted between superpowers/engine and plugins/dybot/mcp-server"
     )
+
+
+@pytest.mark.parametrize(
+    "headers,expected",
+    [
+        ({"authorization": "Bearer secret-token"}, "secret-token"),
+        ({"authorization": "bearer tok_123"}, "tok_123"),
+        ({"authorization": "BEARER abc"}, "abc"),
+        ({"authorization": "Bearer "}, None),
+        ({"authorization": "Basic abc"}, None),
+        ({"authorization": ""}, None),
+        ({}, None),
+    ],
+)
+def test_parse_bearer_token(headers, expected):
+    assert parse_bearer_token(headers) == expected
+
+
+def test_all_superpowers_tool_schemas_use_canonical_trace_id_pattern():
+    from dybot.superpowers.engine.tools import TOOL_SCHEMAS
+    from dybot.superpowers.engine.trace import TRACE_ID_PATTERN
+
+    checked = 0
+    for name, schema in TOOL_SCHEMAS.items():
+        trace_prop = schema.get("properties", {}).get("trace_id")
+        if trace_prop is not None:
+            assert trace_prop.get("pattern") == TRACE_ID_PATTERN.pattern, f"{name} trace_id pattern mismatch"
+            checked += 1
+    assert checked > 20

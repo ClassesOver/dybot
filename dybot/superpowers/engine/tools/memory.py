@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .. import basic_memory
 from ..memory import MEMORY_FILES, WRITABLE_MEMORY_FILES, WorkspaceMemory
-from ..trace import TRACE_CODE_PATTERN, TraceStore
+from ..trace import TRACE_ID_PATTERN, TRACE_CODE_PATTERN, TraceStore
 from .runtime import ToolRequestError, append_trace, invalid_arguments
 
 
@@ -102,21 +102,21 @@ TOOLS = {
         '追加经过字段过滤和脱敏的插件运行追踪事件。',
         {'type': 'object',
          'required': ['trace_id', 'event'],
-         'properties': {'trace_id': {'type': 'string', 'pattern': '^[A-Za-z0-9_-]{1,128}$'}, 'event': {'type': 'object'}}},
+         'properties': {'trace_id': {'type': 'string', 'pattern': TRACE_ID_PATTERN.pattern}, 'event': {'type': 'object'}}},
         _handle_trace_event,
     ),
     'dy_trace_read': (
         '读取当前工作区关联的运行追踪事件。',
         {'type': 'object',
          'required': ['trace_id'],
-         'properties': {'trace_id': {'type': 'string', 'pattern': '^[A-Za-z0-9_-]{1,128}$'}}},
+         'properties': {'trace_id': {'type': 'string', 'pattern': TRACE_ID_PATTERN.pattern}}},
         _handle_trace_read,
     ),
     'dy_memory_read': (
         '读取当前工作区允许的项目调研文件。',
         {'type': 'object',
          'required': ['trace_id', 'name'],
-         'properties': {'trace_id': {'type': 'string', 'pattern': '^[A-Za-z0-9_-]{1,128}$'},
+         'properties': {'trace_id': {'type': 'string', 'pattern': TRACE_ID_PATTERN.pattern},
                         'name': {'type': 'string',
                                  'enum': list(MEMORY_FILES)}}},
         _handle_memory_read,
@@ -125,14 +125,14 @@ TOOLS = {
         '使用 Basic Memory 索引搜索当前工作区记忆；服务不可用时回退本地 Markdown。',
         {'type': 'object',
          'required': ['trace_id', 'query'],
-         'properties': {'trace_id': {'type': 'string', 'pattern': '^[A-Za-z0-9_-]{1,128}$'}, 'query': {'type': 'string'}}},
+         'properties': {'trace_id': {'type': 'string', 'pattern': TRACE_ID_PATTERN.pattern}, 'query': {'type': 'string'}}},
         _handle_memory_search,
     ),
     'dy_memory_write': (
         '用户确认后更新工作区记忆；修改已有文件必须提供最近读取的 expected_content，冲突时重新合并。',
         {'type': 'object',
          'required': ['trace_id', 'name', 'content', 'confirmed'],
-         'properties': {'trace_id': {'type': 'string', 'pattern': '^[A-Za-z0-9_-]{1,128}$'},
+         'properties': {'trace_id': {'type': 'string', 'pattern': TRACE_ID_PATTERN.pattern},
                         'name': {'type': 'string',
                                  'enum': sorted(WRITABLE_MEMORY_FILES)},
                         'content': {'type': 'string'},

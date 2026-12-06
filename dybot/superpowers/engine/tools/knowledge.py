@@ -7,7 +7,7 @@ import json
 from .. import knowledge as knowledge_lib
 from ..qa_basis import answer_items
 from ..qa_store import read_qa
-from ..trace import TraceStore
+from ..trace import TRACE_ID_PATTERN, TraceStore
 from .runtime import ToolRequestError, invalid_arguments
 
 
@@ -152,7 +152,7 @@ TOOLS = {
         '读取本地 HRP/Odoo 模块知识。',
         {'type': 'object',
          'required': ['trace_id', 'module'],
-         'properties': {'trace_id': {'type': 'string', 'pattern': '^[A-Za-z0-9_-]{1,128}$'}, 'module': {'type': 'string'}}},
+         'properties': {'trace_id': {'type': 'string', 'pattern': TRACE_ID_PATTERN.pattern}, 'module': {'type': 'string'}}},
         _handle_knowledge_module_info,
     ),
     'dy_knowledge_search': (
@@ -160,7 +160,7 @@ TOOLS = {
         '检索本地HRP源码及人工业务摘要，为巡检和配置核验提供可追溯的源码证据入口。默认 hybrid，结合预构建向量索引与 embedding 服务；可显式指定 retrieval_mode=lexical。context 可传题目标题或业务上下文，config_path 可传模板配置路径；两者仅用于扩大检索上下文，不代表线上已安装或配置正确。配置 DY_HRP_SOURCE_ROOT 时，索引结果不足会追加只读实时源码扫描，并以 source_mode=live_scan、SHA-256 和 live 引用标记；未配置时不扫描任意目录。semantic.status/index_coverage 说明语义执行及索引覆盖，失败明确降级；混合检索不返回全库相关总数。related_sources 沿实际片段的静态模型和方法线索最多追踪两跳，每层最多24次查询（模型/继承最多16次，方法最多8次），两层总量最多48次；第一跳最多6条，第二跳按问题词面筛选最多2条。relation_kind区分模型定义与继承扩展，relation_query_terms/relation_score显示匹配依据，relation_depth/reference_chain表示来源链。snippet_sections为带真实行号的独立连续源码段，不得拼成连续代码。inspection_hints仅提供已展示AST证据中的模型、字段、方法及只读工具建议，不自动访问Odoo。related_sources_truncated表示达到预算或深度边界。补充证据不参与主排名，不证明线上安装、配置正确或执行顺序。按reference完整回读核对源码，再结合Odoo只读工具核验实际配置；不支持模型/字段语义过滤。',
         {'type': 'object', 'additionalProperties': False,
          'required': ['trace_id'],
-         'properties': {'trace_id': {'type': 'string', 'pattern': '^[A-Za-z0-9_-]{1,128}$'}, 'query': {'type': 'string', 'minLength': 1, 'maxLength': 1024},
+         'properties': {'trace_id': {'type': 'string', 'pattern': TRACE_ID_PATTERN.pattern}, 'query': {'type': 'string', 'minLength': 1, 'maxLength': 1024},
                         'qa_module': {'type': 'string', 'enum': ['expense', 'general-ledger']},
                         'scope_id': {'type': 'string', 'minLength': 1},
                         'question_id': {'type': 'string', 'minLength': 1},
@@ -176,7 +176,7 @@ TOOLS = {
         '按 Knowledge 返回的 reference 分段读取规则或代码；不接受文件路径。',
         {'type': 'object', 'additionalProperties': False,
          'required': ['trace_id', 'reference'],
-         'properties': {'trace_id': {'type': 'string', 'pattern': '^[A-Za-z0-9_-]{1,128}$'},
+         'properties': {'trace_id': {'type': 'string', 'pattern': TRACE_ID_PATTERN.pattern},
                         'reference': {'type': 'string', 'minLength': 1, 'maxLength': 2048},
                         'offset': {'type': 'integer', 'minimum': 0},
                         'limit': {'type': 'integer', 'minimum': 1, 'maximum': 16000}}},

@@ -13,6 +13,7 @@ from .configuration_fields import (CONTRACT_VERSION, FieldValidator, MAX_RECORDS
 from .configuration_verification import Verifier, prepare, validate_shape
 from .qa_basis import READY, configured_environment_info, confirmed_answer
 from .storage import atomic_write, record_lock
+from .trace import TRACE_ID_PATTERN
 
 
 # schema 自递归描述完整目标树；深度、总量及字段元数据仍由执行器统一校验。
@@ -34,7 +35,7 @@ _VERIFICATION_DEFS = {
 
 
 _PROPERTIES = {
-    'trace_id': {'type': 'string', 'pattern': '^[A-Za-z0-9_-]{1,128}$'},
+    'trace_id': {'type': 'string', 'pattern': TRACE_ID_PATTERN.pattern},
     'environment': {'type': 'object', 'additionalProperties': False, 'required': ['url', 'database'],
                     'properties': {'url': {'type': 'string', 'minLength': 1}, 'database': {'type': 'string', 'minLength': 1}}},
     'model': {'type': 'string', 'maxLength': 128, 'pattern': r'^[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)*$'},

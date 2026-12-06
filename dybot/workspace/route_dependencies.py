@@ -2,9 +2,11 @@
 
 from fastapi import HTTPException, Request
 
+from dybot.net import parse_bearer_token
+
 
 def backup_token(request: Request):
-    scheme, _, token = request.headers.get("authorization", "").partition(" ")
-    if scheme.lower() != "bearer" or not token:
+    token = parse_bearer_token(request.headers)
+    if token is None:
         raise HTTPException(401, "Runner bearer token required")
     return token

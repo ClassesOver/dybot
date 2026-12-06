@@ -7,7 +7,7 @@ from pathlib import Path
 from ..memory import MEMORY_FILES
 from ..qa_store import read_qa
 from ..qa_templates import template_modules
-from ..trace import TraceStore
+from ..trace import TRACE_ID_PATTERN, TraceStore
 from .runtime import ToolRequestError, append_trace
 
 SESSION_SOURCES = {"startup", "resume", "clear", "compact", "fork"}
@@ -59,7 +59,7 @@ TOOLS = {
         '初始化或恢复当前工作区会话并返回项目调研索引；需要时使用记忆工具读取完整内容。',
         {'type': 'object', 'additionalProperties': False,
          'required': ['trace_id', 'source'],
-         'properties': {'trace_id': {'type': 'string', 'pattern': '^[A-Za-z0-9_-]{1,128}$'},
+         'properties': {'trace_id': {'type': 'string', 'pattern': TRACE_ID_PATTERN.pattern},
                         'source': {'type': 'string', 'enum': ['clear', 'compact', 'fork', 'resume', 'startup']}}},
         _handle_session_initialize,
     ),

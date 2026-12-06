@@ -28,3 +28,9 @@ def is_allowed_private_http_ip(host: str) -> bool:
     except ValueError:
         return False
     return addr.is_private and not is_non_routable_blocked_ip(addr)
+
+
+def parse_bearer_token(headers) -> str | None:
+    """Extract the non-empty Bearer token from an HTTP Authorization header."""
+    scheme, _, token = headers.get("authorization", "").partition(" ")
+    return token if scheme.lower() == "bearer" and token else None

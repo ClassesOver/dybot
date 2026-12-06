@@ -1,7 +1,9 @@
 """Odoo 能力的工具合同；技术实现按职责拆分。"""
 from .qa_templates import template_modules
 
-TRACE = {'type': 'string', 'pattern': '^[A-Za-z0-9_-]{1,128}$'}
+from .trace import TRACE_ID_PATTERN
+
+TRACE = {'type': 'string', 'pattern': TRACE_ID_PATTERN.pattern}
 TEXT = {'type': 'string', 'minLength': 1, 'maxLength': 2000}
 MODEL = {'type': 'string', 'pattern': '^[a-z][a-z0-9_.]{0,127}$'}
 PAGE = {'offset': {'type': 'integer', 'minimum': 0}, 'limit': {'type': 'integer', 'minimum': 1, 'maximum': 100}}

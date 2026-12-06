@@ -16,7 +16,7 @@ from openpyxl import Workbook
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from playwright.sync_api import sync_playwright
+sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
 
 from dybot.api import create_app
 from dybot.runtime.runner import OdooRPCError

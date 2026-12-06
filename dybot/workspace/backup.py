@@ -142,6 +142,8 @@ class WorkspaceBackups:
             return {"added": added, "latest": latest, "acknowledged": runner.acknowledged}
 
     def backfill(self, scope_id):
+        if not isinstance(scope_id, str) or "\x00" in scope_id:
+            raise ValueError("Unknown data scope")
         from dybot.project_data.project_memory import MemoryRevision
         from dybot.project_data.research_answers import (
             AnswerRevision, DataScope, ResearchAnswers, ScopeArtifact, lock_data_scope,
@@ -203,6 +205,8 @@ class WorkspaceBackups:
             return added
 
     def register(self, scope_id, runner_id, token):
+        if not isinstance(scope_id, str) or "\x00" in scope_id:
+            raise ValueError("Unknown data scope")
         from dybot.project_data.research_answers import DataScope, lock_data_scope
         from dybot.project_data.research_templates import keys
 
@@ -225,6 +229,8 @@ class WorkspaceBackups:
                 runner.enabled = True
 
     def revoke(self, scope_id, runner_id):
+        if not isinstance(scope_id, str) or not isinstance(runner_id, str) or "\x00" in scope_id or "\x00" in runner_id:
+            return False
         with Session(self.engine) as db, db.begin():
             return db.scalar(update(BackupRunner).where(
                 BackupRunner.scope_id == scope_id, BackupRunner.runner_id == runner_id,

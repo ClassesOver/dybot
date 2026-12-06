@@ -134,10 +134,14 @@ class Store:
         self.engine = create_engine(url, pool_pre_ping=True)
 
     def add_user(self, username, password):
+        if not isinstance(username, str) or not username or "\x00" in username:
+            raise ValueError("Invalid username")
         with Session(self.engine) as db, db.begin():
             db.add(User(username=username, password_hash=PASSWORDS.hash(password)))
 
     def disable_user(self, username):
+        if not isinstance(username, str) or "\x00" in username:
+            return False
         with Session(self.engine) as db, db.begin():
             updated = db.execute(update(User).where(User.username == username).values(active=False))
             db.execute(delete(Credential).where(Credential.username == username))
@@ -167,6 +171,12 @@ class Store:
             return bool(user and user.active)
 
     def issue(self, username, kind, *, environment_id=None, lifetime=None):
+        if (
+            not isinstance(username, str) or "\x00" in username
+            or not isinstance(kind, str) or "\x00" in kind
+            or (environment_id is not None and (not isinstance(environment_id, str) or "\x00" in environment_id))
+        ):
+            raise ValueError("Invalid token issuance parameters")
         secret = secrets.token_urlsafe(32)
         csrf = secrets.token_urlsafe(32) if kind == "web" else None
         if kind == "web":
@@ -244,6 +254,11 @@ class Store:
                                login=login, password_ref=password_ref))
 
     def grant_environment(self, username, environment_id):
+        if (
+            not isinstance(username, str) or "\x00" in username
+            or not isinstance(environment_id, str) or "\x00" in environment_id
+        ):
+            raise ValueError("Invalid username or environment_id")
         with Session(self.engine) as db, db.begin():
             db.add(EnvironmentGrant(username=username, environment_id=environment_id))
 

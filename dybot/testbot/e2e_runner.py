@@ -47,6 +47,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 import json
 import os
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from threading import Lock
@@ -364,18 +365,27 @@ def odoo_rpc(request):
     trace = _trace_pair()
     with ExitStack() as stack:
         stack_lock = Lock()
+        def _enter_locked(manager):
+            value = manager.__enter__()
+            try:
+                with stack_lock:
+                    stack.callback(manager.__exit__, None, None, None)
+            except BaseException:
+                manager.__exit__(*sys.exc_info())
+                raise
+            return value
+
         def connect(role: str | None = None, *, retry: bool = True):
             if role is not None:
                 role_name, login, password_ref, company_id = _resolve_role(request.node, role, require_company=False)
                 password = os.environ.get(password_ref)
                 if not password:
                     raise CheckError("missing_role_credentials")
-                # pytest worker线程各自创建连接；锁仅保护共享 ExitStack 的登记过程。
-                with stack_lock:
-                    uid, execute = stack.enter_context(
-                        open_odoo_rpc(env, login=login, password=password, retry=retry,
-                                      observe=_append_rpc, trace=trace)
-                    )
+                # 网络认证在锁外并发执行；锁仅保护共享 ExitStack 的清理回调登记。
+                uid, execute = _enter_locked(
+                    open_odoo_rpc(env, login=login, password=password, retry=retry,
+                                  observe=_append_rpc, trace=trace)
+                )
                 if company_id is not None:
                     users = execute("res.users", "read", [[uid]], {"fields": ["company_id"]})
                     company = users[0].get("company_id") if len(users) == 1 and users[0].get("id") == uid else None
@@ -385,14 +395,15 @@ def odoo_rpc(request):
             selected = _RUNTIME.get("selected_odoo_user")
             if selected is None:
                 password = os.environ.get(env.password_ref)
-                manager = open_odoo_rpc(env, login=env.login, password=password,
-                                         retry=retry, observe=_append_rpc, trace=trace)
-                with stack_lock:
-                    return stack.enter_context(manager)
+                return _enter_locked(open_odoo_rpc(
+                    env, login=env.login, password=password,
+                    retry=retry, observe=_append_rpc, trace=trace,
+                ))
             browser = request.getfixturevalue("_playwright_browser")
             context = browser.new_context()
-            stack.callback(context.close)
-            return stack.enter_context(verified_odoo_session(
+            with stack_lock:
+                stack.callback(context.close)
+            return _enter_locked(verified_odoo_session(
                 context, env, selected_odoo_user=selected,
                 observe=_append_rpc, trace=trace,
             ))
@@ -412,7 +423,7 @@ def odoo_page(request):
             if role is None:
                 login, password, company_id = None, None, None
             else:
-                _, login, password_ref, company_id = _resolve_role(request.node, role, require_company=True)
+                _, login, password_ref, company_id = _resolve_role(request.node, role, require_company=False)
                 password = os.environ.get(password_ref)
                 selected = None
             page = stack.enter_context(

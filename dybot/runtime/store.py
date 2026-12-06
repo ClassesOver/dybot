@@ -156,6 +156,8 @@ class Store:
             return bool(user and user.active and user.environment_admin)
 
     def authenticate(self, username, password):
+        if "\x00" in username or "\x00" in password:
+            return False
         with Session(self.engine) as db:
             user = db.get(User, username)
             try:
@@ -169,12 +171,17 @@ class Store:
         csrf = secrets.token_urlsafe(32) if kind == "web" else None
         if kind == "web":
             lifetime = 8 * 3600
+        if lifetime is not None and lifetime <= 0:
+            raise ValueError("Token lifetime must be positive")
         with Session(self.engine) as db, db.begin():
             token_digest = digest(secret)
             expires_at = int(time.time()) + lifetime if lifetime is not None else None
             if expires_at is not None and expires_at > 2147483647:
                 raise ValueError("Token expiration exceeds supported 32-bit timestamp range")
             if environment_id is None:
+                user = db.get(User, username)
+                if user is None or not user.active:
+                    raise PermissionError("User is inactive or not found")
                 db.add(Credential(digest=token_digest, username=username, kind=kind,
                                   csrf_token=csrf, expires_at=expires_at))
             else:
@@ -263,34 +270,53 @@ class Store:
             return [{"id": identifier, "name": name} for identifier, name in rows]
 
     def start_check(self, username, environment_id, request_id, *, binding_id=None):
+        if (
+            "\x00" in username
+            or "\x00" in environment_id
+            or "\x00" in request_id
+            or (binding_id is not None and "\x00" in binding_id)
+        ):
+            return None
         with Session(self.engine) as db, db.begin():
             user = db.get(User, username)
+            if user is None or not user.active:
+                return None
+            query = select(Run).where(Run.username == username, Run.request_id == request_id)
+            run = db.scalar(query)
+            if run is not None:
+                if (run.tool_collection is not None or run.environment_id != environment_id
+                        or run.binding_id != binding_id):
+                    raise RequestConflict
+                environment = db.get(Environment, environment_id)
+                if (environment is None or not environment.active
+                        or not db.get(EnvironmentGrant, (username, environment_id))):
+                    return None
+                return run.public()
             environment = db.get(Environment, environment_id)
-            if (user is None or not user.active or environment is None or not environment.active
+            if (environment is None or not environment.active
                     or not db.get(EnvironmentGrant, (username, environment_id))):
                 return None
             binding = check_binding(db, binding_id, environment_id)
             if binding_id is not None and binding is None:
                 return None
-            query = select(Run).where(Run.username == username, Run.request_id == request_id)
-            run = db.scalar(query)
-            if run is None:
-                try:
-                    with db.begin_nested():
-                        run = Run(id=uuid4().hex, environment_id=environment_id,
-                                  username=username, request_id=request_id, status="queued",
-                                  created_at=int(time.time()), binding_id=binding_id,
-                                  binding_revision=binding.revision if binding else None)
-                        db.add(run)
-                        db.flush()
-                except IntegrityError:
-                    run = db.scalars(query).one()
-            if (run.tool_collection is not None or run.environment_id != environment_id
-                    or run.binding_id != binding_id):
-                raise RequestConflict
+            try:
+                with db.begin_nested():
+                    run = Run(id=uuid4().hex, environment_id=environment_id,
+                              username=username, request_id=request_id, status="queued",
+                              created_at=int(time.time()), binding_id=binding_id,
+                              binding_revision=binding.revision if binding else None)
+                    db.add(run)
+                    db.flush()
+            except IntegrityError:
+                run = db.scalars(query).one()
+                if (run.tool_collection is not None or run.environment_id != environment_id
+                        or run.binding_id != binding_id):
+                    raise RequestConflict
             return run.public()
 
     def get_run(self, username, run_id):
+        if "\x00" in username or "\x00" in run_id:
+            return None
         with Session(self.engine) as db:
             run = db.scalar(
                 select(Run)

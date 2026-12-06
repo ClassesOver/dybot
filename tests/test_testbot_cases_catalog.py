@@ -1431,7 +1431,8 @@ def test_three_column_ledger_export_matches_source_voucher_rows(defect):
     assert deleted == [202, 101]
 
 
-def test_gl045_uses_project_thresholds_and_verifies_report_pages(monkeypatch):
+@pytest.mark.parametrize("budget_enabled", [False, True])
+def test_gl045_uses_project_thresholds_and_verifies_report_pages(monkeypatch, budget_enabled):
     """模拟 GL-045 配置齐全时执行时限及分页检查，并确认临时向导清理。"""
     case = next(case for case in get_module("dy_fin_acc")["cases"] if case["id"] == "GL-045")
     observations, deleted = {}, []
@@ -1445,7 +1446,11 @@ def test_gl045_uses_project_thresholds_and_verifies_report_pages(monkeypatch):
     def execute(model, method, args, options):
         match model, method:
             case "ir.model.data", "search_count":
+                if "dy_fin_budget_account_detail_report_action" in str(args):
+                    return int(budget_enabled)
                 return 2
+            case "ir.module.module", "search_count":
+                return int(budget_enabled)
             case "res.users", "read":
                 return [{"company_id": [3, "示例公司"], "lang": "zh_CN"}]
             case "dy.fin.account.period", "search":
@@ -1458,6 +1463,14 @@ def test_gl045_uses_project_thresholds_and_verifies_report_pages(monkeypatch):
                 if options.get("offset") == 1:
                     return [72]
                 return [71, 72]
+            case "budget.account.move.line", "read_group":
+                return [{"account_id": [30, "B1000"], "account_id_count": 2}]
+            case "budget.account.move.line", "search":
+                if options.get("offset") == 0:
+                    return [81]
+                if options.get("offset") == 1:
+                    return [82]
+                return [81, 82]
             case "dy.account.gl.detail.report", "create":
                 return 101
             case "dy.account.gl.detail.report", "open_report":
@@ -1465,6 +1478,15 @@ def test_gl045_uses_project_thresholds_and_verifies_report_pages(monkeypatch):
                     "lines": [{"account_move_id": 71}, {"account_move_id": 72}],
                 }}
             case "dy.account.gl.detail.report", "unlink":
+                deleted.append(args[0][0])
+                return True
+            case "dy.budget.account.detail.and.summary.report", "create":
+                return 202
+            case "dy.budget.account.detail.and.summary.report", "open_report":
+                return {"type": "ir.actions.dy.report", "tag": "dy_budget_account_detail_report", "context": {
+                    "lines": [{"account_move_id": 81}, {"account_move_id": 82}],
+                }}
+            case "dy.budget.account.detail.and.summary.report", "unlink":
                 deleted.append(args[0][0])
                 return True
             case _:
@@ -1475,14 +1497,14 @@ def test_gl045_uses_project_thresholds_and_verifies_report_pages(monkeypatch):
             assert capability == "dy_fin_acc.general_and_detail_ledger"
             assert probe(execute), reason
 
-    ticks = iter((10.0, 10.25))
+    ticks = iter((10.0, 10.25, 20.0, 20.5))
     monkeypatch.setattr(ledger_script.time, "perf_counter", lambda: next(ticks))
     ledger_script.test_gl045_ledger_query_performance_and_pagination(
         SimpleNamespace(**case), FeatureGate(), lambda role, *, retry: (7, execute), observations.__setitem__,
     )
 
     assert observations == {item["id"]: True for item in case["assertions"]}
-    assert deleted == [101]
+    assert deleted == ([101, 202] if budget_enabled else [101])
 
 
 def test_gl045_skips_before_connecting_when_project_thresholds_are_missing(monkeypatch):

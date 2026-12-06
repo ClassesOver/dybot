@@ -114,6 +114,100 @@ def test_gl045_ledger_query_performance_and_pagination(
     assert within_threshold, f"财务明细账耗时 {elapsed_seconds:.3f}s，超过项目阈值 {max_seconds:.3f}s"
     assert pages_complete and detail_complete, "账簿分页或明细账穿透结果存在遗漏或重复"
 
+    budget_enabled = execute("ir.module.module", "search_count", [[
+        ["name", "=", "dy_fin_gaap"], ["state", "=", "installed"],
+    ]], {}) > 0
+    budget_within_threshold = True
+    budget_pages_complete = True
+    if budget_enabled:
+        budget_feature = execute("ir.model.data", "search_count", [[
+            ["module", "=", "dy_fin_gaap"], ["name", "=", "dy_fin_budget_account_detail_report_action"],
+        ]], {}) > 0
+        if budget_feature:
+            budget_sample = None
+            budget_period_id = None
+            for candidate_period_id in periods:
+                candidate_scope = [
+                    ["company_id", "=", company_id], ["period_id", "=", candidate_period_id],
+                    ["move_id.state", "=", "posted"],
+                ]
+                budget_groups = execute("budget.account.move.line", "read_group", [
+                    candidate_scope, ["account_id"], ["account_id"],
+                ], {"lazy": False, "limit": 200, "orderby": "account_id"})
+                budget_sample = next((row for row in budget_groups if row.get("account_id")
+                                      and row.get("account_id_count", row.get("__count", 0)) >= min_rows), None)
+                if budget_sample:
+                    budget_period_id = candidate_period_id
+                    break
+            if budget_sample:
+                budget_scope = [
+                    ["company_id", "=", company_id], ["period_id", "=", budget_period_id],
+                    ["move_id.state", "=", "posted"],
+                ]
+                budget_account_id = budget_sample["account_id"][0]
+                budget_line_domain = [*budget_scope, ["account_id", "=", budget_account_id]]
+                budget_ids = execute("budget.account.move.line", "search", [budget_line_domain], {
+                    "order": "id asc",
+                })
+                if len(budget_ids) < min_rows:
+                    pytest.skip("预算凭证明细未达到项目指定最小行数")
+                budget_page_ids = []
+                for offset in range(0, len(budget_ids), page_size):
+                    budget_page_ids.extend(execute("budget.account.move.line", "search", [budget_line_domain], {
+                        "order": "id asc", "offset": offset, "limit": page_size,
+                    }))
+                budget_pages_complete = (
+                    budget_page_ids == budget_ids and len(budget_page_ids) == len(set(budget_page_ids))
+                )
+                budget_model = "dy.budget.account.detail.and.summary.report"
+                budget_options = {"context": {
+                    "lang": user.get("lang") or "zh_CN",
+                    "no_range_of_display": True,
+                    "no_detail_account": True,
+                }}
+                budget_wizard_id = execute(budget_model, "create", [{
+                    "company_id": company_id,
+                    "start_period_id": budget_period_id,
+                    "end_period_id": budget_period_id,
+                    "currency_id": False,
+                    "account_from_id": budget_account_id,
+                    "account_to_id": budget_account_id,
+                    "account_ids": [[6, 0, [budget_account_id]]],
+                    "detail_account": True,
+                    "include_inactive_account": False,
+                    "include_unposted_journal_items": False,
+                }], budget_options)
+                budget_started = time.perf_counter()
+                try:
+                    budget_action = execute(budget_model, "open_report", [[budget_wizard_id]], budget_options)
+                    budget_elapsed = time.perf_counter() - budget_started
+                finally:
+                    assert execute(budget_model, "unlink", [[budget_wizard_id]], budget_options), \
+                        "GL-045 预算账簿临时查询向导未清理"
+                budget_report_lines = budget_action.get("context", {}).get("lines", []) \
+                    if isinstance(budget_action, dict) else []
+                budget_report_ids = [row["account_move_id"] for row in budget_report_lines
+                                     if row.get("account_move_id")]
+                budget_within_threshold = (
+                    budget_action.get("type") == "ir.actions.dy.report"
+                    and budget_action.get("tag") == "dy_budget_account_detail_report"
+                    and len(budget_report_ids) == len(budget_ids)
+                    and budget_elapsed <= max_seconds
+                )
+                budget_pages_complete &= (
+                    sorted(budget_report_ids) == sorted(budget_ids)
+                    and len(budget_report_ids) == len(set(budget_report_ids))
+                )
+            else:
+                pytest.skip("预算模块已启用，但当前期间没有达到项目最小行数的预算科目样本")
+        else:
+            pytest.skip("预算模块已启用，但预算科目明细账入口未启用")
+
+    record_assertion("budget_ledger_query_when_enabled_meets_project_threshold", budget_within_threshold)
+    record_assertion("budget_ledger_pages_when_enabled_are_complete", budget_pages_complete)
+    assert budget_within_threshold, "预算明细账未在项目响应时限内返回完整结果"
+    assert budget_pages_complete, "预算明细账分页或穿透结果存在遗漏或重复"
+
 
 @pytest.mark.case("GL-036-C")
 def test_three_column_ledger_export_matches_voucher_entries(

@@ -51,7 +51,7 @@ uv run --frozen --project plugins/dybot/mcp-server python -m playwright install 
 
 插件同时连接 dybot HTTP MCP 与本地 Memory MCP。HTTP 服务地址、环境绑定授权码和 data_scope_id 由宿主配置。Memory 进程从客户端 workspace roots 或 DY_WORKSPACE_ROOT 定位本地记忆目录。HTTP 工具通过 data_scope_id 访问服务端独立保存的正式答卷，客户端通过协议提交和读取数据。
 
-本地 MCP 启动诊断通过 stderr 输出带 [dy-superpowers-mcp] 前缀的 JSON 行。Memory 调用事件经授权接口写入 dybot 集中 Trace，客户端不落地 Trace 文件。
+本地 MCP 启动诊断通过 stderr 输出带 `[dybot-memory]` 前缀的 JSON 行。Memory 调用事件经授权接口写入 dybot 集中 Trace，客户端不落地 Trace 文件。
 
 ## 工作区记忆
 
@@ -63,4 +63,4 @@ uv run --frozen --project plugins/dybot/mcp-server python -m playwright install 
 
 ## 巡检报告
 
-正式巡检输出 V2.3 Word、由 Word 转换的 PDF 及按模块一一对应的调研清单 A 和配置检查清单 B。项目名称默认取 `FEISHU_CODEX_BOT_NAME`，无需传入 `project_name`；显式传入优先，两者均缺失时需提供名称。支持单模块和多模块汇总；path 指向 Word。部署需安装 LibreOffice、UNO 与中文字体（推荐微软雅黑），自动探测可用程序和解释器，环境变量可选覆盖，详见 [报告部署](docs/report-deployment.md)。
+正式巡检输出 V2.5 Word、由 Word 转换的 PDF 及按模块一一对应的调研清单 A 和配置检查清单 B。项目名称默认取 `FEISHU_CODEX_BOT_NAME`，无需传入 `project_name`；显式传入优先，两者均缺失时需提供名称。支持单模块和多模块汇总；path 指向 Word。部署需安装 LibreOffice、UNO 与中文字体（推荐微软雅黑），自动探测可用程序和解释器，环境变量可选覆盖，详见 [报告部署](docs/report-deployment.md)。

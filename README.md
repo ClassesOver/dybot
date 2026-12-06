@@ -2,7 +2,21 @@
 
 dybot 是面向多套 Odoo 12 环境的工作台，提供审批流程编排、测试中心和项目调研等功能。
 
-当前开发版本提供本地登录、个人 MCP 令牌、环境授权和持久化只读连接检查。Web 与 Streamable HTTP MCP 共用运行记录。业务测试入口支持提交与查询批次，并下载已归档的报告。审批入口支持 JSON 草稿的编辑和样例试跑。插件工作台可从已登记的 Git 提交创建草稿、编辑文件并查看差异。多环境业务联调和 A01 至 A16 的投产验收见[实施计划](docs/superpowers/plans/2026-11-27-dybot.md)。
+当前版本提供本地登录、环境绑定 MCP 授权码、环境授权、持久化只读连接检查、审批流程编排（`/wkf`）、测试中心（`/testbot`）、项目调研与记忆（`/project-memory`）、集中跟踪记录（`/traces`）和 MCP 目录管理（`/mcp/manage`）。Web 与 Streamable HTTP MCP 共用同一运行记录与权限模型。多环境业务联调和 A01 至 A16 的投产验收见[实施计划](docs/superpowers/plans/2026-11-27-dybot.md)。
+
+## 核心模块结构
+
+- `dybot/runtime/`：账号会话、环境凭据加密（Fernet）、核心运行队列与后台 Runner（`python -m dybot.runtime.runner`）。
+- `dybot/tools/`：统一工具框架、Streamable HTTP MCP 网关（`/mcp`）、目录绑定、私有上游代理与结构化归档采集。
+- `dybot/superpowers/`：服务端 Superpowers HTTP MCP 路由（`/dybot/mcp`）、集中 Trace 存储（`MCPTrace`）及调研/巡检/知识引擎。
+- `dybot/project_data/`：项目数据范围、调研模板发布与激活、答卷修订、工作簿回填与版本化项目记忆。
+- `dybot/tracing/`：远程 JSONL Trace 采集 Runner（`python -m dybot.tracing.runner`）与查询接口。
+- `dybot/workspace/`：Ed25519 签名工作区增量备份 Runner（`python -m dybot.workspace.backup_runner`）、恢复预览/确认与中心库恢复核对。
+- `dybot/testbot/`：测试中心（规范用例、测试仓库、离线容器 pytest 与 Odoo Playwright E2E 执行器、定时调度器与留存清理）。
+- `dybot/wkf/`：审批流程编排、draw.io 画布集成、样例试跑与零侵入 Odoo 12 发布。
+- `dybot/envs_management/`：多环境配置管理、环境管理员授权与通用插件包下载。
+- `dybot/admin/`：运维管理 CLI（`python -m dybot.admin`，含用户/环境管理、权限授予、模板发布、备份恢复等）。
+- `plugins/dybot/`：Codex 客户端插件（接入服务端 `dybot-http` 与本地 `dybot-memory` MCP Server）。
 
 ## 启动开发环境
 
@@ -24,7 +38,7 @@ uv run --locked python -m dybot.admin grant-environment alice acceptance-a
 uv run --locked uvicorn dybot.api:create_app --factory --host 127.0.0.1 --port 8000
 ```
 
-???????????????? Runner???????????? Odoo ???????????????API ? Runner ????? `DYBOT_ENCRYPTION_KEY`?
+在另一终端启动后台中心 Runner，用于领取并执行只读 Odoo 检查、业务 E2E 测试及私有 MCP 归档任务。API 与 Runner 须共享同一 `DYBOT_ENCRYPTION_KEY`：
 
 ```sh
 uv run --locked python -m dybot.runtime.runner
@@ -71,11 +85,11 @@ uv run --locked python -m dybot.admin set-mcp-binding check-a disabled 1
 
 ## dybot Superpowers 插件
 
-插件位于 plugins/dybot，非 MCP 内容沿用原插件。普通工具和 Trace 通过 dybot HTTP MCP 提供，本地 MCP 保留 Memory；首期 dy_research_answers_import 暂留本地以兼容客户端路径。
+插件位于 `plugins/dybot`，采用双 MCP 架构：业务工具（Odoo 查询、调研答卷、巡检核验、知识检索、答卷导入）与集中 Trace 均通过 dybot HTTP MCP（`/dybot/mcp`）提供；本地 `dybot-memory` MCP 仅保留当前工作区的 Markdown 记忆读写与搜索（`dy_memory_read`、`dy_memory_search`、`dy_memory_write`），其调用事件脱敏后上报至中心 Trace。
 
-环境管理页可以下载包含 Wkf、Testbot 和 Dybot MCP 连接的通用插件包。宿主使用绑定 Odoo 环境的 Bearer 授权码接入 `/dybot/mcp`，每个环境只绑定一个项目。Compose 使用 dybot-answers 持久卷保存正式答卷，API 在首次授权访问时建立项目目录。Superpowers 写工具使用 grant-plugin-scope 的 write 权限。
+环境管理页（`/environments`）可下载包含 Wkf、Testbot 和 Dybot MCP 连接配置的通用插件包。宿主使用绑定 Odoo 环境的 Bearer 授权码接入 `/dybot/mcp`，每个环境只绑定一个项目。服务端通过 `DYBOT_WORKSPACES_ROOT`（Compose 默认挂载 `dybot-answers` 持久卷）保存项目正式答卷与工作区文件，首次授权访问时自动初始化目录；写工具使用 `grant-plugin-scope` 的 `write` 权限。调用 Superpowers HTTP 工具前须先通过 `dy_trace_start` 创建服务端 `trace_id`；`dy_odoo_*`、`dy_inspection_*`、`dy_configuration_*` 工具均自动加载当前绑定环境的 Odoo 连接身份，无需在 API 进程设置全局 `APP_URL`/`DB_NAME`；答卷文件先经 `POST /api/superpowers/uploads` 上传，再以工作区相对路径调用 `dy_research_answers_import`。
 
-Superpowers 工具分组见 GET /api/mcp/superpowers/tools。插件配置 DYBOT_MCP_URL 和 DYBOT_MCP_TOKEN。详细连接说明见 plugins/dybot/docs/http-mcp.md。
+Superpowers 工具清单见 `GET /api/mcp/superpowers/tools`，插件配置 `DYBOT_MCP_URL` 和 `DYBOT_MCP_TOKEN`，详细连接说明见 [plugins/dybot/docs/http-mcp.md](plugins/dybot/docs/http-mcp.md)。
 
 
 ## 运行制品
@@ -444,3 +458,16 @@ uv run --locked python -m dybot.runtime.runner
 ```
 
 Runner 使用该环境配置的 Odoo HTTPS 基础地址，通过 `/jsonrpc` 认证并调用模型方法。检查验证只读账号可以读到自己的用户记录，结果自动归档为 HTML 和 JUnit。只读 Odoo 队列领取显式登记的内置修订。其余业务脚本可通过可信执行入口导入结果。
+
+## 安全边界与常用运维命令
+
+- **出站与路径安全**：Runner、Odoo JSON-RPC、Webhook 与私有 MCP 上游均禁用环境代理（`trust_env=False`）与自动重定向，拦截 link-local（如 `169.254.169.254`）、未指定地址（`0.0.0.0` / `::`）、组播及 IPv4-mapped IPv6 危险地址；工作区记忆、Trace、迁移与报告目录均拒绝符号链接穿越；Excel 工作簿解析限制解压体积并拒绝公式与非有限浮点数（`NaN`/`Infinity`）。
+- **Trace 完整性**：Superpowers HTTP MCP 要求先经 `dy_trace_start` 签发服务端 `trace_id`，`dy_trace_event` 禁止伪造服务端审计事件；本地插件与 CLI 均严格校验 `trace_id` / `workflow_id` 格式防止路径穿越。
+- **常用管理命令**（完整环境变量参考 `.env.example`，包含 `DYBOT_PUBLIC_HOST`、`DYBOT_TESTBOT_SCHEDULER_INTERVAL`、`DYBOT_TESTBOT_RETENTION_*` 等）：
+
+```sh
+uv run --locked python -m dybot.admin set-environment-admin alice enabled
+uv run --locked python -m dybot.admin disable-user bob
+uv run --locked python -m dybot.admin revoke-environment alice acceptance-a
+uv run --locked python -m dybot.admin set-approval-publish alice acceptance-a enabled
+```

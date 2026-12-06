@@ -20,19 +20,20 @@ def _qa_trace_records(records):
 
 
 def _handle_module_memory_read(name: str, arguments: dict, workspace: Path, store: TraceStore, span_id: str):
-    with invalid_arguments():
+    with invalid_arguments(ValueError, KeyError):
+        module = validate_module(arguments.get('module'))
         if arguments.get('inspection'):
-            check_inspection_revision(workspace, arguments['module'], arguments.get('scope_id'))
-        result = read_qa(workspace, arguments['module'], arguments.get('scope_id'), arguments.get('question_ids'))
+            check_inspection_revision(workspace, module, arguments.get('scope_id'))
+        result = read_qa(workspace, module, arguments.get('scope_id'), arguments.get('question_ids'))
     append_trace(store, arguments['trace_id'], {'event': 'memory.module.read', 'operation': 'qa_read',
-        'tool': name, 'status': 'ok', 'module': arguments['module'], 'scope_id': result['scope_id'],
+        'tool': name, 'status': 'ok', 'module': module, 'scope_id': result['scope_id'],
         'research_content': _qa_trace_records(result['records']), 'span_id': span_id})
     return result
 
 
 def _handle_research_progress(name: str, arguments: dict, workspace: Path, store: TraceStore, span_id: str):
-    with invalid_arguments():
-        module = validate_module(arguments['module'])
+    with invalid_arguments(ValueError, KeyError):
+        module = validate_module(arguments.get('module'))
         intent = arguments.get('intent')
         if intent is not None and intent not in ('research', 'progress', 'export', 'import', 'confirm'):
             raise ValueError('intent 必须为 research、progress、export、import 或 confirm')
@@ -75,7 +76,7 @@ def _handle_research_progress(name: str, arguments: dict, workspace: Path, store
 
 
 def _handle_research_unanswered_export(name: str, arguments: dict, workspace: Path, store: TraceStore, span_id: str):
-    with invalid_arguments(PermissionError, ValueError):
+    with invalid_arguments(PermissionError, ValueError, KeyError):
         if 'scope' in arguments:
             raise ValueError('新版答卷按 scope_id 导出，不接受 scope 文本，请先读取真实范围标识')
         result = export_qa(workspace, arguments['module'], scope_id=arguments.get('scope_id'),
@@ -86,8 +87,8 @@ def _handle_research_unanswered_export(name: str, arguments: dict, workspace: Pa
 def _handle_research_answers_save(name, arguments, workspace, store, span_id):
     def observe(stage, duration_ms, status):
         append_trace(store, arguments['trace_id'], dict(event='research.save.stage', stage=stage,
-            duration_ms=duration_ms, status=status, module=arguments['module'], tool=name, span_id=span_id))
-    with invalid_arguments(ValueError, PermissionError), observe_stages(observe):
+            duration_ms=duration_ms, status=status, module=arguments.get('module'), tool=name, span_id=span_id))
+    with invalid_arguments(ValueError, PermissionError, KeyError), observe_stages(observe):
         if arguments.get('import_id') and arguments.get('confirmed') is False:
             card = qa_imports.prepare_confirmation(workspace, arguments['import_id'], arguments.get('attachment_bindings'),
                 scope=arguments['scope'], scope_id=arguments.get('scope_id'), answers=arguments['answers'])
@@ -130,7 +131,7 @@ def _handle_research_answers_save(name, arguments, workspace, store, span_id):
 
 
 def _handle_research_draft(name, arguments, workspace, store, span_id):
-    with invalid_arguments(ValueError, PermissionError):
+    with invalid_arguments(ValueError, PermissionError, KeyError):
         return qa_drafts.draft_action(workspace, arguments['module'], action=arguments['action'],
             draft_id=arguments.get('draft_id'), expected_revision=arguments.get('expected_revision'),
             answers=arguments.get('answers'), phase=arguments.get('phase'), mode=arguments.get('mode'),

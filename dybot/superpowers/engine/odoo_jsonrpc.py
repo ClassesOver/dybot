@@ -232,13 +232,17 @@ def _validate_search_context(model: str, context: Any) -> None:
         raise OdooConfigurationError('context 仅支持布尔型 active_test；res.company 另支持布尔型 view_company')
 
 
+def validate_model_name(model: Any) -> str:
+    if not isinstance(model, str) or not model or len(model) > 128 or any(ch not in "abcdefghijklmnopqrstuvwxyz0123456789_." for ch in model):
+        raise OdooConfigurationError("model 必须是合法的 Odoo 模型名")
+    return model
+
+
 def validate_read_arguments(arguments: dict[str, Any]) -> tuple[str, list[Any], list[str], int, int, dict[str, bool]]:
     method = arguments.get("method", "search_read")
     if method != "search_read":
         raise OdooConfigurationError("仅支持 search_read 只读查询")
-    model = arguments.get("model")
-    if not isinstance(model, str) or not model or len(model) > 128 or any(ch not in "abcdefghijklmnopqrstuvwxyz0123456789_." for ch in model):
-        raise OdooConfigurationError("model 必须是合法的 Odoo 模型名")
+    model = validate_model_name(arguments.get("model"))
     args = arguments.get("args", [[]])
     if not isinstance(args, list) or len(args) > 1 or (args and not isinstance(args[0], list)):
         raise OdooConfigurationError("args 仅允许包含一个 domain 列表")

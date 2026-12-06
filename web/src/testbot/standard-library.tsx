@@ -7,6 +7,7 @@ type StandardCase = {
   id: string
   module: string
   role?: string
+  priority?: 'P0' | 'P1' | 'P2' | null
   preconditions: string
   steps: string
   expected: string
@@ -85,6 +86,7 @@ export function StandardCaseLibrary({ request }: { request: TestbotApiRequest })
               {activeModule.cases.map(item => <article className="tb-standard-case" key={item.id}>
                 <header>
                   <strong>{item.id}</strong>
+                  {item.priority && <span className="tb-standard-priority" data-priority={item.priority}>{item.priority}</span>}
                   {item.role && <span>{item.role}</span>}
                 </header>
                 <dl>

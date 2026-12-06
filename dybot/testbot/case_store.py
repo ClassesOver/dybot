@@ -19,8 +19,14 @@ from dybot.runtime.store import Base, Environment, EnvironmentGrant, User
 from dybot.testbot.reports import AssertionPlan
 
 
-COLUMNS = ("case_id", "expected_revision", "module", "preconditions", "steps", "expected", "assertions")
-LEGACY_COLUMNS = ("case_id", "expected_revision", "module", "role", "preconditions", "steps", "expected", "assertions")
+PRE_PRIORITY_COLUMNS = (
+    "case_id", "expected_revision", "module", "preconditions", "steps", "expected", "assertions",
+)
+PRE_PRIORITY_LEGACY_COLUMNS = (
+    "case_id", "expected_revision", "module", "role", "preconditions", "steps", "expected", "assertions",
+)
+COLUMNS = (*PRE_PRIORITY_COLUMNS, "priority")
+LEGACY_COLUMNS = (*PRE_PRIORITY_LEGACY_COLUMNS, "priority")
 DEFAULT_E2E_ASSERTIONS = (AssertionPlan(id="e2e_passed", expected=True),)
 MAX_UPLOAD = 2 * 1024 * 1024
 MAX_ROWS = 1000
@@ -42,6 +48,7 @@ class CaseInput(BaseModel):
                                    description="0 for a new case, otherwise its current revision.")
     module: str = Field(min_length=1, max_length=120)
     role: SkipJsonSchema[str | None] = Field(default=None, exclude=True)
+    priority: Literal["P0", "P1", "P2"] | None = None
     preconditions: str = ""
     steps: str = Field(min_length=1)
     expected: str = ""
@@ -58,6 +65,7 @@ class CaseUpdateRequest(BaseModel):
     expected_revision: int = Field(strict=True, ge=1, lt=MAX_REVISION)
     module: str | None = Field(default=None, min_length=1, max_length=120)
     role: SkipJsonSchema[str | None] = Field(default=None, exclude=True)
+    priority: Literal["P0", "P1", "P2"] | None = None
     preconditions: str | None = None
     steps: str | None = Field(default=None, min_length=1)
     expected: str | None = None
@@ -67,7 +75,7 @@ class CaseUpdateRequest(BaseModel):
     def unique_assertions(self):
         if all(
             getattr(self, field) is None
-            for field in ("module", "role", "preconditions", "steps", "expected", "assertions")
+            for field in ("module", "role", "priority", "preconditions", "steps", "expected", "assertions")
         ):
             raise ValueError("Provide at least one field to update")
         if self.assertions is not None:
@@ -143,6 +151,7 @@ def render_cases_workbook(items):
             item.get("steps", ""),
             item.get("expected", ""),
             json.dumps(item.get("assertions", []), ensure_ascii=False, separators=(",", ":")),
+            item.get("priority", ""),
         )
         for col_index, value in enumerate(values, 1):
             cell = sheet.cell(row=row_index, column=col_index)
@@ -168,9 +177,10 @@ def parse_cases(content):
         sheet.reset_dimensions()
         rows = sheet.iter_rows()
         header = tuple(cell.value for cell in next(rows, ()))
-        if header not in (COLUMNS, LEGACY_COLUMNS):
+        supported_headers = (COLUMNS, LEGACY_COLUMNS, PRE_PRIORITY_COLUMNS, PRE_PRIORITY_LEGACY_COLUMNS)
+        if header not in supported_headers:
             raise CaseImportError(1, "header", "Use the Testbot workbook template")
-        columns = COLUMNS if header == COLUMNS else LEGACY_COLUMNS
+        columns = header
         cases = []
         seen = set()
         for number, cells in enumerate(rows, 2):
@@ -179,14 +189,16 @@ def parse_cases(content):
             if not any(cell.value is not None for cell in cells):
                 continue
             legacy_shape = (
-                header == COLUMNS
-                and len(cells) == 6
+                header in (COLUMNS, PRE_PRIORITY_COLUMNS)
+                and (len(cells) == 6 or len(cells) >= len(PRE_PRIORITY_LEGACY_COLUMNS))
                 and bool(cells[3].value)
                 and cells[4].value in (None, "")
             )
-            row_columns = (LEGACY_COLUMNS if header == COLUMNS and (
-                len(cells) >= len(LEGACY_COLUMNS) or legacy_shape
-            ) else columns)
+            row_columns = (
+                PRE_PRIORITY_LEGACY_COLUMNS
+                if legacy_shape or header == PRE_PRIORITY_COLUMNS and len(cells) >= len(PRE_PRIORITY_LEGACY_COLUMNS)
+                else columns
+            )
             if any(cell.value is not None for cell in cells[len(row_columns):]):
                 raise CaseImportError(number, "row", "Unexpected column")
             data = {}
@@ -262,7 +274,7 @@ class Cases:
                         item for item in items
                         if any(
                             needle in str(item.get(field) or "").lower()
-                            for field in ("id", "module", "preconditions", "steps", "expected")
+                            for field in ("id", "module", "priority", "preconditions", "steps", "expected")
                         )
                     ]
             return items
@@ -403,6 +415,7 @@ class Cases:
                 expected_revision=current_revision,
                 module=data.module if data.module is not None else current.content["module"],
                 role=data.role if data.role is not None else current.content.get("role"),
+                priority=data.priority if data.priority is not None else current.content.get("priority"),
                 preconditions=data.preconditions if data.preconditions is not None else current.content["preconditions"],
                 steps=data.steps if data.steps is not None else current.content["steps"],
                 expected=data.expected if data.expected is not None else current.content["expected"],

@@ -4,7 +4,7 @@ from io import BytesIO
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 import pytest
 from sqlalchemy.orm import Session
 
@@ -14,8 +14,31 @@ from dybot.runtime.store import EnvironmentGrant, Store
 from dybot.testbot.batches import (
     Batches, Completion, RepositoryScript, RoleSettings, Script, TestRepository as RepositoryModel,
 )
-from dybot.testbot.case_store import CaseRevision, Cases
+from dybot.testbot.case_store import (
+    PRE_PRIORITY_COLUMNS, PRE_PRIORITY_LEGACY_COLUMNS, CaseRevision, Cases, parse_cases,
+)
 from dybot.testbot.reports import Evidence
+
+
+def test_workbook_import_keeps_pre_priority_headers_compatible():
+    old_formats = (
+        (PRE_PRIORITY_COLUMNS, ["OLD-001", 0, "dy_fin_acc", "Open period", "Create voucher", "Saved", "[]"]),
+        (PRE_PRIORITY_LEGACY_COLUMNS, [
+            "OLD-002", 0, "dy_fin_acc", "accountant", "Open period", "Create voucher", "Saved", "[]",
+        ]),
+    )
+    for headers, row in old_formats:
+        workbook = Workbook()
+        workbook.active.append(headers)
+        workbook.active.append(row)
+        output = BytesIO()
+        workbook.save(output)
+
+        number, case = parse_cases(output.getvalue())[0]
+        assert number == 2
+        assert case.priority is None
+        assert case.id == row[0]
+        assert case.role == ("accountant" if len(headers) == len(PRE_PRIORITY_LEGACY_COLUMNS) else None)
 
 
 def test_deleting_case_archives_only_scripts_bound_exclusively_to_it(tmp_path, monkeypatch):
@@ -91,10 +114,16 @@ def test_workbook_import_versions_cases_and_rolls_back_conflicts(tmp_path, monke
         rows = {item["id"]: item for item in web.get(path).json()}
         assert rows["empty"]["status"] == "needs_expectations"
         assert rows["quote"]["revision"] == 1
+        priority_row = ["priority-case", 0, "dy_fin_acc", "Open period", "Create a voucher", "Balanced draft", "[]", "P1"]
+        assert upload(priority_row).status_code == 201
+        assert next(item for item in web.get(path).json() if item["id"] == "priority-case")["priority"] == "P1"
+        invalid_priority = ["invalid-priority", 0, "dy_fin_acc", "Open period", "Create a voucher", "Balanced draft", "[]", "P3"]
+        invalid_response = upload(invalid_priority)
+        assert (invalid_response.status_code, invalid_response.json()["field"]) == (422, "priority")
 
         conflict = upload(["aaa", *row[1:]], row)
         assert (conflict.status_code, conflict.json()["row"], conflict.json()["field"]) == (409, 3, "expected_revision")
-        assert [item["id"] for item in web.get(path).json()] == ["empty", "quote"]
+        assert [item["id"] for item in web.get(path).json()] == ["empty", "priority-case", "quote"]
         updated = upload([row[0], 1, *row[2:-1], row[-1].replace("200", "201")])
         assert updated.status_code == 201
         assert updated.json()[0]["revision"] == 2
@@ -326,6 +355,9 @@ def test_mcp_and_http_testcase_full_crud_with_bound_token(tmp_path, monkeypatch)
         case_input_props = tools["test_case_save"]["inputSchema"]["$defs"]["CaseInput"]["properties"]
         assert "revision" not in case_input_props
         assert "expected_revision" in case_input_props
+        assert "priority" in case_input_props
+        assert "priority" in tools["test_case_create"]["inputSchema"]["properties"]
+        assert "priority" in tools["test_case_update"]["inputSchema"]["properties"]
 
         # Unbound token without environment_id fails cleanly
         assert call(generic_token, "test_case_list", {})["isError"]
@@ -334,6 +366,7 @@ def test_mcp_and_http_testcase_full_crud_with_bound_token(tmp_path, monkeypatch)
         created = call(bound_token_a, "test_case_create", {
             "id": "SO-001",
             "module": "sale",
+            "priority": "P0",
             "role": "salesperson",
             "preconditions": "Customer exists",
             "steps": "Create quotation and confirm",
@@ -343,6 +376,7 @@ def test_mcp_and_http_testcase_full_crud_with_bound_token(tmp_path, monkeypatch)
             "SO-001", "a", 1, "ready",
         )
         assert created["assertions"] == [{"id": "e2e_passed", "expected": True}]
+        assert created["priority"] == "P0"
 
         draft = call(bound_token_a, "test_case_create", {
             "id": "INV-001",
@@ -504,7 +538,9 @@ def test_mcp_and_http_testcase_full_crud_with_bound_token(tmp_path, monkeypatch)
         assert "attachment; filename=\"testbot-cases-a.xlsx\"" == exported.headers["content-disposition"]
         book = load_workbook(BytesIO(exported.content))
         rows = list(book.active.iter_rows(values_only=True))
-        assert rows[0] == ("case_id", "expected_revision", "module", "preconditions", "steps", "expected", "assertions")
+        assert rows[0] == (
+            "case_id", "expected_revision", "module", "preconditions", "steps", "expected", "assertions", "priority",
+        )
         assert len(rows) == 2
         assert rows[1][0] == "SO-001" and rows[1][1] == 6
         book.active["E2"] = "Updated from exported workbook"

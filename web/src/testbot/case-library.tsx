@@ -515,6 +515,10 @@ export function CaseLibraryView({
                     ) : <>
                       <div className="tb-meta-grid">
                         <div className="tb-meta-cell">
+                          <span className="tb-meta-label">优先级</span>
+                          <span className="tb-meta-val">{activeCase.priority ?? '未设置'}</span>
+                        </div>
+                        <div className="tb-meta-cell">
                           <span className="tb-meta-label">业务模块</span>
                           <span className="tb-meta-val">{activeCase.module ?? '—'}</span>
                         </div>
@@ -735,7 +739,7 @@ export function CaseLibraryView({
       onCancel={() => { if (!savingCase) { setCaseEditor(undefined); setSaveCaseError(undefined) } }}
     >
       {caseEditor && <Form<{
-        id: string; module: string; preconditions?: string; steps: string; expected?: string; assertionsJson?: string
+        id: string; module: string; priority?: 'P0' | 'P1' | 'P2'; preconditions?: string; steps: string; expected?: string; assertionsJson?: string
       }>
         layout="vertical"
         form={caseForm}
@@ -743,6 +747,7 @@ export function CaseLibraryView({
         initialValues={{
           id: caseEditor.id,
           module: caseEditor.module,
+          priority: caseEditor.priority ?? undefined,
           preconditions: caseEditor.preconditions,
           steps: caseEditor.steps,
           expected: caseEditor.expected,
@@ -772,6 +777,7 @@ export function CaseLibraryView({
               id: caseEditor.revision === 0 ? values.id?.trim() || caseEditor.id : caseEditor.id,
               expected_revision: caseEditor.revision,
               module: values.module.trim(),
+              ...(values.priority ? { priority: values.priority } : {}),
               preconditions: values.preconditions?.trim() ?? '',
               steps: values.steps.trim(),
               expected: values.expected?.trim() ?? '',
@@ -795,6 +801,9 @@ export function CaseLibraryView({
         }}
       >
         <div className="tb-form-grid">
+          <Form.Item name="priority" label="优先级">
+            <Select options={['P0', 'P1', 'P2'].map(value => ({ value, label: value }))} placeholder="请选择" />
+          </Form.Item>
           <Form.Item name="module" label="Odoo 业务模块" rules={[{ required: true, whitespace: true }]}>
             <AutoComplete
               options={Array.from(new Set([...knownModules, ...COMMON_ODOO_MODULES])).map(value => ({ value }))}

@@ -28,7 +28,7 @@ async def _call(session, name, arguments):
 
 
 def _same_case(current, expected):
-    fields = ("module", "role", "preconditions", "steps", "expected", "assertions")
+    fields = ("module", "role", "priority", "preconditions", "steps", "expected", "assertions")
     return all(current.get(field) == expected.get(field) for field in fields)
 
 
@@ -49,7 +49,7 @@ async def sync_module(environment_id, module, endpoint, token_ref):
                 print(f"unchanged {case['id']} r{current['revision']}")
                 continue
             if current:
-                for field in ("module", "role", "preconditions", "steps", "expected", "assertions"):
+                for field in ("module", "role", "priority", "preconditions", "steps", "expected", "assertions"):
                     if current.get(field) != expected.get(field):
                         print(f"{field}: current={current.get(field)!r} library={expected.get(field)!r}")
                 answer = input(f"Update {case['id']} from r{current['revision']} to the library definition? [y/N] ")
@@ -70,40 +70,45 @@ async def sync_module(environment_id, module, endpoint, token_ref):
 
         repository = await _call(session, "test_repository_get", {"environment_id": environment_id})
         scripts = await _call(session, "test_repository_script_list", {"repository_id": repository["id"]})
-        path = details["script_path"]
-        current_script = next((item for item in scripts if item["path"] == path), None)
-        content = Path(details["script"]).read_text(encoding="utf-8")
-        if current_script:
-            stored_script = await _call(session, "test_repository_script_get", {
-                "repository_id": repository["id"],
-                "path": path,
-            })
-            stored_references = sorted(
-                ({"case_id": item["id"], "revision": item["revision"]} for item in stored_script["cases"]),
+        case_references = {item["case_id"]: item for item in references}
+        current_by_path = {item["path"]: item for item in scripts}
+        for script in details["scripts"]:
+            path = script["path"]
+            current_script = current_by_path.get(path)
+            script_references = sorted(
+                (case_references[case_id] for case_id in script["case_ids"]),
                 key=lambda item: item["case_id"],
             )
-            if stored_script["content"] == content and stored_references == sorted(
-                references, key=lambda item: item["case_id"],
-            ):
-                print(f"unchanged script {path} {current_script['script_revision']}")
-                return
-        saved_script = await _call(session, "test_repository_script_save", {
-            "repository_id": repository["id"],
-            "data": {
-                "path": path,
-                "expected_revision": current_script["current_revision"] if current_script else 0,
-                "content": content,
-                "cases": sorted(references, key=lambda item: item["case_id"]),
-            },
-        })
-        print(json.dumps({
-            "environment_id": environment_id,
-            "module": module,
-            "script_path": path,
-            "script_revision": saved_script["script_revision"],
-            "executor": saved_script["executor"],
-            "cases": saved_script["cases"],
-        }, ensure_ascii=False))
+            content = Path(script["file"]).read_text(encoding="utf-8")
+            if current_script:
+                stored_script = await _call(session, "test_repository_script_get", {
+                    "repository_id": repository["id"],
+                    "path": path,
+                })
+                stored_references = sorted(
+                    ({"case_id": item["id"], "revision": item["revision"]} for item in stored_script["cases"]),
+                    key=lambda item: item["case_id"],
+                )
+                if stored_script["content"] == content and stored_references == script_references:
+                    print(f"unchanged script {path} {current_script['script_revision']}")
+                    continue
+            saved_script = await _call(session, "test_repository_script_save", {
+                "repository_id": repository["id"],
+                "data": {
+                    "path": path,
+                    "expected_revision": current_script["current_revision"] if current_script else 0,
+                    "content": content,
+                    "cases": script_references,
+                },
+            })
+            print(json.dumps({
+                "environment_id": environment_id,
+                "module": module,
+                "script_path": path,
+                "script_revision": saved_script["script_revision"],
+                "executor": saved_script["executor"],
+                "cases": saved_script["cases"],
+            }, ensure_ascii=False))
 
 
 def main():

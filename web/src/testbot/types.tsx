@@ -159,6 +159,7 @@ export type TestCase = {
   id: string
   revision: number
   module?: string
+  priority?: 'P0' | 'P1' | 'P2' | null
   username?: string
   status: string
   deleted?: boolean

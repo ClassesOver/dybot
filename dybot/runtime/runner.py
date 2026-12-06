@@ -33,6 +33,17 @@ class CheckError(Exception):
     pass
 
 
+class OdooRPCError(ValueError):
+    """保留业务校验所需的错误字段，异常文本和日志继续使用固定诊断。"""
+
+    def __init__(self, error, diagnostic="Invalid or unsuccessful Odoo JSON-RPC response"):
+        super().__init__(diagnostic)
+        data = error.get("data") if isinstance(error, dict) else None
+        data = data if isinstance(data, dict) else {}
+        self.odoo_name = data.get("name")
+        self.odoo_message = data.get("message")
+
+
 def odoo_base_url(url):
     parsed = urlsplit(url)
     private_http = False
@@ -98,11 +109,13 @@ def odoo_rpc(environment, *, login, password=None, retry=True, observe=None, tra
                 response.raise_for_status()
                 stage = "protocol"
                 result = response.json()
-                if isinstance(result, dict) and "error" in result:
-                    stage = "remote"
                 if (not isinstance(result, dict) or result.get("jsonrpc") != "2.0"
-                        or type(result.get("id")) is not int or result["id"] != request_id
-                        or "error" in result or "result" not in result):
+                        or type(result.get("id")) is not int or result["id"] != request_id):
+                    raise ValueError("Invalid or unsuccessful Odoo JSON-RPC response")
+                if "error" in result:
+                    stage = "remote"
+                    raise OdooRPCError(result["error"])
+                if "result" not in result:
                     raise ValueError("Invalid or unsuccessful Odoo JSON-RPC response")
             except Exception:
                 if observe is not None:

@@ -114,6 +114,53 @@ def test_single_company_role_scope_records_authorized_read_before_cross_company_
     assert observations == {"authorized_company_role_can_read_posted_voucher": True}
 
 
+def test_multi_company_role_scope_records_authorized_and_denied_reads():
+    """多公司范围不重叠时，分别记录授权读取和越权读取拒绝结果。"""
+    case = next(case for case in get_module("dy_fin_acc")["cases"] if case["id"] == "GL-001-O")
+    observations = {}
+    users = {
+        7: {"id": 7, "company_id": [3, "Company A"], "company_ids": [3]},
+        8: {"id": 8, "company_id": [5, "Company B"], "company_ids": [5]},
+    }
+
+    def execute_for(user_id):
+        def execute(model, method, args, options):
+            if (model, method) == ("ir.module.module", "search_count"):
+                return 1
+            if (model, method) == ("res.users", "read"):
+                return [users[user_id]]
+            if (model, method) == ("account.move", "search"):
+                return [42]
+            if (model, method) == ("account.move", "search_count"):
+                return int(user_id == 7)
+            raise AssertionError(f"未预期的 Odoo 调用 {(model, method)}")
+
+        return execute
+
+    role_users = {"accountant": (7, execute_for(7)), "other_company": (8, execute_for(8))}
+
+    def connect(role, *, retry):
+        assert retry is False
+        return role_users[role]
+
+    def require_addon(capability_id, probe, reason):
+        assert capability_id == "dy_fin_acc"
+        assert probe(execute_for(7)) is True
+
+    def require_interface(new_interface, role=None):
+        assert new_interface is False
+        assert role is None
+
+    case_context = SimpleNamespace(id=case["id"], role=None, assertions=case["assertions"])
+    roles_script.test_voucher_roles_respect_company_read_scope(
+        case["id"], case_context, SimpleNamespace(roles=tuple(role_users)),
+        SimpleNamespace(require=require_interface), SimpleNamespace(require=require_addon),
+        connect, observations.__setitem__,
+    )
+
+    assert observations == {item["id"]: True for item in case["assertions"]}
+
+
 @pytest.mark.parametrize("new_interface,case_id", [(True, "GL-002-N"), (False, "GL-002-O")])
 @pytest.mark.parametrize("discard_saves_changes", [False, True])
 def test_financial_draft_records_observations_and_cleans_up(new_interface, case_id, discard_saves_changes, monkeypatch):

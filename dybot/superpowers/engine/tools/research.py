@@ -311,7 +311,7 @@ TOOLS = {
     'dy_research_progress': (
         '按本轮意图返回下一步；启动或恢复先选择模板填答／逐题问答，70%仅保留进度统计，不决定方式。同一轮传draft_id接续草稿；重新启动须先用草稿start。查询、下载、上传及已有确认不触发入口。本工具只读，next_action不代表授权。',
         {'type': 'object', 'required': ['trace_id', 'module'],
-         'properties': {'trace_id': {'type': 'string', 'pattern': '^[A-Za-z0-9_-]{1,128}$'},
+         'properties': {'trace_id': {'type': 'string', 'pattern': TRACE_ID_PATTERN.pattern},
                         'module': {'type': 'string', 'enum': list(template_modules())},
                         'intent': {'type': 'string', 'enum': ['research', 'progress', 'export', 'import', 'confirm'],
                                    'description': '必填：模型识别当前请求，开始/继续调研research；只查进度progress；明确要清单export；本轮导入/核对已填来源import；回应当前明确确认/保存批次confirm。'},
@@ -321,7 +321,7 @@ TOOLS = {
     'dy_research_unanswered_export': (
         '导出当前问卷完整答卷；本轮明确下载即授权confirmed=true，不受70%门槛。按scope_id选择真实范围，省略时唯一范围复用、多范围分别生成登记副本，不能拼接答案。包含问题投影全量、最新确认答案和附件明细，不覆盖原版本或旧下载。scope文本不支持。',
         {'type': 'object', 'required': ['trace_id', 'module', 'confirmed'],
-         'properties': {'trace_id': {'type': 'string', 'pattern': '^[A-Za-z0-9_-]{1,128}$'},
+         'properties': {'trace_id': {'type': 'string', 'pattern': TRACE_ID_PATTERN.pattern},
                         'module': {'type': 'string', 'enum': list(template_modules())},
                         'scope': {'type': 'string'}, 'scope_id': {'type': 'string'},
                         'confirmed': {'type': 'boolean'}}},

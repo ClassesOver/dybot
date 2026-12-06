@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..odoo_jsonrpc import OdooConfigurationError, OdooRPCError, OdooReadClient, OdooSettings, validate_read_arguments
-from ..trace import TraceStore
+from ..trace import TRACE_ID_PATTERN, TraceStore
 from .runtime import ToolRequestError, append_trace
 
 
@@ -125,7 +125,7 @@ TOOLS = {
         {'type': 'object', 'additionalProperties': False,
          'required': ['trace_id', 'model_name', 'fields'],
          'properties': {
-             'trace_id': {'type': 'string', 'pattern': '^[A-Za-z0-9_-]{1,128}$'},
+             'trace_id': {'type': 'string', 'pattern': TRACE_ID_PATTERN.pattern},
              'model_name': {'type': 'string', 'minLength': 1, 'maxLength': 128,
                             'pattern': '^[a-z0-9_.]+$', 'description': 'Odoo 模型名，仅用于只读 search_read。'},
              'domain': {'type': 'array', 'maxItems': 100,

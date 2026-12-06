@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 
+from dybot.net import parse_bearer_token
 from dybot.tools.core import FunctionContext
 from dybot.tools.mcp_proxy import MCPProxy
 from dybot.tools.mcp_server import McpServerAdapter
@@ -63,10 +64,8 @@ class MCPGateway:
         if headers.get("origin"):
             await JSONResponse({"detail": "Browser origins are not allowed"}, 403)(scope, receive, send)
             return
-        scheme, _, token = headers.get("authorization", "").partition(" ")
-        credential = None
-        if scheme.lower() == "bearer" and token:
-            credential = await run_in_threadpool(self.identify, token, "mcp")
+        token = parse_bearer_token(headers)
+        credential = await run_in_threadpool(self.identify, token, "mcp") if token else None
         if credential is None:
             await JSONResponse({"detail": "Bearer token required"}, 401,
                                headers={"WWW-Authenticate": "Bearer"})(scope, receive, send)

@@ -20,6 +20,8 @@ from sqlalchemy.orm import Session
 from cryptography.fernet import InvalidToken
 from dybot.runtime.store import Environment, decrypt_environment_password
 from dybot.artifacts import MAX_ARTIFACT_BYTES
+from dybot.net import parse_bearer_token
+from dybot.superpowers.engine.trace import TRACE_ID_PATTERN
 from dybot.project_data.research_answers import ResearchAnswers
 from dybot.tools.mcp_gateway import bound_environment, mcp_data_scope, mcp_token_environment, mcp_user
 from dybot.superpowers.workspace import workspace_access_for_scope, workspace_for_scope
@@ -27,7 +29,7 @@ from dybot.superpowers.workspace import workspace_access_for_scope, workspace_fo
 
 class LocalTraceEvent(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    trace_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")
+    trace_id: str = Field(pattern=TRACE_ID_PATTERN.pattern)
     event: dict
 
 
@@ -207,8 +209,8 @@ def register_superpowers_routes(app, mcp, *, engine, trace, web_user, web_write=
         )
 
     def local_mcp_credential(request):
-        scheme, _, token = request.headers.get("authorization", "").partition(" ")
-        credential = identify(token, "mcp") if scheme.lower() == "bearer" and token else None
+        token = parse_bearer_token(request.headers)
+        credential = identify(token, "mcp") if token else None
         if credential is None:
             raise HTTPException(401, "Bearer token required", headers={"WWW-Authenticate": "Bearer"})
         if credential.environment_id is None:

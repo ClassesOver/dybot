@@ -225,10 +225,10 @@ def _deliver_with_retries(
             if http_status not in RETRYABLE_STATUS or attempt >= max_attempts:
                 break
         except ValueError as exc:
-            error_message = f"{type(exc).__name__}: {str(exc)}"[:240]
+            error_message = f"{type(exc).__name__}: {str(exc)}".replace("\x00", "")[:240]
             break
         except Exception as exc:
-            error_message = f"{type(exc).__name__}: {str(exc)}"[:240]
+            error_message = f"{type(exc).__name__}: {str(exc)}".replace("\x00", "")[:240]
             if attempt >= max_attempts:
                 break
         delay = retry_delays[min(attempt - 1, len(retry_delays) - 1)] if retry_delays else 0

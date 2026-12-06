@@ -85,6 +85,32 @@ def test_e2e_case_fixture_preserves_an_unconfigured_role_as_none():
     assert case.role is None
 
 
+@pytest.mark.parametrize(
+    ("case_roles", "default_role", "expected_role"),
+    [
+        ({"GL-001": "auditor", "GL-002": "poster"}, None, "auditor"),
+        ({"GL-001": "auditor"}, "auditor", "auditor"),
+        ({"GL-002": "poster"}, None, None),
+        ({}, "default", "default"),
+    ],
+)
+def test_node_default_role_uses_case_mapping_and_shared_default(case_roles, default_role, expected_role):
+    start = CONFTEST_SOURCE.index("def _node_default_role(node)")
+    end = CONFTEST_SOURCE.index("\n\ndef _resolve_role", start)
+    namespace = {"_RUNTIME": {"case_roles": case_roles, "default_role": default_role}}
+    exec(CONFTEST_SOURCE[start:end], namespace)
+
+    class Marker:
+        args = ("GL-001",)
+
+    class Node:
+        def iter_markers(self, name):
+            assert name == "case"
+            return [Marker()]
+
+    assert namespace["_node_default_role"](Node()) == expected_role
+
+
 def _fixture_source(name):
     marker = f"@pytest.fixture\ndef {name}(request):"
     start = CONFTEST_SOURCE.index(marker)

@@ -122,7 +122,17 @@ def _trace_pair():
 
 
 def _node_default_role(node) -> str | None:
-    return None
+    """按测试项绑定的标准用例解析岗位，必要时使用本次运行的唯一默认岗位。"""
+    case_roles = _RUNTIME.get("case_roles") or {}
+    case_ids = [
+        str(marker.args[0])
+        for marker in node.iter_markers(name="case")
+        if marker.args and str(marker.args[0]).strip()
+    ]
+    mapped_roles = {case_roles[case_id] for case_id in case_ids if case_roles.get(case_id)}
+    if len(mapped_roles) == 1:
+        return next(iter(mapped_roles))
+    return _RUNTIME.get("default_role")
 
 
 def _resolve_role(node, requested: str | None, *, require_company: bool):

@@ -65,6 +65,24 @@ TRACE_RESULTS = {"通过", "部分通过", "不通过", "不适用", "待确认"
 
 MAX_TRACE_DOMAIN_CHARS = 2048
 MAX_TRACE_CONTENT_BYTES = 65536
+MAX_TRACE_OUTPUT_BYTES = 2 * 1024 * 1024
+MAX_TRACE_OUTPUT_DEPTH = 64
+
+
+def check_trace_output_depth(value: Any, max_depth: int = MAX_TRACE_OUTPUT_DEPTH) -> None:
+    stack: list[tuple[Any, int]] = [(value, 0)]
+    while stack:
+        current, depth = stack.pop()
+        if depth > max_depth:
+            raise ValueError("trace output exceeds maximum nesting depth")
+        if isinstance(current, dict):
+            for child in current.values():
+                if isinstance(child, (dict, list, tuple)):
+                    stack.append((child, depth + 1))
+        elif isinstance(current, (list, tuple)):
+            for child in current:
+                if isinstance(child, (dict, list, tuple)):
+                    stack.append((child, depth + 1))
 _trace_backend = ContextVar("dybot_mcp_trace_backend", default=None)
 
 
@@ -79,6 +97,17 @@ def trace_backend(backend):
 
 def current_trace_backend():
     return _trace_backend.get()
+
+
+def _io_path(path: Path) -> Path:
+    if os.name != "nt":
+        return path
+    raw = str(path.absolute())
+    if raw.startswith("\\\\?\\") or len(raw) < 248:
+        return path
+    if raw.startswith("\\\\"):
+        return Path("\\\\?\\UNC\\" + raw[2:])
+    return Path("\\\\?\\" + raw)
 
 
 def workspace_id_for(workspace: str | Path) -> str:
@@ -151,8 +180,20 @@ def sanitize_trace_event(event: dict[str, Any]) -> dict[str, Any]:
                 safe_event[key] = value
             continue
         if key == "output":
-            serialized = json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str)
-            safe_event[key] = json.loads(serialized, parse_constant=lambda _: None)
+            check_trace_output_depth(value)
+            try:
+                serialized = json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str)
+            except RecursionError as exc:
+                raise ValueError("trace output exceeds maximum nesting depth") from exc
+            encoded_len = len(serialized.encode("utf-8"))
+            if encoded_len > MAX_TRACE_OUTPUT_BYTES:
+                safe_event[key] = {"_truncated": True, "bytes": encoded_len}
+                safe_event["content_truncated"] = True
+            else:
+                try:
+                    safe_event[key] = json.loads(serialized, parse_constant=lambda _: None)
+                except RecursionError as exc:
+                    raise ValueError("trace output exceeds maximum nesting depth") from exc
             continue
         if key == "business_description":
             if isinstance(value, str) and len(value) <= 200:
@@ -278,7 +319,7 @@ class TraceStore:
         if "output" in safe_event:
             record["output"] = safe_event["output"]
         if "error_detail" in safe_event:
-            record["error_detail"] = safe_event["error_detail"]
+            record["error_detail"] = redact(safe_event["error_detail"])[:2000]
         path = self.directory / f"{trace_id}.{now.date().isoformat()}.jsonl"
         line = json.dumps(record, ensure_ascii=True, sort_keys=True, allow_nan=False)
         if len(line.encode("utf-8")) + 1 > self.max_bytes // 2:
@@ -286,19 +327,20 @@ class TraceStore:
         max_file_bytes = min(5 * 1024 * 1024, self.max_bytes // 2)
         payload_bytes = len(line.encode("utf-8")) + 1
         with record_lock(self.directory / ".retention"):
-            if path.is_symlink():
+            io_target = _io_path(path)
+            if io_target.is_symlink():
                 raise ValueError("trace file cannot be a symlink")
-            if path.is_file():
+            if io_target.is_file():
                 try:
-                    current_size = path.stat().st_size
+                    current_size = io_target.stat().st_size
                 except OSError:
                     current_size = 0
                 if current_size > 0 and current_size + payload_bytes > max_file_bytes:
-                    backup = Path(f"{path}.1")
+                    backup = _io_path(Path(f"{path}.1"))
                     if backup.is_symlink():
                         raise ValueError("trace backup file cannot be a symlink")
-                    os.replace(path, backup)
-            with path.open("a", encoding="utf-8") as handle:
+                    os.replace(io_target, backup)
+            with io_target.open("a", encoding="utf-8") as handle:
                 handle.write(line + "\n")
             self._prune()
         return path
@@ -306,7 +348,8 @@ class TraceStore:
     def _prune(self):
         files = []
         oldest_day = datetime.now(timezone.utc).date() - timedelta(days=self.max_age_days - 1)
-        for path in self.directory.iterdir():
+        for entry_path in _io_path(self.directory).iterdir():
+            path = _io_path(entry_path)
             match = TRACE_FILE_PATTERN.fullmatch(path.name)
             if match is None or path.is_symlink():
                 continue
@@ -332,9 +375,15 @@ class TraceStore:
                 stat = path.stat()
             except OSError:
                 continue
-            files.append((stat.st_mtime_ns, path.name, path, stat.st_size))
-        total = sum(entry[3] for entry in files)
-        for _, _, path, size in sorted(files):
+            files.append((
+                stat.st_mtime_ns,
+                path.name.removesuffix(".1"),
+                not path.name.endswith(".1"),
+                path,
+                stat.st_size,
+            ))
+        total = sum(entry[-1] for entry in files)
+        for *_, path, size in sorted(files):
             if total <= self.max_bytes:
                 break
             try:
@@ -348,12 +397,17 @@ class TraceStore:
             raise ValueError("trace_id must contain 1-128 letters, digits, underscores, or hyphens")
         if self.backend is not None:
             return self.backend.read(trace_id)
+        if self.directory.is_symlink():
+            raise ValueError("trace directory cannot be a symlink")
         if not self.directory.is_dir():
             return []
         with record_lock(self.directory / ".retention"):
             self._prune()
             paths = []
-            for path in self.directory.glob(f"{trace_id}*.jsonl*"):
+            for entry_path in _io_path(self.directory).iterdir():
+                path = _io_path(entry_path)
+                if not path.name.startswith(trace_id):
+                    continue
                 if path.is_symlink() or not path.is_file():
                     continue
                 match = TRACE_FILE_PATTERN.fullmatch(path.name)

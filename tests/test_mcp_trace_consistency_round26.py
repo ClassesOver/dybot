@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from mcp.server.fastmcp import FastMCP
 from sqlalchemy.orm import Session
 
-from dybot.plugin_management.project_data.research_answers import DataScope, ScopeMember
+from dybot.project_data.research_answers import DataScope, ScopeMember
 from dybot.runtime.store import Store
 from dybot.superpowers.engine.odoo_jsonrpc import OdooRPCError
 from dybot.superpowers.engine.tools import runtime as tools_runtime

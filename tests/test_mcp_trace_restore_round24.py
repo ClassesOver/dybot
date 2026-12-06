@@ -11,8 +11,8 @@ from alembic.config import Config
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from dybot.plugin_management.project_data.research_answers import DataScope, ResearchAnswers, ScopeMember
-from dybot.plugin_management.tracing.remote_trace import RemoteTrace, TraceMetadata, TraceUpload, TraceUploadLine
+from dybot.project_data.research_answers import DataScope, ResearchAnswers, ScopeMember
+from dybot.tracing.remote_trace import RemoteTrace, TraceMetadata, TraceUpload, TraceUploadLine
 from dybot.runtime.store import Environment, Store
 from dybot.superpowers.tracing import MCPTrace
 from dybot.tools.mcp_gateway import MCPGateway
@@ -68,7 +68,7 @@ def test_mcp_gateway_records_http_trace_for_non_json_500_and_empty_error_respons
     try:
         mcp_trace = MCPTrace(store.engine)
         gw = MCPGateway(
-            identify=lambda *a: None, catalog=None, resolve_plugin=None,
+            identify=lambda *a: None, catalog=None,
             scope_for_environment=None, trace=mcp_trace,
         )
         req_500 = b'{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"dy_demo","arguments":{"trace_id":"tr-500"}}}'

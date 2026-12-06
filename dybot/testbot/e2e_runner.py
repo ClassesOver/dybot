@@ -447,6 +447,29 @@ def odoo_page(request):
 '''
 
 
+FORBIDDEN_ROLE_PASSWORD_REF_PREFIXES = (
+    "DYBOT_", "DY_", "PYTHON", "PYTEST_", "LD_", "DYLD_",
+    "NODE_", "PLAYWRIGHT_", "UV_", "PIP_", "SSL_", "REQUESTS_", "CURL_",
+    "AWS_", "GITHUB_",
+)
+FORBIDDEN_ROLE_PASSWORD_REFS = frozenset({
+    *(key.upper() for key in SAFE_ENV_KEYS),
+    "PYTHONPATH", "DATABASE_URL", "SECRET_KEY",
+    "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+})
+
+
+def is_allowed_role_password_ref(ref: str | None) -> bool:
+    if not isinstance(ref, str) or not ref:
+        return False
+    upper = ref.upper()
+    if upper in FORBIDDEN_ROLE_PASSWORD_REFS:
+        return False
+    if upper.startswith(FORBIDDEN_ROLE_PASSWORD_REF_PREFIXES):
+        return False
+    return True
+
+
 def _sanitized_env(
     environment,
     roles: dict[str, dict],
@@ -456,21 +479,21 @@ def _sanitized_env(
     child = {key: value for key in SAFE_ENV_KEYS if (value := os.environ.get(key)) is not None}
     if "SSL_CERT_FILE" in child and "NODE_EXTRA_CA_CERTS" not in child:
         child["NODE_EXTRA_CA_CERTS"] = child["SSL_CERT_FILE"]
+    secret_refs = {
+        item["password_ref"] for item in roles.values() if item.get("password_ref")
+    } - {"DYBOT_E2E_ENV_PASSWORD", "DYBOT_E2E_ROLE_PASSWORD"}
+    for ref in secret_refs:
+        if is_allowed_role_password_ref(ref) and (secret := os.environ.get(ref)) is not None:
+            child[ref] = secret
+    if extra_secrets:
+        child.update(extra_secrets)
+    if getattr(environment, "password_ciphertext", None):
+        child["DYBOT_E2E_ENV_PASSWORD"] = decrypt_environment_password(environment.password_ciphertext)
     child["PYTHONPATH"] = REPO_ROOT
     child["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
     child["PYTHONDONTWRITEBYTECODE"] = "1"
     child["PYTHONUTF8"] = "1"
     child["DYBOT_E2E_CONFIG"] = str(config_path)
-    if getattr(environment, "password_ciphertext", None):
-        child["DYBOT_E2E_ENV_PASSWORD"] = decrypt_environment_password(environment.password_ciphertext)
-    secret_refs = {
-        item["password_ref"] for item in roles.values() if item.get("password_ref")
-    } - {"DYBOT_E2E_ENV_PASSWORD"}
-    for ref in secret_refs:
-        if ref and (secret := os.environ.get(ref)) is not None:
-            child[ref] = secret
-    if extra_secrets:
-        child.update(extra_secrets)
     return child
 
 
@@ -497,10 +520,13 @@ def _terminate_process_tree(process: subprocess.Popen):
     if process.poll() is not None:
         return
     if os.name == "nt":
-        subprocess.run(
-            ["taskkill", "/F", "/T", "/PID", str(process.pid)],
-            timeout=10, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
-        )
+        try:
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(process.pid)],
+                timeout=10, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+            )
+        except (subprocess.TimeoutExpired, OSError):
+            pass
     else:
         try:
             os.killpg(process.pid, signal.SIGKILL)
@@ -510,14 +536,25 @@ def _terminate_process_tree(process: subprocess.Popen):
         process.wait(timeout=5)
     except subprocess.TimeoutExpired:
         process.kill()
+        try:
+            process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            pass
 
 
-def e2e_receipt(exit_code: int | None, digest: str, *, cancelled: bool = False) -> dict[str, object]:
+def e2e_receipt(exit_code: int | None, digest: str, *, cancelled: bool = False,
+                started: bool = True) -> dict[str, object]:
     outcome = "cancelled" if cancelled else {
         None: "timed_out", 0: "passed", 1: "test_failure", 2: "interrupted", 3: "execution_error",
         4: "usage_error", 5: "no_tests",
     }.get(exit_code, "execution_error")
-    return {"outcome": outcome, "exit_code": exit_code, "sha256": digest, "runner": "odoo-e2e-pytest"}
+    return {
+        "outcome": outcome,
+        "exit_code": exit_code,
+        "sha256": digest,
+        "runner": "odoo-e2e-pytest",
+        "started": started,
+    }
 
 
 def execute_odoo_e2e_pytest(
@@ -563,8 +600,11 @@ def execute_odoo_e2e_pytest(
             }
     secret_refs = {
         item["password_ref"] for item in role_map.values() if item.get("password_ref")
-    } - {"DYBOT_E2E_ENV_PASSWORD"}
-    secret_values = [os.environ[ref] for ref in secret_refs if ref and os.environ.get(ref)]
+    } - {"DYBOT_E2E_ENV_PASSWORD", "DYBOT_E2E_ROLE_PASSWORD"}
+    secret_values = [
+        os.environ[ref] for ref in secret_refs
+        if is_allowed_role_password_ref(ref) and os.environ.get(ref)
+    ]
     secret_values.extend(decrypted_role_env.values())
     if getattr(environment, "password_ciphertext", None):
         secret_values.append(decrypt_environment_password(environment.password_ciphertext))
@@ -626,7 +666,7 @@ def execute_odoo_e2e_pytest(
         exit_code = None
 
         if should_stop is not None and should_stop():
-            return e2e_receipt(None, digest, cancelled=True)
+            return e2e_receipt(None, digest, cancelled=True, started=False)
 
         with subprocess.Popen(
             command, cwd=str(work_dir), env=child_env,
@@ -720,15 +760,17 @@ def execute_odoo_e2e_pytest(
                     break
                 if path.is_symlink() or not path.is_file() or path.name in reserved or len(path.name) > 80:
                     continue
-                is_text = path.suffix.lower() in (".txt", ".log", ".json", ".html", ".xml", ".csv")
-                read_limit = 512 * 1024 + (artifact_overlap if is_text else 0)
+                should_redact = path.suffix.lower() not in (
+                    ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico",
+                )
+                read_limit = 512 * 1024 + (artifact_overlap if should_redact else 0)
                 with path.open("rb") as handle:
                     content = handle.read(read_limit)
-                if is_text:
+                if should_redact:
                     content = _redact_secrets(content, secret_values, resolve_env=False)
                 extra_artifacts[path.name] = content[:512 * 1024]
 
-        return e2e_receipt(exit_code, digest, cancelled=cancelled)
+        return e2e_receipt(exit_code, digest, cancelled=cancelled, started=True)
 
 
 def read_e2e_junit(junit: bytes | bytearray) -> list[dict[str, object]]:
@@ -783,8 +825,9 @@ def e2e_completion(receipt: dict[str, object] | None, junit: bytes | bytearray,
                    cases: tuple[CasePlan, ...]) -> tuple[Completion, list[dict[str, str]] | None]:
     if receipt is None:
         return Completion(outcome="execution_error", diagnostic="e2e_runner_error"), None
+    started = bool(receipt.get("started", True))
     if receipt["outcome"] == "cancelled":
-        return Completion(outcome="cancelled", cleanup_ok=True), None
+        return Completion(outcome="cancelled", cleanup_ok=not started), None
 
     outcome = str(receipt["outcome"])
     parsed: list[dict[str, object]] | None = None
@@ -802,17 +845,19 @@ def e2e_completion(receipt: dict[str, object] | None, junit: bytes | bytearray,
     )
 
     if outcome == "timed_out":
-        return Completion(outcome="timed_out", diagnostic="timed_out", cleanup_ok=True), public_tests
+        return Completion(outcome="timed_out", diagnostic="timed_out", cleanup_ok=False), public_tests
     if outcome in ("no_tests",) or (outcome == "passed" and not parsed):
         return Completion(outcome="zero_collection", diagnostic="no_tests", cleanup_ok=True), public_tests
-    if outcome not in ("passed", "test_failure") or parsed is None:
+    if outcome == "usage_error":
         return Completion(outcome="execution_error", diagnostic=outcome, cleanup_ok=True), public_tests
+    if outcome not in ("passed", "test_failure") or parsed is None:
+        return Completion(outcome="execution_error", diagnostic=outcome, cleanup_ok=False), public_tests
 
     all_statuses = {str(item["status"]) for item in parsed}
     if "error" in all_statuses:
         first_err = next((str(item["diagnostic"]) for item in parsed if item["status"] == "error" and item["diagnostic"]),
                          "pytest_error")
-        return Completion(outcome="execution_error", diagnostic=first_err[:500], cleanup_ok=True), public_tests
+        return Completion(outcome="execution_error", diagnostic=first_err[:500], cleanup_ok=False), public_tests
 
     planned_ids = {case.id for case in cases}
     by_case: dict[str, list[dict[str, object]]] = {case.id: [] for case in cases}

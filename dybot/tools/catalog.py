@@ -270,7 +270,8 @@ class Catalog:
             select(Binding)
             .join(EnvironmentGrant, EnvironmentGrant.environment_id == Binding.environment_id)
             .join(User, User.username == EnvironmentGrant.username)
-            .where(EnvironmentGrant.username == username, User.active.is_(True))
+            .join(Environment, Environment.id == Binding.environment_id)
+            .where(EnvironmentGrant.username == username, User.active.is_(True), Environment.active.is_(True))
         )
 
     def resolve_environment(self, username, environment_id):
@@ -284,11 +285,9 @@ class Catalog:
         with Session(self.engine) as db:
             binding = db.scalar(
                 self._authorized_bindings(username)
-                .join(Environment, Environment.id == Binding.environment_id)
                 .where(
                     Binding.id == identifier, Binding.enabled.is_(True),
                     Binding.service_id == "environment-check",
-                    Environment.active.is_(True),
                 )
             )
             return binding.environment_id if binding else None
@@ -298,11 +297,8 @@ class Catalog:
             return db.execute(
                 self._authorized_bindings(username).add_columns(Upstream).join(
                     Upstream, (Upstream.binding_id == Binding.id) & (Upstream.username == username),
-                ).join(
-                    Environment, Environment.id == Binding.environment_id,
                 ).where(
                     Binding.id == identifier, Binding.enabled.is_(True),
-                    Environment.active.is_(True),
                 )
             ).one_or_none()
 
@@ -326,7 +322,6 @@ class Catalog:
                 .add_columns(Service, Category, Environment.name)
                 .join(Service, Service.id == Binding.service_id)
                 .join(Category, Category.id == Service.category_id)
-                .join(Environment, Environment.id == Binding.environment_id)
                 .outerjoin(Upstream, (Upstream.binding_id == Binding.id) & (Upstream.username == username))
                 .where(or_(Service.source != "upstream", Upstream.username.is_not(None)))
                 .order_by(Category.position, Category.id, Service.id, Binding.environment_id)

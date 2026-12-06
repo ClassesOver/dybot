@@ -83,6 +83,8 @@ class ProjectMemory:
             db.add(MemoryFile(scope_id=scope_id, filename=filename, latest=0))
 
     def read(self, username, scope_id, filename, revision=None, *, environment_id=None):
+        if "\x00" in scope_id or "\x00" in filename:
+            return None
         if revision is not None and not 1 <= revision <= 2147483647:
             return None
         with Session(self.engine) as db:
@@ -95,6 +97,8 @@ class ProjectMemory:
             return item.public() if item else None
 
     def list_files(self, username, scope_id, *, environment_id=None):
+        if "\x00" in scope_id:
+            return None
         with Session(self.engine) as db:
             if ResearchAnswers._access(db, scope_id, username, environment_id) is None:
                 return None
@@ -115,6 +119,8 @@ class ProjectMemory:
     def changes(self, username, scope_id, after, limit, *, environment_id=None):
         if not 1 <= limit <= 200:
             raise ValueError("limit must be between 1 and 200")
+        if "\x00" in scope_id:
+            return None
         with Session(self.engine) as db:
             if ResearchAnswers._access(db, scope_id, username, environment_id) is None:
                 return None
@@ -129,9 +135,17 @@ class ProjectMemory:
     def save(self, username, scope_id, filename, change: MemoryChange, *, environment_id=None):
         if not change.confirmed:
             raise ValueError("Memory writes require explicit confirmation")
+        if (
+            "\x00" in filename
+            or "\x00" in change.request_id
+            or (change.expected_content is not None and "\x00" in change.expected_content)
+        ):
+            raise ValueError("Memory fields must not contain NUL characters")
         content = change.content.encode("utf-8")
         if b"\x00" in content:
             raise ValueError("Memory content must be UTF-8 text without NUL characters")
+        if "\x00" in scope_id:
+            return None
         digest = fingerprint({"filename": filename, "change": change.model_dump(mode="json")})
         with Session(self.engine) as db, db.begin():
             scope = ResearchAnswers._access(db, scope_id, username, environment_id, write=True, lock=True)

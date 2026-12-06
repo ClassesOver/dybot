@@ -57,10 +57,14 @@ class TraceMetadata(BaseModel):
     def validate_output(cls, value: Any) -> Any:
         if value is None:
             return None
+        from dybot.superpowers.engine.trace import check_trace_output_depth
+        check_trace_output_depth(value)
         try:
-            json.dumps(value, allow_nan=False)
+            serialized = json.dumps(value, allow_nan=False, separators=(",", ":"))
         except (TypeError, ValueError, RecursionError) as exc:
             raise ValueError("Trace output must be valid JSON without NaN or Infinity") from exc
+        if len(serialized.encode("utf-8")) > 256 * 1024:
+            raise ValueError("Trace output exceeds maximum size of 256 KiB")
         return value
 
 
@@ -162,6 +166,12 @@ class RemoteTrace:
             identifier = sha256(f"{parent_id}:{generation}".encode()).hexdigest()
             existing = db.get(TraceSource, identifier)
             if existing is None:
+                from sqlalchemy import func
+                child_count = db.scalar(
+                    select(func.count()).select_from(TraceSource).where(TraceSource.parent_id == parent.id)
+                ) or 0
+                if child_count >= 1024:
+                    raise ValueError("Maximum trace generations exceeded for this source")
                 db.add(TraceSource(id=identifier, parent_id=parent.id, scope_id=parent.scope_id,
                                    workspace=parent.workspace, username=parent.username, revision=parent.revision,
                                    run_id=parent.run_id, token_digest=parent.token_digest, cursor=0))
@@ -187,7 +197,7 @@ class RemoteTrace:
                 TraceSource.id == source_id, TraceSource.token_digest == sha256(token.encode()).hexdigest(),
                 TraceSource.enabled.is_(True),
             ))
-            if source is None or ResearchAnswers._access(db, source.scope_id, source.username, None) is None:
+            if source is None or ResearchAnswers._access(db, source.scope_id, source.username, None, active_environment=True) is None:
                 return None
             return {"cursor": source.cursor}
 

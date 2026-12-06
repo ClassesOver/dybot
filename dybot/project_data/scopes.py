@@ -26,6 +26,8 @@ def register(app, *, answers, web_user, file_user):
                 answers.upload, credential.username, scope_id, name, bytes(body),
                 environment_id=credential.environment_id,
             )
+        except ArtifactIntegrityError as exc:
+            raise HTTPException(409, "Attachment failed integrity verification") from exc
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         if item is None:

@@ -52,11 +52,19 @@ class MCPCollections:
         arguments = request.model_dump(mode="json", exclude_none=True)
         fingerprint = digest(canonical(arguments))
         with Session(self.engine) as db, db.begin():
+            query = select(Run).where(Run.username == username, Run.request_id == request.request_id)
+            run = db.scalar(query)
+            if run is not None:
+                if not run.tool_collection or run.tool_collection["fingerprint"] != fingerprint:
+                    raise RequestConflict("Request ID already used for a different run")
+                if environment_id is not None and environment_id != run.environment_id:
+                    return None
+                if not db.scalar(select(Run.id).where(Run.id == run.id, run_visible_to(username))):
+                    return None
+                return run.public()
             binding = db.get(Binding, request.binding_id)
             if binding is None or (environment_id is not None and environment_id != binding.environment_id):
                 return None
-            query = select(Run).where(Run.username == username, Run.request_id == request.request_id)
-            run = db.scalar(query)
             if run is None:
                 try:
                     upstream = Catalog.collection_endpoint(db, binding, username)

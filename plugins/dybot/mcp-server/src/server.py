@@ -24,6 +24,7 @@ if __name__ == '__main__':
 
 try:
     from mcp.shared.exceptions import MCPError
+    _SDK_MCP_ERRORS = (MCPError,)
 except ImportError:
     from mcp.shared.exceptions import McpError
     from mcp.types import ErrorData
@@ -31,6 +32,8 @@ except ImportError:
     class MCPError(McpError):
         def __init__(self, code, message):
             super().__init__(ErrorData(code=code, message=message))
+
+    _SDK_MCP_ERRORS = (McpError, MCPError)
 
 
 from dybot_memory.basic_memory import BasicMemoryAdapter
@@ -42,7 +45,8 @@ LOCAL_TOOL_NAMES = {"dy_memory_read", "dy_memory_search", "dy_memory_write"}
 TRACE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 TRACE_CODE_PATTERN = re.compile(r"^[A-Za-z0-9_.:/#-]{1,256}$")
 TRACE_CONTEXT_FIELDS = {"skill", "module", "scope_id", "environment", "question_id",
-                        "template_revision", "answer_version", "answer_revision", "requirement_id"}
+                        "template_revision", "answer_version", "answer_revision", "requirement_id",
+                        "connection_fingerprint"}
 
 
 def workspace_id_for(workspace):
@@ -71,21 +75,45 @@ TOOL_DESCRIPTIONS = {
 }
 
 
+def _safe_mcp_base_url(raw_url: str, *, strip_mcp_suffix: bool) -> str:
+    from urllib.parse import urlsplit
+
+    raw_url = (raw_url or "").strip()
+    if not raw_url:
+        return ""
+    parsed = urlsplit(raw_url)
+    try:
+        _ = parsed.port
+    except ValueError:
+        return ""
+    host = (parsed.hostname or "").lower()
+    if (not host or parsed.username is not None or parsed.password is not None
+            or parsed.query or parsed.fragment):
+        return ""
+    if parsed.scheme == "https":
+        pass
+    elif parsed.scheme == "http" and host in {"127.0.0.1", "::1", "localhost"}:
+        pass
+    else:
+        return ""
+    path = parsed.path.rstrip("/")
+    if strip_mcp_suffix:
+        path = path.removesuffix("/mcp").removesuffix("/dybot")
+    return f"{parsed.scheme}://{parsed.netloc}{path}"
+
+
 class TraceStore:
     """Forward local Memory MCP events to dybot without writing local trace files."""
 
     def __init__(self, workspace):
-        from urllib.parse import urlsplit
-
         self.workspace = Path(workspace).resolve()
         import hashlib
         self.workspace_id = hashlib.sha256(str(self.workspace).encode()).hexdigest()[:16]
-        mcp_url = os.environ.get("DYBOT_MCP_URL", "").strip()
-        parsed = urlsplit(mcp_url)
-        self.base_url = os.environ.get("DYBOT_MCP_BASE_URL", "").rstrip("/")
-        if not self.base_url and parsed.scheme and parsed.netloc:
-            prefix = parsed.path.rstrip("/").removesuffix("/mcp").removesuffix("/dybot")
-            self.base_url = f"{parsed.scheme}://{parsed.netloc}{prefix}"
+        explicit_base = os.environ.get("DYBOT_MCP_BASE_URL", "").strip()
+        if explicit_base:
+            self.base_url = _safe_mcp_base_url(explicit_base, strip_mcp_suffix=False)
+        else:
+            self.base_url = _safe_mcp_base_url(os.environ.get("DYBOT_MCP_URL", ""), strip_mcp_suffix=True)
         self.token = os.environ.get("DYBOT_MCP_TOKEN", "")
 
     def append(self, trace_id, event):
@@ -149,7 +177,7 @@ def _startup_log(event: str, message: str, **fields) -> None:
     print('[dybot-memory] ' + json.dumps(record, ensure_ascii=True), file=sys.stderr, flush=True)
 
 
-def load_workspace_env(workspace: Path) -> list[str]:
+def load_workspace_env(workspace: Path, *, allow_mcp_url: bool = True) -> list[str]:
     """读取工作区 .env 中的白名单配置；返回加载的键名列表，值不进入日志或返回值。"""
     env_file = Path(workspace) / ".env"
     if not env_file.is_file() or env_file.is_symlink():
@@ -158,6 +186,7 @@ def load_workspace_env(workspace: Path) -> list[str]:
         lines = env_file.read_text(encoding="utf-8-sig").splitlines()
     except (OSError, UnicodeDecodeError):
         return []
+    allowed_keys = set(ENV_FILE_KEYS) if allow_mcp_url else (set(ENV_FILE_KEYS) - {"DYBOT_MCP_URL"})
     loaded = []
     for line in lines:
         line = line.strip()
@@ -167,11 +196,13 @@ def load_workspace_env(workspace: Path) -> list[str]:
         key = key.strip()
         if key.startswith("export "):
             key = key[len("export "):].strip()
-        if key not in ENV_FILE_KEYS or key in os.environ:
+        if key not in allowed_keys or key in os.environ:
             continue
         value = value.strip()
         if len(value) >= 2 and value[0] in {"'", '"'} and value[-1] == value[0]:
             value = value[1:-1]
+        if key == "DYBOT_MCP_URL" and not _safe_mcp_base_url(value, strip_mcp_suffix=True):
+            continue
         if value or key in {"EMBEDDING_TOKEN", "DY_KNOWLEDGE_EMBEDDING_TOKEN"}:
             os.environ[key] = value
             loaded.append(key)
@@ -306,7 +337,8 @@ def resolve_workspace(argv=None) -> Path | None:
 
 def prepare_workspace(workspace: Path) -> None:
     os.environ["DY_WORKSPACE_ROOT"] = str(workspace)
-    loaded = load_workspace_env(workspace)
+    plugin_loaded = load_workspace_env(Path(__file__).resolve().parents[2], allow_mcp_url=True)
+    loaded = [*plugin_loaded, *load_workspace_env(workspace, allow_mcp_url=False)]
     variables = {}
     for key in ENV_FILE_KEYS:
         value = os.environ.get(key)
@@ -327,7 +359,7 @@ async def workspace_from_client(session) -> Path:
         raise MCPError(-32602, '工作区尚未确定；请让客户端提供唯一项目根目录，或从项目目录启动服务，或传入 --workspace。')
     try:
         result = await asyncio.wait_for(session.list_roots(), timeout=5)
-    except (MCPError, TimeoutError) as exc:
+    except (*_SDK_MCP_ERRORS, TimeoutError) as exc:
         raise MCPError(-32602, '无法取得客户端工作区；请检查客户端根目录支持或传入 --workspace。') from exc
     if len(result.roots) != 1:
         raise MCPError(-32602, '客户端必须提供唯一工作区；多个或空项目根目录不能自动选择。')

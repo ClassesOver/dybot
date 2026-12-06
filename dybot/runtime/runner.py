@@ -6,6 +6,7 @@ import os
 import secrets
 import socket
 import ssl
+import subprocess
 import time
 from contextlib import contextmanager
 from functools import partial
@@ -279,7 +280,7 @@ def run_repository_pytest_once(store, image, *, runner_id=None, sweep_cancellati
                 package, digest, image, timeout=claim.timeout_seconds or PYTEST_TIMEOUT,
                 log=log, log_lock=log_lock, junit=junit, should_stop=should_stop,
             )
-        except (OSError, ValueError):
+        except (OSError, ValueError, subprocess.SubprocessError):
             logger.exception("Repository pytest runner failed for run %s", claim.run_id)
         flush_log(final=True)
         completion, tests = pytest_completion(receipt, junit)
@@ -335,7 +336,7 @@ def run_odoo_e2e_pytest_once(store, *, runner_id=None, sweep_cancellations=True)
                 extra_artifacts=extra_artifacts,
                 should_stop=should_stop,
             )
-        except (OSError, ValueError, RuntimeError, InvalidToken):
+        except (OSError, ValueError, RuntimeError, InvalidToken, subprocess.SubprocessError):
             logger.exception("Odoo E2E pytest runner failed for run %s", claim.run_id)
         finally:
             stopped.set()

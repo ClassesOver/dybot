@@ -160,7 +160,7 @@ def render_cases_workbook(items):
             item.get("steps", ""),
             item.get("expected", ""),
             json.dumps(item.get("assertions", []), ensure_ascii=False, separators=(",", ":")),
-            item.get("priority", ""),
+            item.get("priority") or None,
         )
         for col_index, value in enumerate(values, 1):
             cell = sheet.cell(row=row_index, column=col_index)
@@ -197,17 +197,38 @@ def parse_cases(content):
                 raise CaseImportError(number, "row", "Workbook exceeds the row limit")
             if not any(cell.value is not None for cell in cells):
                 continue
-            legacy_shape = (
-                header in (COLUMNS, PRE_PRIORITY_COLUMNS)
-                and (len(cells) == 6 or len(cells) >= len(PRE_PRIORITY_LEGACY_COLUMNS))
-                and bool(cells[3].value)
-                and cells[4].value in (None, "")
-            )
-            row_columns = (
-                PRE_PRIORITY_LEGACY_COLUMNS
-                if legacy_shape or header == PRE_PRIORITY_COLUMNS and len(cells) >= len(PRE_PRIORITY_LEGACY_COLUMNS)
-                else columns
-            )
+            def _looks_like_current_row() -> bool:
+                if len(cells) != len(COLUMNS):
+                    return False
+                col6 = cells[6].value.strip() if isinstance(cells[6].value, str) else ""
+                col7 = cells[7].value.strip() if isinstance(cells[7].value, str) else ""
+                return col6.startswith("[") or col7 in ("P0", "P1", "P2")
+
+            if header == PRE_PRIORITY_COLUMNS:
+                legacy_shape = (
+                    len(cells) == 6
+                    and bool(cells[3].value)
+                    and cells[4].value in (None, "")
+                )
+                row_columns = (
+                    PRE_PRIORITY_LEGACY_COLUMNS
+                    if legacy_shape or len(cells) >= len(PRE_PRIORITY_LEGACY_COLUMNS)
+                    else columns
+                )
+            elif header == COLUMNS:
+                if len(cells) >= len(LEGACY_COLUMNS):
+                    row_columns = LEGACY_COLUMNS
+                elif (
+                    (len(cells) == 6 or len(cells) == len(PRE_PRIORITY_LEGACY_COLUMNS))
+                    and bool(cells[3].value)
+                    and cells[4].value in (None, "")
+                    and not _looks_like_current_row()
+                ):
+                    row_columns = PRE_PRIORITY_LEGACY_COLUMNS
+                else:
+                    row_columns = columns
+            else:
+                row_columns = columns
             if any(cell.value is not None for cell in cells[len(row_columns):]):
                 raise CaseImportError(number, "row", "Unexpected column")
             data = {}
@@ -215,7 +236,10 @@ def parse_cases(content):
                 if cell.data_type in ("f", "e"):
                     raise CaseImportError(number, column, "Use a literal value")
                 if cell.value is not None:
-                    data[column] = cell.value.strip() if isinstance(cell.value, str) else cell.value
+                    cleaned = cell.value.strip() if isinstance(cell.value, str) else cell.value
+                    if cleaned == "" and column in ("priority", "assertions"):
+                        continue
+                    data[column] = cleaned
             if "assertions" in data:
                 try:
                     data["assertions"] = assertions_schema.validate_json(data["assertions"])

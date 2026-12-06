@@ -187,6 +187,8 @@ def ensure_migrated(workspace, module=None):
             if directory.exists() and any(directory.glob('*/*/current.json')):
                 with qa.publication_lock(root, name):
                     for child in sorted(directory.iterdir()):
+                        if child.is_symlink() or not child.is_dir():
+                            continue
                         qa._scope_id(child.name)
                         summary = _migrate_scope(root, template, child.name)
                         if summary:
@@ -209,7 +211,7 @@ def ensure_migrated(workspace, module=None):
                                 used_imports.update(entry['source_import_id'] for entry in sources.values()
                                                     if entry.get('source_import_id'))
                 for folder in sorted(import_dir.iterdir()):
-                    if not folder.is_dir() or not qa._VERSION.fullmatch(folder.name):
+                    if folder.is_symlink() or not folder.is_dir() or not qa._VERSION.fullmatch(folder.name):
                         continue
                     if folder.name in used_imports:
                         continue
@@ -237,8 +239,14 @@ def ensure_migrated(workspace, module=None):
             reasons.append(dict(module=name, reason=str(exc)))
     legacy = []
     modules_dir = qa._path(root, '.dy_superpowers', 'modules')
-    if modules_dir.exists():
-        legacy = [str(path.relative_to(root)) for name in modules for path in (modules_dir / name).glob('*.md')]
+    if modules_dir.exists() and not modules_dir.is_symlink():
+        for name in modules:
+            module_dir = modules_dir / name
+            if module_dir.is_symlink() or not module_dir.is_dir():
+                continue
+            for path in module_dir.glob('*.md'):
+                if not path.is_symlink() and path.is_file():
+                    legacy.append(str(path.relative_to(root)))
     pending = (sum(summary['pending_count'] for summary in summaries)
                + sum(item.get('pending_count', 0) for item in drafts + imports) + len(import_errors))
     status = 'blocked' if reasons else 'pending_confirmation' if pending else 'migrated' if summaries or drafts or imports else 'current'

@@ -4,6 +4,7 @@ import argparse
 import json
 import logging
 import os
+import re
 import ssl
 import sys
 import time
@@ -111,6 +112,8 @@ def main():
     args = parser.parse_args()
     try:
         if args.action == "trigger-workflow":
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", args.workflow_id):
+                raise ValueError("Invalid workflow_id")
             base = odoo_base_url(args.endpoint)
             token = os.getenv(args.token_ref, "")
             if not token:
@@ -226,7 +229,7 @@ def main():
         else:
             completion = Completion.model_validate_json(read_document(args.outcome))
             print(json.dumps(batches.complete(args.run_id, completion, write_token=args.token), ensure_ascii=False))
-    except (CheckError, OSError, ValueError) as exc:
+    except (CheckError, OSError, ValueError, httpx.HTTPError) as exc:
         parser.error(str(exc))
 
 

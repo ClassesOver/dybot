@@ -3,7 +3,7 @@
 import os
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from dybot.runtime.ratelimit import SlidingWindowLimiter
 
@@ -11,16 +11,19 @@ COOKIE = "dybot_session"
 
 
 class Login(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     username: str = Field(min_length=1, max_length=80)
     password: str = Field(min_length=1, max_length=1024)
 
 
 class RevokeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     token: str = Field(min_length=1, max_length=128)
 
 
 class EnvironmentTokenRequest(BaseModel):
-    expires_in_days: int | None = Field(default=None, ge=1, le=3650)
+    model_config = ConfigDict(extra="forbid")
+    expires_in_days: int | None = Field(default=None, strict=True, ge=1, le=3650)
 
 
 def register_session_routes(app: FastAPI, *, store, web_user, web_write):

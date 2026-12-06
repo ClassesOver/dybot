@@ -26,6 +26,9 @@ def verified_run_page(browser, batches, run_id, role, *, write_token=None, obser
             password = (decrypt_environment_password(environment.password_ciphertext)
                         if environment.password_ciphertext else None)
         else:
+            from dybot.testbot.e2e_runner import is_allowed_role_password_ref
+            if not is_allowed_role_password_ref(account.password_ref):
+                raise CheckError("invalid_environment_credentials")
             password = os.environ.get(account.password_ref)
     except (RuntimeError, InvalidToken) as exc:
         raise CheckError("invalid_environment_credentials") from exc

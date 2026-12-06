@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import json
 import mimetypes
+import os
 from pathlib import Path
 import posixpath
 import shutil
@@ -14,6 +15,28 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 from .text_encoding import detect_text_encoding
+
+MAX_ZIP_ENTRIES = 500
+MAX_ZIP_UNPACKED_BYTES = 64 * 1024 * 1024
+MAX_OCR_FRAMES = 16
+_OCR_ENV_KEYS = (
+    'PATH', 'HOME', 'USERPROFILE', 'LANG', 'LC_ALL', 'LC_CTYPE',
+    'TMPDIR', 'TEMP', 'TMP', 'SYSTEMROOT', 'WINDIR', 'COMSPEC',
+    'TESSDATA_PREFIX', 'LD_LIBRARY_PATH',
+)
+
+
+def _sanitized_ocr_env() -> dict[str, str]:
+    return {key: os.environ[key] for key in _OCR_ENV_KEYS if key in os.environ}
+
+
+def _validate_zip_package(path: Path) -> None:
+    with zipfile.ZipFile(path) as package:
+        infos = package.infolist()
+        if len(infos) > MAX_ZIP_ENTRIES:
+            raise ValueError('文档压缩包条目数超出上限')
+        if sum(info.file_size for info in infos) > MAX_ZIP_UNPACKED_BYTES:
+            raise ValueError('文档压缩包解压体积超过 64 MiB 上限')
 
 
 _W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
@@ -66,21 +89,25 @@ def _ocr_image(result: dict, asset: dict) -> None:
         _issue(result, 'ocr_unavailable', locator, '本地未安装 tesseract，图像尚未 OCR。', asset_name=asset['name'])
         return
     try:
-        languages = subprocess.run([binary, '--list-langs'], capture_output=True, timeout=15, check=True)
+        ocr_env = _sanitized_ocr_env()
+        languages = subprocess.run([binary, '--list-langs'], env=ocr_env, capture_output=True, timeout=15, check=True)
         available = languages.stdout.decode('utf-8', errors='replace').splitlines()
         if 'chi_sim' not in available:
             _issue(result, 'ocr_language_missing', locator, '缺少 chi_sim 中文识别语言包，图像尚未完成中文 OCR。', asset_name=asset['name'])
             return
         from PIL import Image
         with Image.open(io.BytesIO(asset['data'])) as image:
-            frames = getattr(image, 'n_frames', 1)
+            total_frames = getattr(image, 'n_frames', 1)
+            frames = min(total_frames, MAX_OCR_FRAMES)
+            if total_frames > MAX_OCR_FRAMES:
+                _issue(result, 'ocr_frames_truncated', locator, f'多帧图像超过 {MAX_OCR_FRAMES} 帧上限，仅对前 {MAX_OCR_FRAMES} 帧执行 OCR。', asset_name=asset['name'])
             for frame in range(frames):
                 image.seek(frame)
                 stream = io.BytesIO()
                 image.convert('RGB').save(stream, format='PNG')
                 completed = subprocess.run(
                     [binary, 'stdin', 'stdout', '-l', 'chi_sim+eng' if 'eng' in available else 'chi_sim'],
-                    input=stream.getvalue(), capture_output=True, timeout=120, check=True,
+                    input=stream.getvalue(), env=ocr_env, capture_output=True, timeout=120, check=True,
                 )
                 text = completed.stdout.decode('utf-8')
                 frame_locator = f'{locator}/frame:{frame + 1}'
@@ -130,6 +157,7 @@ def _relationships(package: zipfile.ZipFile) -> dict[str, list[dict]]:
 
 def _package_objects(path: Path, result: dict, prefix: str) -> None:
     """清点全部包部件，保留图片、图表与嵌入对象，不访问外部关系。"""
+    _validate_zip_package(path)
     with zipfile.ZipFile(path) as package:
         names = package.namelist()
         relationships = _relationships(package)
@@ -206,6 +234,7 @@ def _xlsx(path: Path, result: dict) -> None:
     from openpyxl import load_workbook
     from openpyxl.utils import get_column_letter
 
+    _validate_zip_package(path)
     with warnings.catch_warnings(record=True) as captured:
         warnings.simplefilter('always')
         book = load_workbook(path, data_only=False, keep_links=True)
@@ -303,6 +332,7 @@ def _word_paragraph_text(paragraph: ET.Element) -> str:
 
 def _docx(path: Path, result: dict) -> None:
     from docx import Document
+    _validate_zip_package(path)
     # 使用成熟库验证主文档包；XML 遍历补足库高层 API 未暴露的脚注/修订/文本框。
     Document(path)
     tables = 0

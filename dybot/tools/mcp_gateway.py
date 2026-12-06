@@ -264,7 +264,14 @@ class MCPGateway:
                 continue
             arguments = params.get("arguments")
             raw_trace_id = arguments.get("trace_id") if isinstance(arguments, dict) else None
-            trace_id = raw_trace_id[:128] if isinstance(raw_trace_id, str) and raw_trace_id else None
+            trace_id = (
+                raw_trace_id[:128]
+                if isinstance(raw_trace_id, str) and raw_trace_id and "\x00" not in raw_trace_id
+                else None
+            )
+            clean_tool_name = params["name"].replace("\x00", "")[:80]
+            if not clean_tool_name:
+                continue
             has_id = "id" in item
             req_key = self._rpc_id_key(item.get("id")) if has_id else None
             response_item = by_id.get(req_key) if req_key is not None else None
@@ -285,7 +292,7 @@ class MCPGateway:
             error_code = status_code if status_code != 200 else rpc_error_code
             try:
                 self.trace.record_http_call(
-                    credential.username, environment_id, data_scope, trace_id, params["name"],
+                    credential.username, environment_id, data_scope, trace_id, clean_tool_name,
                     tool_status if status_code == 200 else "error", duration_ms,
                     error_code=error_code,
                 )

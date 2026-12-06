@@ -11,8 +11,9 @@ import hashlib
 import json
 import re
 import sys
+import zipfile
 from datetime import timedelta
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from urllib.parse import urlsplit
 
 MCP_SRC = Path(__file__).parents[3] / "mcp-server" / "src"
@@ -129,9 +130,24 @@ def _attachment_source_header(ws, definition, module):
     return 1
 
 
+MAX_XLSX_ZIP_ENTRIES = 200
+MAX_XLSX_UNPACKED_BYTES = 32 * 1024 * 1024
+MAX_ATTACHMENT_DEPTH = 3
+
+
+def _validate_xlsx_zip(path: Path) -> None:
+    with zipfile.ZipFile(path) as archive:
+        infos = archive.infolist()
+        if len(infos) > MAX_XLSX_ZIP_ENTRIES:
+            raise ValueError("工作簿压缩包条目数超出上限")
+        if sum(info.file_size for info in infos) > MAX_XLSX_UNPACKED_BYTES:
+            raise ValueError("工作簿解压体积超过 32 MiB 上限")
+
+
 def parse_xlsx(path: Path, module: str | None = None) -> dict:
     from openpyxl import load_workbook
 
+    _validate_xlsx_zip(path)
     workbook = load_workbook(path, data_only=False)
     cached = load_workbook(path, data_only=True)
     worksheets, issues, tables = [], [], []  # tables: (表头标签, 行集合)
@@ -414,12 +430,12 @@ def parse_pdf(path: Path) -> dict:
     return {"rows": rows, "worksheets": [], "issues": issues}
 
 
-def parse_plain(path: Path) -> dict:
+def parse_plain(path: Path, *, _visited: frozenset[Path] = frozenset(), _depth: int = 0) -> dict:
     text = _unicode_text(path)
     lines = text.splitlines()
     # 同时出现“问：”与“答：”结构时按 QA 块解析；否则保持逐行清单模式。
     if any(QUESTION.match(line) for line in lines) and any(ANSWER.match(line) for line in lines):
-        return _parse_qa_lines(lines, path.parent)
+        return _parse_qa_lines(lines, path.parent, _visited=_visited | {path.resolve()}, _depth=_depth)
     rows = []
     order = item = ""
     for number, line in enumerate(lines, 1):
@@ -436,14 +452,20 @@ def parse_plain(path: Path) -> dict:
     return {"rows": rows, "worksheets": [], "issues": []}
 
 
-def _parse_qa_lines(lines: list[str], base_dir: Path) -> dict:
+def _parse_qa_lines(
+    lines: list[str],
+    base_dir: Path,
+    *,
+    _visited: frozenset[Path] = frozenset(),
+    _depth: int = 0,
+) -> dict:
     rows, issues = [], []
     state = None  # {"question", "answer", "attachments"}
 
     def flush():
         nonlocal state
         if state and state["answer"].strip():
-            evidence, refs = _attachments(state["attachments"], issues, base_dir)
+            evidence, refs = _attachments(state["attachments"], issues, base_dir, _visited=_visited, _depth=_depth)
             rows.append(_row("", state["question"][:80], state["answer"].strip(),
                              {"question": state["question"], "kind": "qa"},
                              "", "；".join(evidence), detail_refs=refs))
@@ -467,12 +489,19 @@ def _parse_qa_lines(lines: list[str], base_dir: Path) -> dict:
     return {"rows": rows, "worksheets": [], "issues": issues}
 
 
-def _attachments(values: list, issues: list, base_dir: Path) -> tuple[list[str], list[dict]]:
+def _attachments(
+    values: list,
+    issues: list,
+    base_dir: Path,
+    *,
+    _visited: frozenset[Path] = frozenset(),
+    _depth: int = 0,
+) -> tuple[list[str], list[dict]]:
     evidence, refs = [], []
     for value in values:
         if not isinstance(value, str) or not value.strip():
             continue
-        evidence_one, ref = _attachment(value.strip(), issues, base_dir)
+        evidence_one, ref = _attachment(value.strip(), issues, base_dir, _visited=_visited, _depth=_depth)
         if ref is None:
             continue
         evidence.append(evidence_one)
@@ -480,7 +509,38 @@ def _attachments(values: list, issues: list, base_dir: Path) -> tuple[list[str],
     return evidence, refs
 
 
-def _attachment(value: str, issues: list, base_dir: Path) -> tuple[str, dict | None]:
+def _safe_local_attachment(value: str, base_dir: Path) -> Path | None:
+    if not value or "\x00" in value or "\\" in value:
+        return None
+    win_path = PureWindowsPath(value)
+    if win_path.is_absolute() or win_path.drive or win_path.anchor:
+        return None
+    candidate = Path(value)
+    if candidate.is_absolute() or any(part in {".", ".."} for part in candidate.parts):
+        return None
+    root = base_dir.resolve()
+    current = root
+    for part in candidate.parts:
+        current = current / part
+        if current.is_symlink():
+            return None
+    try:
+        resolved = current.resolve()
+    except OSError:
+        return None
+    if not resolved.is_relative_to(root):
+        return None
+    return current
+
+
+def _attachment(
+    value: str,
+    issues: list,
+    base_dir: Path,
+    *,
+    _visited: frozenset[Path] = frozenset(),
+    _depth: int = 0,
+) -> tuple[str, dict | None]:
     """附件是链接或本地路径；本工具不做任何网络请求。
 
     链接只做格式校验（http/https、无凭据）并原样保留为验证依据；需要解析链接内容时，
@@ -502,18 +562,26 @@ def _attachment(value: str, issues: list, base_dir: Path) -> tuple[str, dict | N
     if is_url:
         return value, {"attachment": value, "fetched": False,
                        "note": "链接保留为验证依据；解析内容需下载到本地后引用本地路径"}
-    path = Path(value)
-    if not path.is_absolute():
-        path = base_dir / path
+    path = _safe_local_attachment(value, base_dir)
+    if path is None:
+        issues.append({"code": "attachment_rejected", "reason": "本地附件路径越界、为绝对路径或包含符号链接"})
+        return "", None
     if not path.is_file():
         issues.append({"code": "attachment_missing", "reason": "附件文件不存在"})
         return value, {"attachment": value, "fetched": False}
+    resolved = path.resolve()
+    if resolved in _visited or _depth >= MAX_ATTACHMENT_DEPTH:
+        issues.append({"code": "attachment_cycle_or_depth_exceeded", "reason": "附件存在循环引用或嵌套层级超限"})
+        return str(path), {"attachment": str(path), "local": True, "fetched": False}
     parser = PARSERS.get(path.suffix.lower())
     if parser is None:
         issues.append({"code": "attachment_unsupported_type", "suffix": path.suffix})
         return str(path), {"attachment": str(path), "local": True, "fetched": False}
     try:
-        parsed = parser(path)
+        if parser in (parse_plain, parse_qa_json):
+            parsed = parser(path, _visited=_visited | {resolved}, _depth=_depth + 1)
+        else:
+            parsed = parser(path)
     except Exception as exc:  # 损坏文件会抛各类异常；保留引用并记录问题，不中断整批解析。
         issues.append({"code": "attachment_parse_failed", "reason": type(exc).__name__})
         return str(path), {"attachment": str(path), "local": True, "fetched": False}
@@ -525,13 +593,14 @@ def _attachment(value: str, issues: list, base_dir: Path) -> tuple[str, dict | N
                        "sample": [row.get("conclusion", "")[:60] for row in parsed["rows"][:5]]}
 
 
-def parse_qa_json(path: Path) -> dict:
+def parse_qa_json(path: Path, *, _visited: frozenset[Path] = frozenset(), _depth: int = 0) -> dict:
     """QA JSON：一个问题 + 一个回答（文本 + 附件链接）；问题映射矩阵键由确认后的 mapping 完成。"""
     data = json.loads(_unicode_text(path))
     items = data.get("items") if isinstance(data, dict) else data
     if not isinstance(items, list):
         raise ValueError("QA JSON 需为对象列表或 {\"items\": [...]}")
     rows, issues = [], []
+    visited = _visited | {path.resolve()}
     for index, item in enumerate(items, 1):
         if not isinstance(item, dict):
             issues.append({"code": "qa_item_not_object", "index": index})
@@ -544,7 +613,7 @@ def parse_qa_json(path: Path) -> dict:
         if not isinstance(attachments, list):
             issues.append({"code": "qa_attachments_invalid", "index": index})
             attachments = []
-        evidence, refs = _attachments(attachments, issues, path.parent)
+        evidence, refs = _attachments(attachments, issues, path.parent, _visited=visited, _depth=_depth)
         row = _row("", question[:80], answer,
                          {"question": question, "kind": "qa", "index": index},
                          _text(item.get("scope")), "；".join(evidence), detail_refs=refs)

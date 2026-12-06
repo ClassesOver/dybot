@@ -9,7 +9,7 @@ from defusedxml import ElementTree as DefusedET
 from defusedxml.common import DefusedXmlException
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from .memory import validate_module
 from .storage import atomic_write, record_lock
@@ -18,6 +18,7 @@ from .trace import redact
 
 ROOT = '.dy_superpowers-parsed'
 PARSER_VERSION = 'dy-document-extract/v4'
+MAX_SOURCE_ARCHIVE_BYTES = 32 * 1024 * 1024
 _HASH = re.compile(r'^[a-f0-9]{64}$')
 _PRIVATE = re.compile(r'(?<!\d)(?:1[3-9]\d{9}|\d{17}[\dXx])(?!\d)')
 
@@ -25,6 +26,11 @@ _PRIVATE = re.compile(r'(?<!\d)(?:1[3-9]\d{9}|\d{17}[\dXx])(?!\d)')
 def _safe(root: Path, *parts: str) -> Path:
     current = root
     for part in parts:
+        if not isinstance(part, str) or '\x00' in part or '\\' in part:
+            raise ValueError('解析路径不得越界')
+        win_part = PureWindowsPath(part)
+        if win_part.is_absolute() or win_part.drive or win_part.anchor:
+            raise ValueError('解析路径不得越界')
         candidate = Path(part)
         if candidate.is_absolute() or '..' in candidate.parts:
             raise ValueError('解析路径不得越界')
@@ -175,8 +181,10 @@ def archive_source(workspace: Path, source: Path, module: str, *, force=False,
         raise ValueError('工作区必须存在')
     validate_module(module)
     source = Path(source)
-    if not source.is_file():
-        raise ValueError('来源文件不存在或不是普通文件')
+    if source.is_symlink() or not source.is_file():
+        raise ValueError('来源文件不存在、为符号链接或不是普通文件')
+    if source.stat().st_size > MAX_SOURCE_ARCHIVE_BYTES:
+        raise ValueError('来源文件大小超过 32 MiB 上限')
     source_bytes = source.read_bytes()
     sha = hashlib.sha256(source_bytes).hexdigest()
     candidate_bytes = json.dumps(candidates or {}, ensure_ascii=False, sort_keys=True,

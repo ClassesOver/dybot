@@ -1,7 +1,7 @@
 """Environment and run routes."""
 
 from fastapi import Depends, FastAPI, HTTPException, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -9,7 +9,15 @@ from dybot.runtime.store import RequestConflict
 
 
 class CheckRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     request_id: str = Field(min_length=1, max_length=120)
+
+    @field_validator("request_id")
+    @classmethod
+    def check_no_nul(cls, value: str) -> str:
+        if "\x00" in value:
+            raise ValueError("request_id must not contain NUL characters")
+        return value
 
 
 class RunResult(BaseModel):

@@ -57,7 +57,7 @@ def discover_contract_digests(endpoint, token_ref):
 
 @asynccontextmanager
 async def upstream_session(endpoint, token_ref, *, verify=True):
-    token = os.getenv(token_ref)
+    token = os.getenv(token_ref) if _is_allowed_token_ref(token_ref) else None
     if not token:
         raise ValueError("Upstream credential unavailable")
     async with asyncio.timeout(60), httpx.AsyncClient(

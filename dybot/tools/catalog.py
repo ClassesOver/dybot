@@ -234,7 +234,7 @@ class Catalog:
 
     def record_call(self, *, binding, username, http_method, rpc_method,
                     tool_name, status_code, duration_ms, binding_revision=None):
-        clean_http = http_method.replace("\x00", "")[:16] if isinstance(http_method, str) else http_method
+        clean_http = http_method.replace("\x00", "")[:8] if isinstance(http_method, str) else http_method
         clean_rpc = (rpc_method.replace("\x00", "")[:80] or None) if isinstance(rpc_method, str) else rpc_method
         clean_tool = (tool_name.replace("\x00", "")[:80] or None) if isinstance(tool_name, str) else tool_name
         with Session(self.engine) as db, db.begin():

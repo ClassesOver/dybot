@@ -134,6 +134,8 @@ class ResearchWorkbooks:
         self.answers = ResearchAnswers(engine)
 
     def export(self, username, scope_id, answer_id, *, environment_id=None):
+        if "\x00" in scope_id or "\x00" in answer_id or (environment_id is not None and "\x00" in environment_id):
+            return None
         with Session(self.engine) as db, db.begin():
             scope = self.answers._access(db, scope_id, username, environment_id, write=True, lock=True)
             if scope is None:
@@ -152,6 +154,15 @@ class ResearchWorkbooks:
             return export_id, content
 
     def stage(self, username, scope_id, export_id, artifact_id, request_id, *, environment_id=None):
+        if (
+            "\x00" in scope_id
+            or "\x00" in export_id
+            or "\x00" in artifact_id
+            or (environment_id is not None and "\x00" in environment_id)
+        ):
+            return None
+        if "\x00" in request_id:
+            raise ValueError("Request ID must not contain NUL characters")
         with Session(self.engine) as db:
             if self.answers._access(db, scope_id, username, environment_id, write=True) is None:
                 return None

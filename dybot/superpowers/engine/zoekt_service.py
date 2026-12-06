@@ -38,11 +38,40 @@ def _signature(path: Path) -> tuple:
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
 
 
+def _ensure_private_dir(directory: Path) -> None:
+    if directory.is_symlink():
+        raise ValueError('Zoekt 运行目录不能是符号链接')
+    if directory.exists():
+        if not directory.is_dir():
+            raise ValueError('Zoekt 运行路径不是目录')
+        if hasattr(os, 'getuid') and directory.lstat().st_uid != os.getuid():
+            raise ValueError('Zoekt 运行目录属主不匹配')
+    else:
+        directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if hasattr(os, 'getuid') and directory.lstat().st_uid != os.getuid():
+            raise ValueError('Zoekt 运行目录属主不匹配')
+
+
+def _stop_process(process: subprocess.Popen) -> None:
+    if process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=3)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=3)
+
+
 @contextmanager
 def _locked(directory: Path):
     import fcntl
-    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with (directory / 'service.lock').open('a') as stream:
+    _ensure_private_dir(directory.parent)
+    _ensure_private_dir(directory)
+    lock_path = directory / 'service.lock'
+    if lock_path.is_symlink():
+        raise ValueError('Zoekt 锁文件不能是符号链接')
+    with lock_path.open('a') as stream:
         end = time.monotonic() + 20
         while True:
             try:
@@ -178,8 +207,7 @@ class ZoektService:
                         raise ValueError('Zoekt 共享服务启动失败，请检查平台和索引包')
                     time.sleep(0.05)
                 else:
-                    process.terminate()
-                    process.wait(timeout=3)
+                    _stop_process(process)
                     raise ValueError('Zoekt 共享服务启动超时')
             try:
                 return _http(state['port'], route, payload)
@@ -224,9 +252,7 @@ def _serve(index: Path, binary: Path, directory: Path, idle_seconds: float):
                     break
                 time.sleep(0.05)
             else:
-                if process.poll() is None:
-                    process.terminate()
-                    process.wait(timeout=3)
+                _stop_process(process)
                 continue
             break
         else:
@@ -240,8 +266,7 @@ def _serve(index: Path, binary: Path, directory: Path, idle_seconds: float):
                         break
                     if time.monotonic() - current['last_used'] >= idle_seconds:
                         # 锁内先停止，再撤销发布；新客户端不会连接正在退出的服务。
-                        process.terminate()
-                        process.wait(timeout=3)
+                        _stop_process(process)
                         state_path.unlink(missing_ok=True)
                         break
             except _LockBusy:

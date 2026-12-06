@@ -233,6 +233,8 @@ class Store:
                 db.delete(credential)
 
     def list_environment_tokens(self, username, environment_id):
+        if "\x00" in username or "\x00" in environment_id:
+            return []
         with Session(self.engine) as db:
             rows = db.execute(select(Credential.digest, Credential.expires_at).where(
                 Credential.username == username, Credential.kind == "mcp",
@@ -242,6 +244,8 @@ class Store:
             return [{"id": identifier, "expires_at": expires} for identifier, expires in rows]
 
     def revoke_environment_token(self, username, environment_id, identifier):
+        if "\x00" in username or "\x00" in environment_id or "\x00" in identifier:
+            return
         with Session(self.engine) as db, db.begin():
             db.execute(delete(Credential).where(
                 Credential.digest == identifier, Credential.username == username, Credential.kind == "mcp",

@@ -76,8 +76,16 @@ class BasicMemoryAdapter:
         except (FileNotFoundError, OSError, subprocess.SubprocessError, ValueError, json.JSONDecodeError):
             return self._local_fallback(query.strip(), module=module)
 
+    _ENV_KEYS = (
+        "PATH", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
+        "TEMP", "TMP", "TMPDIR", "SYSTEMROOT", "WINDIR", "COMSPEC",
+        "PATHEXT", "SYSTEMDRIVE", "LANG", "LC_ALL", "LC_CTYPE",
+        "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR",
+        "VIRTUAL_ENV", "SSL_CERT_FILE", "SSL_CERT_DIR",
+    )
+
     def _environment(self) -> dict[str, str]:
-        environment = os.environ.copy()
+        environment = {key: os.environ[key] for key in self._ENV_KEYS if key in os.environ}
         environment.update(
             {
                 "BASIC_MEMORY_CONFIG_DIR": str(self.config_dir),

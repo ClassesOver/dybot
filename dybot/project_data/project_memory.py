@@ -51,10 +51,10 @@ class MemoryRevision(Base):
 class MemoryChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
     request_id: str = Field(min_length=1, max_length=120)
-    expected_revision: int = Field(ge=0, lt=2147483647)
+    expected_revision: int = Field(strict=True, ge=0, lt=2147483647)
     expected_content: str | None = Field(max_length=262144)
     content: str = Field(max_length=262144)
-    confirmed: bool
+    confirmed: bool = Field(strict=True)
 
 
 class MemoryConflict(ValueError):
@@ -85,9 +85,9 @@ class ProjectMemory:
             db.add(MemoryFile(scope_id=scope_id, filename=filename, latest=0))
 
     def read(self, username, scope_id, filename, revision=None, *, environment_id=None):
-        if "\x00" in scope_id or "\x00" in filename:
+        if "\x00" in scope_id or "\x00" in filename or (environment_id is not None and "\x00" in environment_id):
             return None
-        if revision is not None and not 1 <= revision <= 2147483647:
+        if revision is not None and (type(revision) is not int or not 1 <= revision <= 2147483647):
             return None
         with Session(self.engine) as db:
             if ResearchAnswers._access(db, scope_id, username, environment_id) is None:
@@ -99,7 +99,7 @@ class ProjectMemory:
             return item.public() if item else None
 
     def list_files(self, username, scope_id, *, environment_id=None):
-        if "\x00" in scope_id:
+        if "\x00" in scope_id or (environment_id is not None and "\x00" in environment_id):
             return None
         with Session(self.engine) as db:
             if ResearchAnswers._access(db, scope_id, username, environment_id) is None:
@@ -121,7 +121,7 @@ class ProjectMemory:
     def changes(self, username, scope_id, after, limit, *, environment_id=None):
         if not 1 <= limit <= 200:
             raise ValueError("limit must be between 1 and 200")
-        if "\x00" in scope_id:
+        if "\x00" in scope_id or (environment_id is not None and "\x00" in environment_id):
             return None
         with Session(self.engine) as db:
             if ResearchAnswers._access(db, scope_id, username, environment_id) is None:
@@ -146,7 +146,7 @@ class ProjectMemory:
         content = change.content.encode("utf-8")
         if b"\x00" in content:
             raise ValueError("Memory content must be UTF-8 text without NUL characters")
-        if "\x00" in scope_id:
+        if "\x00" in scope_id or (environment_id is not None and "\x00" in environment_id):
             return None
         digest = fingerprint({"filename": filename, "change": change.model_dump(mode="json")})
         with Session(self.engine) as db, db.begin():
@@ -167,6 +167,8 @@ class ProjectMemory:
                 raise MemoryConflict("Memory revision or content changed")
             last = db.scalar(select(MemoryRevision.sequence).where(MemoryRevision.scope_id == scope_id)
                              .order_by(MemoryRevision.sequence.desc()).limit(1))
+            if last is not None and last >= 2147483647:
+                raise MemoryConflict("Memory sequence limit reached")
             item = MemoryRevision(scope_id=scope_id, filename=filename, revision=file.latest + 1,
                                   sequence=(last or 0) + 1, parent_revision=file.latest or None, content=change.content,
                                   sha256=sha256(content).hexdigest(), username=username, request_id=change.request_id,

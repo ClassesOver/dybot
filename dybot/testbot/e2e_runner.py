@@ -741,10 +741,19 @@ def execute_odoo_e2e_pytest(
                 reader.join(timeout=5)
 
         if rpc_calls is not None and rpc_log_path.exists() and not rpc_log_path.is_symlink():
+            max_rpc_line_bytes = 65536
             with rpc_log_path.open("r", encoding="utf-8", errors="replace") as handle:
-                for index, line in enumerate(handle):
-                    if index >= MAX_RPC_EVENTS:
+                count = 0
+                while count < MAX_RPC_EVENTS:
+                    line = handle.readline(max_rpc_line_bytes + 1)
+                    if not line:
                         break
+                    if len(line) > max_rpc_line_bytes:
+                        while line and not line.endswith("\n"):
+                            line = handle.readline(max_rpc_line_bytes + 1)
+                        count += 1
+                        continue
+                    count += 1
                     line = line.strip()
                     if not line:
                         continue

@@ -12,6 +12,8 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
+from dybot.tools.mcp_contract import _is_allowed_token_ref
+
 MAX_REQUEST_BYTES = 8 * 1024 * 1024
 REQUEST_HEADERS = ("accept", "content-type", "mcp-protocol-version", "last-event-id")
 RESPONSE_HEADERS = ("content-type", "mcp-protocol-version", "retry-after")
@@ -52,7 +54,7 @@ class MCPProxy:
                 await JSONResponse({"detail": "MCP session not found"}, 404)(scope, receive, send)
                 return
             headers["mcp-session-id"] = session[1]
-        token = os.getenv(upstream.token_ref)
+        token = os.getenv(upstream.token_ref) if _is_allowed_token_ref(upstream.token_ref) else None
         if not token:
             content = await self._read_body(request) if request.method == "POST" else b""
             if content is None:

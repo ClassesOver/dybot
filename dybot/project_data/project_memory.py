@@ -66,6 +66,8 @@ class ProjectMemory:
         self.engine = engine
 
     def register_file(self, scope_id, filename):
+        if not isinstance(scope_id, str) or "\x00" in scope_id:
+            raise ValueError("Unknown data scope")
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,115}\.md", filename):
             raise ValueError("Expected a Markdown filename")
         stem = filename.partition(".")[0].upper()

@@ -141,8 +141,9 @@ class MCPProxy:
         method = selected.get("method")
         params = selected.get("params")
         tool = params.get("name") if method == "tools/call" and isinstance(params, dict) else None
-        return (method[:80] if isinstance(method, str) else None,
-                tool[:80] if isinstance(tool, str) else None)
+        clean_method = method.replace("\x00", "")[:80] if isinstance(method, str) else None
+        clean_tool = tool.replace("\x00", "")[:80] if isinstance(tool, str) else None
+        return (clean_method or None, clean_tool or None)
 
     async def _read_body(self, request):
         content = bytearray()
@@ -182,8 +183,14 @@ class MCPProxy:
                     continue
                 arguments = params.get("arguments")
                 raw_tid = arguments.get("trace_id") if isinstance(arguments, dict) else None
-                trace_id = raw_tid[:128] if isinstance(raw_tid, str) and raw_tid else None
-                calls.append((params["name"][:80], trace_id))
+                trace_id = (
+                    raw_tid[:128]
+                    if isinstance(raw_tid, str) and raw_tid and "\x00" not in raw_tid
+                    else None
+                )
+                clean_name = params["name"].replace("\x00", "")[:80]
+                if clean_name:
+                    calls.append((clean_name, trace_id))
         except (UnicodeError, ValueError, AttributeError):
             pass
         if not calls and tool_name is not None:

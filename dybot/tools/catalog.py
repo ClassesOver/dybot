@@ -234,11 +234,14 @@ class Catalog:
 
     def record_call(self, *, binding, username, http_method, rpc_method,
                     tool_name, status_code, duration_ms, binding_revision=None):
+        clean_http = http_method.replace("\x00", "")[:16] if isinstance(http_method, str) else http_method
+        clean_rpc = (rpc_method.replace("\x00", "")[:80] or None) if isinstance(rpc_method, str) else rpc_method
+        clean_tool = (tool_name.replace("\x00", "")[:80] or None) if isinstance(tool_name, str) else tool_name
         with Session(self.engine) as db, db.begin():
             db.add(MCPCallLog(
                 binding_id=binding.id, service_id=binding.service_id, username=username,
                 binding_revision=binding_revision or binding.revision,
-                http_method=http_method, rpc_method=rpc_method, tool_name=tool_name,
+                http_method=clean_http, rpc_method=clean_rpc, tool_name=clean_tool,
                 status_code=status_code, duration_ms=duration_ms,
             ))
 

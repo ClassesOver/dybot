@@ -1057,6 +1057,7 @@ class Batches:
         ))
         if existing is not None:
             return {"accepted": True, "duplicate": True, "truncated": False, "sequence": sequence}
+        chunk = chunk.replace("\x00", "\ufffd")
         if not chunk:
             return {"accepted": True, "duplicate": False, "truncated": False, "sequence": sequence}
         byte_len = (

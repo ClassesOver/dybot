@@ -127,6 +127,8 @@ class ResearchAnswers:
         return scopes[0]["scope_id"] if len(scopes) == 1 else None
 
     def list_scopes(self, username, environment_id=None, *, scope_id=None):
+        if any(isinstance(value, str) and "\x00" in value for value in (username, environment_id, scope_id)):
+            return []
         with Session(self.engine) as db:
             statement = (
                 select(DataScope, Environment.name, ScopeMember.can_write, ScopeMember.can_restore)
@@ -152,6 +154,8 @@ class ResearchAnswers:
             } for scope, environment_name, can_write, can_restore in db.execute(statement)]
 
     def grant(self, scope_id, username, can_write, *, can_restore=False):
+        if any(isinstance(value, str) and "\x00" in value for value in (scope_id, username)):
+            raise ValueError("Scope and environment grant required")
         if can_restore and not can_write:
             raise ValueError("Restore permission requires write access")
         with Session(self.engine) as db, db.begin():
@@ -166,6 +170,8 @@ class ResearchAnswers:
     @staticmethod
     def _access(db, scope_id, username, environment_id, *, write=False, restore=False, lock=False,
                 active_environment=False):
+        if any(isinstance(value, str) and "\x00" in value for value in (scope_id, username, environment_id)):
+            return None
         allowed = select(DataScope.id).join(ScopeMember).join(User).join(
             EnvironmentGrant, (EnvironmentGrant.username == User.username)
             & (EnvironmentGrant.environment_id == DataScope.environment_id),

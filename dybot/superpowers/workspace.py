@@ -20,6 +20,8 @@ def workspace_access_for_scope(engine, username: str, environment_id: str | None
                                *, write: bool = False, create: bool = True) -> tuple[Path, bool]:
     if not scope_id:
         raise ValueError("Select a project data scope when connecting to Superpowers MCP")
+    if any(isinstance(value, str) and "\x00" in value for value in (username, environment_id, scope_id)):
+        raise ValueError("Project data scope not found")
     root_value = os.environ.get("DYBOT_WORKSPACES_ROOT", "").strip()
     if not root_value:
         raise ValueError("DYBOT_WORKSPACES_ROOT is not configured")

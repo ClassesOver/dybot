@@ -245,7 +245,13 @@ class Catalog:
                 status_code=status_code, duration_ms=duration_ms,
             ))
 
+    @staticmethod
+    def _has_nul(*values):
+        return any(isinstance(value, str) and "\x00" in value for value in values)
+
     def calls(self, username, binding_id, limit=50):
+        if self._has_nul(username, binding_id):
+            return None
         with Session(self.engine) as db:
             binding = db.scalar(self._authorized_bindings(username).where(Binding.id == binding_id))
             if binding is None:
@@ -279,6 +285,8 @@ class Catalog:
         )
 
     def resolve_environment(self, username, environment_id):
+        if self._has_nul(username, environment_id):
+            return None
         with Session(self.engine) as db:
             return db.scalar(select(EnvironmentGrant.environment_id).join(User).join(Environment).where(
                 EnvironmentGrant.username == username, EnvironmentGrant.environment_id == environment_id,
@@ -286,6 +294,8 @@ class Catalog:
             ))
 
     def resolve(self, username, identifier):
+        if self._has_nul(username, identifier):
+            return None
         with Session(self.engine) as db:
             binding = db.scalar(
                 self._authorized_bindings(username)
@@ -297,6 +307,8 @@ class Catalog:
             return binding.environment_id if binding else None
 
     def resolve_upstream(self, username, identifier):
+        if self._has_nul(username, identifier):
+            return None
         with Session(self.engine) as db:
             return db.execute(
                 self._authorized_bindings(username).add_columns(Upstream).join(
@@ -307,6 +319,8 @@ class Catalog:
             ).one_or_none()
 
     def private_service_binding(self, username, service_id, environment_id):
+        if self._has_nul(username, service_id, environment_id):
+            return None
         with Session(self.engine) as db:
             return db.scalar(select(Binding.id).join(Upstream, Upstream.binding_id == Binding.id).where(
                 Binding.service_id == service_id, Binding.environment_id == environment_id,
@@ -314,12 +328,16 @@ class Catalog:
             ))
 
     def upstream_binding_for_audit(self, username, identifier):
+        if self._has_nul(username, identifier):
+            return None
         with Session(self.engine) as db:
             return db.scalar(self._authorized_bindings(username).join(
                 Upstream, (Upstream.binding_id == Binding.id) & (Upstream.username == username),
             ).where(Binding.id == identifier))
 
     def list(self, username, binding_id=None, show_disabled=False, *, environment_id=None):
+        if self._has_nul(username, binding_id, environment_id):
+            return []
         with Session(self.engine) as db:
             statement = (
                 self._authorized_bindings(username)

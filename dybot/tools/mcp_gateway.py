@@ -86,7 +86,7 @@ class MCPGateway:
                 if parameter_name not in ("binding_id", "service_id", "environment_id"):
                     raise ValueError("Invalid MCP binding query")
                 (identifier,) = parameters[parameter_name]
-                if not 1 <= len(identifier) <= 80:
+                if not 1 <= len(identifier) <= 80 or "\x00" in identifier:
                     raise ValueError("Invalid MCP binding identifier")
             except (UnicodeError, ValueError, KeyError):
                 await JSONResponse({"detail": "Invalid MCP binding query"}, 400)(scope, receive, send)

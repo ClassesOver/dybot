@@ -726,16 +726,30 @@ class Batches:
                 "fields": ["id", "login", "name"], "order": "name, login", "limit": 500,
             })
         return [
-            {"id": item["id"], "login": item["login"], "name": item["name"]}
-            for item in users if type(item.get("id")) is int and item.get("login")
+            {
+                "id": item["id"],
+                "login": item["login"],
+                "name": item["name"] if isinstance(item.get("name"), str) else "",
+            }
+            for item in users
+            if type(item.get("id")) is int and isinstance(item.get("login"), str) and item["login"].strip()
         ]
 
     def resolve_odoo_user(self, username, environment_id, selector, bound_environment=None):
+        if not isinstance(selector, str) or not selector.strip():
+            raise ValueError("Odoo user selector must be non-empty")
         users = self.list_odoo_users(username, environment_id, bound_environment)
         if users is None:
             return None
-        exact_login = [user for user in users if user["login"].casefold() == selector.strip().casefold()]
-        matches = exact_login or [user for user in users if user["name"].casefold() == selector.strip().casefold()]
+        needle = selector.strip().casefold()
+        exact_login = [
+            user for user in users
+            if isinstance(user.get("login"), str) and user["login"].casefold() == needle
+        ]
+        matches = exact_login or [
+            user for user in users
+            if isinstance(user.get("name"), str) and user["name"].casefold() == needle
+        ]
         if len(matches) == 1:
             return matches[0]
         if len(matches) > 1:
@@ -1422,7 +1436,7 @@ class Batches:
             ).with_for_update())
             if run is None:
                 continue
-            attempt = self._attempt_id(run.lease_token)
+            attempt = self._attempt_id(run.lease_token) if run.lease_token else None
             slot = db.scalar(select(WriteSlot).where(WriteSlot.run_id == run.id))
             run.lease_token = run.lease_until = None
             if slot is not None:
@@ -1871,7 +1885,7 @@ class Batches:
                 index_elements=[EnvironmentRole.environment_id, EnvironmentRole.role],
                 set_={key: value for key, value in values.items() if key != "role"},
             ))
-            saved = db.get(EnvironmentRole, (environment_id, settings.role))
+            saved = db.get(EnvironmentRole, (environment_id, settings.role), populate_existing=True)
             return self._role_public(saved)
 
     def register_database(self, environment_id, physical_database):
@@ -1925,13 +1939,14 @@ class Batches:
         with Session(self.engine) as db, db.begin():
             if db.get(Environment, environment_id) is None or db.get(User, username) is None:
                 return None
-            grant = db.get(EnvironmentGrant, (username, environment_id))
-            if grant is None:
-                db.add(EnvironmentGrant(
-                    username=username, environment_id=environment_id, test_case_edit=bool(test_case_edit),
-                ))
-            else:
-                grant.test_case_edit = bool(test_case_edit)
+            db.execute(
+                self.insert(EnvironmentGrant)
+                .values(username=username, environment_id=environment_id, test_case_edit=bool(test_case_edit))
+                .on_conflict_do_update(
+                    index_elements=[EnvironmentGrant.username, EnvironmentGrant.environment_id],
+                    set_={"test_case_edit": bool(test_case_edit)},
+                )
+            )
             return {"username": username, "environment_id": environment_id, "test_case_edit": bool(test_case_edit)}
 
     def environment_queue(self, username: str, environment_id: str, bound: str | None = None):
@@ -2014,21 +2029,27 @@ class Batches:
             env = db.get(Environment, environment_id)
             if env is None:
                 return None
-            db_row = db.get(EnvironmentDatabase, environment_id)
-            if db_row is None and env.database and env.database.strip():
-                db.add(EnvironmentDatabase(
-                    environment_id=environment_id,
-                    physical_database=env.database.strip().lower()[:120],
-                ))
-            default_role = db.get(EnvironmentRole, (environment_id, "default"))
-            if default_role is None and env.login:
-                db.add(EnvironmentRole(
-                    environment_id=environment_id,
-                    role="default",
-                    login=env.login,
-                    password_ref=ENVIRONMENT_PASSWORD_REF,
-                    company_id=None,
-                ))
+            if env.database and env.database.strip():
+                db.execute(
+                    self.insert(EnvironmentDatabase)
+                    .values(
+                        environment_id=environment_id,
+                        physical_database=env.database.strip().lower()[:120],
+                    )
+                    .on_conflict_do_nothing(index_elements=[EnvironmentDatabase.environment_id])
+                )
+            if env.login:
+                db.execute(
+                    self.insert(EnvironmentRole)
+                    .values(
+                        environment_id=environment_id,
+                        role="default",
+                        login=env.login,
+                        password_ref=ENVIRONMENT_PASSWORD_REF,
+                        company_id=None,
+                    )
+                    .on_conflict_do_nothing(index_elements=[EnvironmentRole.environment_id, EnvironmentRole.role])
+                )
             for grant in db.scalars(
                 select(EnvironmentGrant).where(EnvironmentGrant.environment_id == environment_id)
             ):

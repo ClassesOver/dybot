@@ -54,6 +54,7 @@ def test_numbered_cases_are_bound_to_standalone_scripts():
 
     for module, details in MODULES.items():
         expected_cases = {case["id"] for case in details["cases"]}
+        cases_by_id = {case["id"]: case for case in details["cases"]}
         all_case_ids.extend(expected_cases)
         priorities.update(case["priority"] for case in details["cases"])
         script_case_ids = []
@@ -63,6 +64,10 @@ def test_numbered_cases_are_bound_to_standalone_scripts():
             tree = ast.parse(source)
             bound_cases = _case_markers(tree)
             assert set(bound_cases) == set(script["case_ids"])
+            # 用例中冻结的每个断言都必须在绑定脚本中有明确引用。
+            for case_id in script["case_ids"]:
+                for assertion in cases_by_id[case_id].get("assertions", []):
+                    assert assertion["id"] in source
             assert len(bound_cases) == len(set(bound_cases))
             assert len(bound_cases) <= 10
             assert not any(isinstance(node, ast.ImportFrom) and node.level for node in ast.walk(tree))

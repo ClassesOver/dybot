@@ -1431,6 +1431,76 @@ def test_three_column_ledger_export_matches_source_voucher_rows(defect):
     assert deleted == [202, 101]
 
 
+def test_gl045_uses_project_thresholds_and_verifies_report_pages(monkeypatch):
+    """模拟 GL-045 配置齐全时执行时限及分页检查，并确认临时向导清理。"""
+    case = next(case for case in get_module("dy_fin_acc")["cases"] if case["id"] == "GL-045")
+    observations, deleted = {}, []
+    for name, value in {
+        "DYBOT_GL045_MIN_ROWS": "2",
+        "DYBOT_GL045_MAX_SECONDS": "1.0",
+        "DYBOT_GL045_PAGE_SIZE": "1",
+    }.items():
+        monkeypatch.setenv(name, value)
+
+    def execute(model, method, args, options):
+        match model, method:
+            case "ir.model.data", "search_count":
+                return 2
+            case "res.users", "read":
+                return [{"company_id": [3, "示例公司"], "lang": "zh_CN"}]
+            case "dy.fin.account.period", "search":
+                return [11]
+            case "account.move.line", "read_group":
+                return [{"account_id": [20, "1000"], "account_id_count": 2}]
+            case "account.move.line", "search":
+                if options.get("offset") == 0:
+                    return [71]
+                if options.get("offset") == 1:
+                    return [72]
+                return [71, 72]
+            case "dy.account.gl.detail.report", "create":
+                return 101
+            case "dy.account.gl.detail.report", "open_report":
+                return {"type": "ir.actions.dy.report", "context": {
+                    "lines": [{"account_move_id": 71}, {"account_move_id": 72}],
+                }}
+            case "dy.account.gl.detail.report", "unlink":
+                deleted.append(args[0][0])
+                return True
+            case _:
+                pytest.fail(f"GL-045 模拟用例不应执行：{model}.{method}")
+
+    class FeatureGate:
+        def require(self, capability, probe, reason):
+            assert capability == "dy_fin_acc.general_and_detail_ledger"
+            assert probe(execute), reason
+
+    ticks = iter((10.0, 10.25))
+    monkeypatch.setattr(ledger_script.time, "perf_counter", lambda: next(ticks))
+    ledger_script.test_gl045_ledger_query_performance_and_pagination(
+        SimpleNamespace(**case), FeatureGate(), lambda role, *, retry: (7, execute), observations.__setitem__,
+    )
+
+    assert observations == {item["id"]: True for item in case["assertions"]}
+    assert deleted == [101]
+
+
+def test_gl045_skips_before_connecting_when_project_thresholds_are_missing(monkeypatch):
+    """未配置项目阈值时应明确跳过，且不建立 Odoo 连接。"""
+    case = next(case for case in get_module("dy_fin_acc")["cases"] if case["id"] == "GL-045")
+    for name in ("DYBOT_GL045_MIN_ROWS", "DYBOT_GL045_MAX_SECONDS", "DYBOT_GL045_PAGE_SIZE"):
+        monkeypatch.delenv(name, raising=False)
+
+    def unexpected_connection(*args, **kwargs):
+        pytest.fail("项目阈值未配置时不应连接 Odoo")
+
+    with pytest.raises(pytest.skip.Exception, match="needs_project_threshold"):
+        ledger_script.test_gl045_ledger_query_performance_and_pagination(
+            SimpleNamespace(**case), unexpected_connection, unexpected_connection,
+            unexpected_connection,
+        )
+
+
 @pytest.mark.parametrize("case_id,expected_new_interface", [("GL-036-N", True), ("GL-036-O", False)])
 @pytest.mark.parametrize("defect", [None, "wrong_amount"])
 def test_voucher_print_document_matches_selected_voucher(case_id, expected_new_interface, defect):

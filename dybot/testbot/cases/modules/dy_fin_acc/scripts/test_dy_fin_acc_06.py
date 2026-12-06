@@ -1,6 +1,8 @@
 """总账标准用例的 Testbot 独立 pytest 脚本。"""
 
 import base64
+import os
+import time
 from collections import Counter
 from decimal import Decimal
 from io import BytesIO
@@ -11,32 +13,106 @@ from openpyxl import load_workbook
 from docx import Document
 
 
-@pytest.mark.parametrize(
-    "case_id",
-    [
-        pytest.param("GL-045", marks=pytest.mark.case("GL-045")),
-    ],
-)
-def test_standard_case_contract(case_id, e2e_case, feature_gate, voucher_interface):
-    assert e2e_case.id == case_id
-    # 未编写结构化业务断言时直接跳过，避免占用 Odoo 连接。
-    if not e2e_case.assertions:
-        pytest.skip("needs_expectations: 尚未定义结构化业务断言")
+@pytest.mark.case("GL-045")
+def test_gl045_ledger_query_performance_and_pagination(
+    e2e_case, feature_gate, odoo_rpc, record_assertion,
+):
+    """按项目配置的样本量和时限执行财务明细账查询及分页完整性检查。"""
+    assert e2e_case.id == "GL-045"
+    raw_settings = {
+        "min_rows": os.getenv("DYBOT_GL045_MIN_ROWS"),
+        "max_seconds": os.getenv("DYBOT_GL045_MAX_SECONDS"),
+        "page_size": os.getenv("DYBOT_GL045_PAGE_SIZE"),
+    }
+    if any(value is None or not value.strip() for value in raw_settings.values()):
+        pytest.skip("needs_project_threshold: 请配置 DYBOT_GL045_MIN_ROWS、DYBOT_GL045_MAX_SECONDS 和 DYBOT_GL045_PAGE_SIZE")
+
+    min_rows = int(raw_settings["min_rows"])
+    max_seconds = float(raw_settings["max_seconds"])
+    page_size = int(raw_settings["page_size"])
+    assert min_rows > 0 and max_seconds > 0 and page_size > 0, "GL-045 项目阈值必须为正数"
+
     feature_gate.require(
-        "dy_fin_acc",
-        lambda execute: execute(
-            "ir.module.module",
-            "search_count",
-            [[["name", "=", "dy_fin_acc"], ["state", "=", "installed"]]],
-            {},
-        ) > 0,
-        "dy_fin_acc is not installed in this database",
+        "dy_fin_acc.general_and_detail_ledger",
+        lambda execute: execute("ir.model.data", "search_count", [[
+            ["module", "=", "dy_fin_acc"],
+            ["name", "in", ["dy_fin_acc_account_general_ledger_report_action",
+                             "dy_fin_acc_account_detail_report_action"]],
+        ]], {}) == 2,
+        "当前账套未同时启用财务总账和明细账",
     )
-    if case_id.endswith("-N"):
-        voucher_interface.require(True, role=e2e_case.role)
-    elif case_id.endswith("-O"):
-        voucher_interface.require(False, role=e2e_case.role)
-    pytest.fail("用例已有断言，但对应的业务操作脚本尚未实现")
+    uid, execute = odoo_rpc(e2e_case.role, retry=False)
+    user, = execute("res.users", "read", [[uid]], {"fields": ["company_id", "lang"]})
+    company_id = user["company_id"][0]
+    periods = execute("dy.fin.account.period", "search", [[
+        ["company_id", "=", company_id], ["special", "=", False],
+        ["state", "in", ["open", "done"]],
+    ]], {"order": "order_sequence desc", "limit": 12})
+    scope = [["company_id", "=", company_id], ["move_id.state", "=", "posted"],
+             ["move_id.equal", "=", True], ["period_id", "in", periods]]
+    selected = None
+    for period_id in periods:
+        counts = execute("account.move.line", "read_group", [[*scope, ["period_id", "=", period_id]],
+                                                                  ["account_id"], ["account_id"]],
+                         {"lazy": False, "limit": 200, "orderby": "account_id"})
+        selected = next((row for row in counts if row.get("account_id")
+                         and row.get("account_id_count", row.get("__count", 0)) >= min_rows), None)
+        if selected:
+            selected["_period_id"] = period_id
+            break
+    if not selected:
+        pytest.skip("当前公司没有达到项目指定最小行数的已登账科目样本")
+
+    account_id = selected["account_id"][0]
+    period_id = selected["_period_id"]
+    query_scope = [
+        ["company_id", "=", company_id], ["period_id", "=", period_id],
+        ["account_id", "=", account_id], ["move_id.state", "=", "posted"],
+        ["move_id.equal", "=", True],
+    ]
+    all_ids = execute("account.move.line", "search", [query_scope], {"order": "id asc"})
+    if len(all_ids) < min_rows:
+        pytest.skip("选定会计期间内的凭证明细未达到项目指定最小行数")
+
+    paged_ids = []
+    for offset in range(0, len(all_ids), page_size):
+        paged_ids.extend(execute("account.move.line", "search", [query_scope], {
+            "order": "id asc", "offset": offset, "limit": page_size,
+        }))
+    pages_complete = paged_ids == all_ids and len(paged_ids) == len(set(paged_ids))
+
+    wizard_model = "dy.account.gl.detail.report"
+    options = {"context": {"lang": user.get("lang") or "zh_CN", "no_range_of_display": True}}
+    wizard_id = execute(wizard_model, "create", [{
+        "company_id": company_id,
+        "start_period_id": period_id,
+        "end_period_id": period_id,
+        "currency_id": False,
+        "account_from_id": account_id,
+        "account_to_id": account_id,
+        "detail_account": True,
+        "include_inactive_account": False,
+        "include_unposted_journal_items": False,
+    }], options)
+    started = time.perf_counter()
+    try:
+        action = execute(wizard_model, "open_report", [[wizard_id]], options)
+        elapsed_seconds = time.perf_counter() - started
+    finally:
+        assert execute(wizard_model, "unlink", [[wizard_id]], options), "GL-045 临时账簿查询向导未清理"
+
+    report_rows = action.get("context", {}).get("lines", []) if isinstance(action, dict) else []
+    report_ids = [row["account_move_id"] for row in report_rows if row.get("account_move_id")]
+    detail_complete = sorted(report_ids) == sorted(all_ids) and len(report_ids) == len(set(report_ids))
+    within_threshold = (
+        action.get("type") == "ir.actions.dy.report"
+        and len(report_ids) == len(all_ids)
+        and elapsed_seconds <= max_seconds
+    )
+    record_assertion("ledger_query_within_project_response_threshold", within_threshold)
+    record_assertion("ledger_query_pages_are_complete", pages_complete and detail_complete)
+    assert within_threshold, f"财务明细账耗时 {elapsed_seconds:.3f}s，超过项目阈值 {max_seconds:.3f}s"
+    assert pages_complete and detail_complete, "账簿分页或明细账穿透结果存在遗漏或重复"
 
 
 @pytest.mark.case("GL-036-C")

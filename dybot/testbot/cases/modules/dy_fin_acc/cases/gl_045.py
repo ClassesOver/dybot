@@ -5,7 +5,10 @@ CASE = {'id': 'GL-045',
  'module': 'dy_fin_acc',
  'role': None,
  'priority': 'P1',
- 'preconditions': '适用条件: 按项目部署规模和约定的响应阈值验证\n前置条件/测试数据: 准备脱敏大数据量或压测副本\n本项目选择: 待确认',
+ 'preconditions': '适用条件: 按项目部署规模和约定的响应阈值验证\n'
+                 '前置条件/测试数据: 准备脱敏大数据量或压测副本，并配置 DYBOT_GL045_MIN_ROWS（最小分录数）、'
+                 'DYBOT_GL045_MAX_SECONDS（单次明细账查询秒数）和 DYBOT_GL045_PAGE_SIZE（分页条数）\n'
+                 '本项目选择: 待确认',
  'steps': '业务域: 非功能/稳定性\n'
           '流程/功能: 查询性能与大数据量\n'
           '适用界面: 共用\n'
@@ -17,4 +20,5 @@ CASE = {'id': 'GL-045',
           '建议证据: 压测规模、耗时、资源指标\n'
           '验收依据: 项目响应时限与数据完整性验收标准',
  'expected': '1）在约定数据量下，当前查询或操作在项目约定时限内完成。\n2）查询结果完整显示，无重复记录或分页缺失。',
- 'assertions': []}
+ 'assertions': [{'id': 'ledger_query_within_project_response_threshold', 'expected': True},
+                {'id': 'ledger_query_pages_are_complete', 'expected': True}]}

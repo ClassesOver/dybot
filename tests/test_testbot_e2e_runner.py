@@ -111,6 +111,39 @@ def test_node_default_role_uses_case_mapping_and_shared_default(case_roles, defa
     assert namespace["_node_default_role"](Node()) == expected_role
 
 
+def test_resolve_role_uses_registered_credentials_for_case_mapping():
+    """确认用例岗位映射最终选择对应的已登记账号凭据。"""
+    start = CONFTEST_SOURCE.index("def _node_default_role(node)")
+    end = CONFTEST_SOURCE.index("\n\ndef pytest_collection_modifyitems", start)
+    namespace = {
+        "pytest": pytest,
+        "_RUNTIME": {
+            "case_roles": {"GL-001": "auditor"},
+            "default_role": None,
+            "roles": {"auditor": {
+                "login": "audit-user",
+                "password_ref": "DYBOT_E2E_ROLE_PW_0",
+                "company_id": 3,
+            }},
+            "environment": {"id": "test-environment", "login": "default-user",
+                             "password_ref": "DYBOT_E2E_ENV_PASSWORD"},
+        },
+    }
+    exec(CONFTEST_SOURCE[start:end], namespace)
+
+    class Marker:
+        args = ("GL-001",)
+
+    class Node:
+        def iter_markers(self, name):
+            assert name == "case"
+            return [Marker()]
+
+    assert namespace["_resolve_role"](Node(), None, require_company=True) == (
+        "auditor", "audit-user", "DYBOT_E2E_ROLE_PW_0", 3,
+    )
+
+
 def _fixture_source(name):
     marker = f"@pytest.fixture\ndef {name}(request):"
     start = CONFTEST_SOURCE.index(marker)

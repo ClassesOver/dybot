@@ -60,7 +60,7 @@ class BasicMemoryAdapter:
                 results.extend(self._filter_results(rows, module))
                 upstream_has_more = (bool(payload.get("has_more", False)) or len(rows) >= 20
                                      if isinstance(payload, dict) else len(rows) >= 20)
-                if module is None or not upstream_has_more or len(results) >= 20:
+                if not upstream_has_more or len(results) >= 20:
                     break
                 page += 1
             has_more = upstream_has_more or page > 100
@@ -89,6 +89,8 @@ class BasicMemoryAdapter:
                 # 索引只读：禁止上游同步为事实源补写 frontmatter 或 permalink。
                 "BASIC_MEMORY_ENSURE_FRONTMATTER_ON_SYNC": "false",
                 "BASIC_MEMORY_DISABLE_PERMALINKS": "true",
+                "PYTHONUTF8": "1",
+                "PYTHONIOENCODING": "utf-8",
             }
         )
         return environment
@@ -133,6 +135,7 @@ class BasicMemoryAdapter:
             env=self._environment(),
             capture_output=True,
             text=True,
+            encoding="utf-8",
             timeout=20,
             check=False,
         )

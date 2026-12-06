@@ -32,6 +32,9 @@ def normalize_saved_word(path):
         for info, content in parts:
             if (info.filename in ('word/document.xml', 'word/styles.xml')
                     or info.filename.startswith(('word/header', 'word/footer')) and info.filename.endswith('.xml')):
+                upper = content.upper()
+                if b'<!DOCTYPE' in upper or b'<!ENTITY' in upper:
+                    raise ValueError('Word XML 不允许包含 DTD/ENTITY 声明')
                 document = minidom.parseString(content)
                 for run in (list(document.getElementsByTagNameNS(namespace, 'r'))
                             + list(document.getElementsByTagNameNS(namespace, 'style'))):

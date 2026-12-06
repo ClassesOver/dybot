@@ -1,10 +1,21 @@
 """Mcp administration commands."""
 
+import argparse
 import json
 
 from sqlalchemy.exc import IntegrityError
 
 from dybot.tools.catalog import Catalog
+
+
+def _positive_int32(raw: str) -> int:
+    try:
+        value = int(raw, 10)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"invalid int value: {raw!r}") from exc
+    if value < 1 or value > 2_147_483_647:
+        raise argparse.ArgumentTypeError("expected_revision must be between 1 and 2147483647")
+    return value
 
 
 def register_commands(commands):
@@ -18,26 +29,26 @@ def register_commands(commands):
     update_upstream = commands.add_parser("update-mcp-upstream")
     for name in ("binding_id", "username"):
         update_upstream.add_argument(name)
-    update_upstream.add_argument("expected_revision", type=int)
+    update_upstream.add_argument("expected_revision", type=_positive_int32)
     for name in ("endpoint", "token_ref"):
         update_upstream.add_argument(name)
     contract = commands.add_parser("refresh-mcp-upstream-contract")
     contract.add_argument("binding_id")
     contract.add_argument("username")
-    contract.add_argument("expected_revision", type=int)
+    contract.add_argument("expected_revision", type=_positive_int32)
     collection = commands.add_parser("set-mcp-tool-collection")
     collection.add_argument("binding_id")
     collection.add_argument("username")
-    collection.add_argument("expected_revision", type=int)
+    collection.add_argument("expected_revision", type=_positive_int32)
     collection.add_argument("tool")
     collection.add_argument("fields", nargs="*")
     resource_collection = commands.add_parser("set-mcp-resource-collection")
     for name in ("binding_id", "username", "expected_revision", "resource_uri"):
-        resource_collection.add_argument(name, type=int if name == "expected_revision" else str)
+        resource_collection.add_argument(name, type=_positive_int32 if name == "expected_revision" else str)
     resource_collection.add_argument("fields", nargs="*")
     state.add_argument("id")
     state.add_argument("state", choices=("enabled", "disabled"))
-    state.add_argument("expected_revision", type=int)
+    state.add_argument("expected_revision", type=_positive_int32)
     move = commands.add_parser("move-mcp-service")
     move.add_argument("service_id")
     move.add_argument("category_id")
@@ -45,7 +56,12 @@ def register_commands(commands):
 
 def execute(args, store, parser):
     if args.command == 'bind-mcp':
-        Catalog(store.engine).bind(args.id, args.service_id, args.environment_id)
+        try:
+            Catalog(store.engine).bind(args.id, args.service_id, args.environment_id)
+        except IntegrityError:
+            parser.error("Binding already registered")
+        except ValueError as exc:
+            parser.error(str(exc))
         return True
 
     if args.command == 'bind-mcp-upstream':
@@ -109,6 +125,9 @@ def execute(args, store, parser):
         return True
 
     if args.command == 'move-mcp-service':
-        Catalog(store.engine).move_service(args.service_id, args.category_id)
+        try:
+            Catalog(store.engine).move_service(args.service_id, args.category_id)
+        except ValueError as exc:
+            parser.error(str(exc))
         return True
     return False

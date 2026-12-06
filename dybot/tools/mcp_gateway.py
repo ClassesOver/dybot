@@ -6,6 +6,7 @@ import json
 from time import monotonic
 from urllib.parse import parse_qs
 
+import anyio
 from mcp.server.fastmcp import FastMCP
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers
@@ -14,6 +15,8 @@ from starlette.responses import JSONResponse
 from dybot.tools.core import FunctionContext
 from dybot.tools.mcp_proxy import MCPProxy
 from dybot.tools.mcp_server import McpServerAdapter
+
+MAX_TRACE_CAPTURE_BYTES = 2 * 1024 * 1024
 
 mcp_user: ContextVar[str] = ContextVar("mcp_user")
 mcp_binding: ContextVar[tuple[str, str] | None] = ContextVar("mcp_binding", default=None)
@@ -163,59 +166,97 @@ class MCPGateway:
 
         request_body = bytearray()
         response_body = bytearray()
+        request_truncated = False
+        response_truncated = False
         started = monotonic()
         response_status = 200
         recorded = False
 
         async def traced_receive():
+            nonlocal request_truncated
             message = await receive()
             if message.get("type") == "http.request":
-                request_body.extend(message.get("body", b""))
+                chunk = message.get("body", b"")
+                if not request_truncated:
+                    remaining = MAX_TRACE_CAPTURE_BYTES - len(request_body)
+                    if len(chunk) > remaining:
+                        request_body.extend(chunk[:remaining])
+                        request_truncated = True
+                    else:
+                        request_body.extend(chunk)
             return message
 
         async def traced_send(message):
-            nonlocal response_status, recorded
+            nonlocal response_status, recorded, response_truncated
             if message.get("type") == "http.response.start":
                 response_status = message.get("status", 200)
             if message.get("type") == "http.response.body":
-                response_body.extend(message.get("body", b""))
+                chunk = message.get("body", b"")
+                if not response_truncated:
+                    remaining = MAX_TRACE_CAPTURE_BYTES - len(response_body)
+                    if len(chunk) > remaining:
+                        response_body.extend(chunk[:remaining])
+                        response_truncated = True
+                    else:
+                        response_body.extend(chunk)
             await send(message)
             if message.get("type") == "http.response.body" and not message.get("more_body", False):
                 recorded = True
-                await run_in_threadpool(
-                    self._record_http_trace, request_body, response_body, response_status,
-                    credential, environment_id, data_scope,
-                    round((monotonic() - started) * 1000),
-                )
+                req_snapshot = bytes(request_body)
+                resp_snapshot = bytes(response_body)
+                with anyio.CancelScope(shield=True):
+                    await run_in_threadpool(
+                        self._record_http_trace, req_snapshot, resp_snapshot, response_status,
+                        credential, environment_id, data_scope,
+                        round((monotonic() - started) * 1000),
+                        response_truncated=response_truncated,
+                    )
 
         try:
             await self.app(scope, traced_receive, traced_send)
         except Exception:
             if not recorded and request_body:
                 recorded = True
-                await run_in_threadpool(
-                    self._record_http_trace, request_body, b"", 500,
-                    credential, environment_id, data_scope,
-                    round((monotonic() - started) * 1000),
-                )
+                req_snapshot = bytes(request_body)
+                with anyio.CancelScope(shield=True):
+                    await run_in_threadpool(
+                        self._record_http_trace, req_snapshot, b"", 500,
+                        credential, environment_id, data_scope,
+                        round((monotonic() - started) * 1000),
+                    )
             raise
 
+    @staticmethod
+    def _rpc_id_key(value):
+        if type(value) is bool or not isinstance(value, (str, int, float, type(None))):
+            return None
+        if value is None:
+            return ("null", None)
+        if isinstance(value, str):
+            return ("str", value)
+        return ("num", value)
+
     def _record_http_trace(self, request_body, response_body, status_code, credential, environment_id,
-                           data_scope, duration_ms):
+                           data_scope, duration_ms, *, response_truncated=False):
         try:
             request = json.loads(request_body)
         except (UnicodeError, ValueError):
             return
+        parsed_ok = True
         try:
             responses = json.loads(response_body) if response_body else []
         except (UnicodeError, ValueError):
+            parsed_ok = False
             responses = []
         requests = request if isinstance(request, list) else [request]
         responses = responses if isinstance(responses, list) else [responses]
-        by_id = {
-            item.get("id"): item for item in responses
-            if isinstance(item, dict) and isinstance(item.get("id"), (str, int, float, type(None)))
-        }
+        by_id = {}
+        for item in responses:
+            if isinstance(item, dict):
+                key = self._rpc_id_key(item.get("id")) if "id" in item else None
+                if key is not None:
+                    by_id[key] = item
+        null_error = by_id.get(("null", None))
         for item in requests:
             if not isinstance(item, dict) or item.get("method") != "tools/call":
                 continue
@@ -225,11 +266,21 @@ class MCPGateway:
             arguments = params.get("arguments")
             raw_trace_id = arguments.get("trace_id") if isinstance(arguments, dict) else None
             trace_id = raw_trace_id[:128] if isinstance(raw_trace_id, str) and raw_trace_id else None
-            req_id = item.get("id")
-            response_item = by_id.get(req_id, {}) if isinstance(req_id, (str, int, float, type(None))) else {}
+            has_id = "id" in item
+            req_key = self._rpc_id_key(item.get("id")) if has_id else None
+            response_item = by_id.get(req_key) if req_key is not None else None
+            if response_item is None and isinstance(null_error, dict) and null_error.get("error") is not None:
+                response_item = null_error
             rpc_error = response_item.get("error") if isinstance(response_item, dict) else None
             result = response_item.get("result", {}) if isinstance(response_item, dict) else {}
-            is_tool_error = rpc_error is not None or (isinstance(result, dict) and bool(result.get("isError")))
+            unmatched_or_malformed = (
+                not response_truncated and ((not parsed_ok) or (has_id and response_item is None))
+            )
+            is_tool_error = (
+                unmatched_or_malformed
+                or rpc_error is not None
+                or (isinstance(result, dict) and bool(result.get("isError")))
+            )
             tool_status = "error" if is_tool_error else "ok"
             rpc_error_code = rpc_error.get("code") if isinstance(rpc_error, dict) and type(rpc_error.get("code")) is int else None
             error_code = status_code if status_code != 200 else rpc_error_code

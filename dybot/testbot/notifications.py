@@ -28,8 +28,32 @@ WebhookKind = Literal["webhook", "wecom", "feishu", "dingtalk"]
 RETRYABLE_STATUS = {408, 429, 500, 502, 503, 504}
 
 
+FORBIDDEN_WEBHOOK_SECRET_PREFIXES = (
+    "DYBOT_", "DY_", "PYTHON", "PYTEST_", "LD_", "DYLD_",
+    "NODE_", "PLAYWRIGHT_", "UV_", "PIP_", "SSL_", "REQUESTS_", "CURL_",
+    "AWS_", "GITHUB_",
+)
+FORBIDDEN_WEBHOOK_SECRET_REFS = frozenset({
+    "DATABASE_URL", "SECRET_KEY", "PATH", "HOME", "USERPROFILE",
+    "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+})
+
+
+def is_allowed_webhook_secret_ref(secret_ref: str | None) -> bool:
+    if not isinstance(secret_ref, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", secret_ref):
+        return False
+    upper = secret_ref.upper()
+    if upper in FORBIDDEN_WEBHOOK_SECRET_REFS or upper.startswith(FORBIDDEN_WEBHOOK_SECRET_PREFIXES):
+        return False
+    return True
+
+
 def validate_webhook_url(value: str) -> str:
     parsed = urlsplit(value)
+    try:
+        _ = parsed.port
+    except ValueError as exc:
+        raise ValueError("Use a credential-free HTTPS notification webhook URL") from exc
     if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
             or parsed.password is not None or parsed.fragment or any(ch.isspace() for ch in value)):
         raise ValueError("Use a credential-free HTTPS notification webhook URL")
@@ -46,6 +70,13 @@ class WebhookSettings(BaseModel):
     @classmethod
     def check_url(cls, value: str) -> str:
         return validate_webhook_url(value)
+
+    @field_validator("secret_ref")
+    @classmethod
+    def check_secret_ref(cls, value: str | None) -> str | None:
+        if value is not None and not is_allowed_webhook_secret_ref(value):
+            raise ValueError("secret_ref cannot reference reserved or system environment variables")
+        return value
 
 
 def _batch_conclusion(runs: list[Run]) -> tuple[str, int, int]:
@@ -154,7 +185,7 @@ def default_webhook_sender(url: str, body: bytes, headers: dict[str, str]):
 
 def _build_headers(body: bytes, secret_ref: str | None) -> dict[str, str]:
     headers = {"Content-Type": "application/json"}
-    if secret_ref and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", secret_ref):
+    if secret_ref and is_allowed_webhook_secret_ref(secret_ref):
         secret = os.getenv(secret_ref, "")
         if secret:
             sig = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()

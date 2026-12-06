@@ -176,7 +176,8 @@ def verified_odoo_session(context, environment, *, login=None, password=None, se
     """Authenticate once, optionally switch through dy-base, then destroy the session."""
     base = odoo_base_url(environment.url)
     login = login or environment.login
-    password = password or getattr(environment, "password", None)
+    if not password and login == environment.login:
+        password = getattr(environment, "password", None)
     password_ciphertext = getattr(environment, "password_ciphertext", None)
     if not password and login == environment.login and password_ciphertext:
         try:
@@ -248,7 +249,9 @@ def verified_odoo_page(browser, environment, *, role_login=None, password=None, 
             if len(users) != 1 or users[0].get("id") != uid:
                 raise CheckError("role_rpc_identity_mismatch")
             company = users[0].get("company_id")
-            if not isinstance(company, (list, tuple)) or not company or company[0] != company_id:
+            if not isinstance(company, (list, tuple)) or not company or (
+                company_id is not None and company[0] != company_id
+            ):
                 raise CheckError("role_rpc_company_mismatch")
             session = _web_session(context, base + "/web/session/authenticate", {
                 "db": environment.database, "login": role_login, "password": password,

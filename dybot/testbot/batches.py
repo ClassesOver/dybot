@@ -7,7 +7,7 @@ from time import time, time_ns
 from typing import Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
 from sqlalchemy import BigInteger, ForeignKey, ForeignKeyConstraint, Index, LargeBinary, String, Text, UniqueConstraint, delete, event, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -82,6 +82,16 @@ class RoleSettings(BaseModel):
     use_environment_password: bool = False
     password_ref: str | None = Field(default=None, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
     company_id: int | None = Field(default=None, strict=True, ge=1, le=2147483647)
+
+    @field_validator("password_ref")
+    @classmethod
+    def validate_password_ref(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        from dybot.testbot.e2e_runner import is_allowed_role_password_ref
+        if not is_allowed_role_password_ref(value):
+            raise ValueError("password_ref cannot reference reserved or system environment variables")
+        return value
 
 
 class Completion(BaseModel):
@@ -1378,7 +1388,12 @@ class Batches:
 
     def pytest_should_stop(self, claim):
         with Session(self.engine) as db:
-            return self._pytest_should_stop(db.get(Run, claim.run_id), claim.lease)
+            if self._pytest_should_stop(db.get(Run, claim.run_id), claim.lease):
+                return True
+            slot = db.scalar(select(WriteSlot).where(WriteSlot.run_id == claim.run_id))
+            if slot is not None and (slot.token != claim.lease or slot.expires_at <= int(time())):
+                return True
+            return False
 
     @staticmethod
     def _pytest_should_stop(run, lease):
@@ -1476,7 +1491,7 @@ class Batches:
         batch_id = db.get(BatchRun, run.id).batch_id
         batch = db.get(Batch, batch_id)
         timeout_seconds = batch.timeout_seconds if batch is not None else None
-        if timeout_seconds is not None and executor in PYTEST_EXECUTORS:
+        if timeout_seconds is not None and executor == REPOSITORY_PYTEST:
             extended = now + max(CHECK_LEASE_SECONDS, timeout_seconds + 30)
             if extended > run.lease_until:
                 run.lease_until = extended
@@ -2111,20 +2126,14 @@ class Batches:
         with Session(self.engine) as db:
             candidates = db.scalars(select(WriteSlot.run_id).join(Run, Run.id == WriteSlot.run_id).where(
                 WriteSlot.expires_at <= now,
-                or_(
-                    Run.status == "awaiting_results",
-                    (Run.status == "test_running") & (Run.lease_until <= now),
-                ),
+                Run.status.in_(("awaiting_results", "test_running")),
             )).all()
         changed = 0
         for run_id in candidates:
             with Session(self.engine) as db, db.begin():
                 run = db.scalars(update(Run).where(
                     Run.id == run_id,
-                    or_(
-                        Run.status == "awaiting_results",
-                        (Run.status == "test_running") & (Run.lease_until <= int(time())),
-                    ),
+                    Run.status.in_(("awaiting_results", "test_running")),
                 ).values(status=Run.status).returning(Run)).one_or_none()
                 if run is None:
                     continue
@@ -2273,10 +2282,7 @@ class Batches:
                 .join(Run, Run.id == WriteSlot.run_id)
                 .where(
                     WriteSlot.expires_at <= current,
-                    or_(
-                        Run.status.in_(("test_cancelling", "awaiting_results")),
-                        (Run.status == "test_running") & (Run.lease_until <= current),
-                    ),
+                    Run.status.in_(("test_cancelling", "awaiting_results", "test_running")),
                 )
             ).all()
             for physical_database, run_id in expired_slots:
@@ -2284,10 +2290,7 @@ class Batches:
                     select(Run)
                     .where(
                         Run.id == run_id,
-                        or_(
-                            Run.status.in_(("test_cancelling", "awaiting_results")),
-                            (Run.status == "test_running") & (Run.lease_until <= current),
-                        ),
+                        Run.status.in_(("test_cancelling", "awaiting_results", "test_running")),
                     )
                     .with_for_update(),
                     execution_options={"populate_existing": True},

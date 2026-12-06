@@ -57,10 +57,14 @@ class TraceMetadata(BaseModel):
     def validate_output(cls, value: Any) -> Any:
         if value is None:
             return None
+        from dybot.superpowers.engine.trace import check_trace_output_depth
+        check_trace_output_depth(value)
         try:
-            json.dumps(value, allow_nan=False)
+            serialized = json.dumps(value, allow_nan=False, separators=(",", ":"))
         except (TypeError, ValueError, RecursionError) as exc:
             raise ValueError("Trace output must be valid JSON without NaN or Infinity") from exc
+        if len(serialized.encode("utf-8")) > 256 * 1024:
+            raise ValueError("Trace output exceeds maximum size of 256 KiB")
         return value
 
 
@@ -119,6 +123,8 @@ class RemoteTrace:
                                revision=revision, run_id=run_id, token_digest=sha256(token.encode()).hexdigest(), cursor=0))
 
     def revoke(self, source_id):
+        if "\x00" in source_id:
+            return False
         with Session(self.engine) as db, db.begin():
             source = db.scalar(update(TraceSource).where(TraceSource.id == source_id)
                                .values(enabled=False).returning(TraceSource.id))
@@ -129,6 +135,8 @@ class RemoteTrace:
             return True
 
     def ingest(self, source_id, token, batch):
+        if "\x00" in source_id:
+            return None
         with Session(self.engine) as db, db.begin():
             source = db.scalar(update(TraceSource).where(
                 TraceSource.id == source_id, TraceSource.token_digest == sha256(token.encode()).hexdigest(),
@@ -151,6 +159,8 @@ class RemoteTrace:
             return {"cursor": source.cursor}
 
     def register_generation(self, parent_id, token, generation):
+        if "\x00" in parent_id:
+            return None
         with Session(self.engine) as db, db.begin():
             parent = db.scalar(update(TraceSource).where(
                 TraceSource.id == parent_id, TraceSource.parent_id.is_(None),
@@ -162,6 +172,12 @@ class RemoteTrace:
             identifier = sha256(f"{parent_id}:{generation}".encode()).hexdigest()
             existing = db.get(TraceSource, identifier)
             if existing is None:
+                from sqlalchemy import func
+                child_count = db.scalar(
+                    select(func.count()).select_from(TraceSource).where(TraceSource.parent_id == parent.id)
+                ) or 0
+                if child_count >= 1024:
+                    raise ValueError("Maximum trace generations exceeded for this source")
                 db.add(TraceSource(id=identifier, parent_id=parent.id, scope_id=parent.scope_id,
                                    workspace=parent.workspace, username=parent.username, revision=parent.revision,
                                    run_id=parent.run_id, token_digest=parent.token_digest, cursor=0))
@@ -170,6 +186,8 @@ class RemoteTrace:
             return {"source_id": identifier}
 
     def set_unavailable(self, source_id, token, unavailable):
+        if "\x00" in source_id:
+            return None
         with Session(self.engine) as db, db.begin():
             source = db.scalar(update(TraceSource).where(
                 TraceSource.id == source_id, TraceSource.parent_id.is_not(None),
@@ -182,12 +200,14 @@ class RemoteTrace:
             return {"cursor": source.cursor, "unavailable": source.unavailable}
 
     def cursor(self, source_id, token):
+        if "\x00" in source_id:
+            return None
         with Session(self.engine) as db:
             source = db.scalar(select(TraceSource).where(
                 TraceSource.id == source_id, TraceSource.token_digest == sha256(token.encode()).hexdigest(),
                 TraceSource.enabled.is_(True),
             ))
-            if source is None or ResearchAnswers._access(db, source.scope_id, source.username, None) is None:
+            if source is None or ResearchAnswers._access(db, source.scope_id, source.username, None, active_environment=True) is None:
                 return None
             return {"cursor": source.cursor}
 
@@ -196,6 +216,8 @@ class RemoteTrace:
             raise ValueError("after must be between 0 and 9223372036854775807")
         if not 1 <= limit <= 200:
             raise ValueError("limit must be between 1 and 200")
+        if "\x00" in source_id or "\x00" in trace_id:
+            return None
         with Session(self.engine) as db:
             source = db.get(TraceSource, source_id)
             if source is None:
@@ -214,7 +236,9 @@ class RemoteTrace:
                     "gap": {"after": source.cursor, "reason": "source_file_unavailable"} if source.unavailable else None,
                     "cursor": rows[min(len(rows), limit) - 1].end if rows else max(after, source.cursor)}
 
-    def list_sources(self, username, *, scope_id=None, environment_id=None):
+    def list_sources(self, username, *, scope_id=None, environment_id=None, limit=500):
+        if (scope_id is not None and "\x00" in scope_id) or (environment_id is not None and "\x00" in environment_id):
+            return []
         with Session(self.engine) as db:
             allowed_scopes = (
                 select(DataScope.id)
@@ -233,6 +257,7 @@ class RemoteTrace:
                 .join(DataScope, DataScope.id == TraceSource.scope_id)
                 .where(TraceSource.scope_id.in_(allowed_scopes))
                 .order_by(TraceSource.scope_id, TraceSource.id)
+                .limit(max(1, min(limit, 2000)))
             )
             return [{
                 "source_id": source.id,

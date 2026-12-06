@@ -48,6 +48,25 @@ class EnvironmentValidationError(ValueError):
     pass
 
 
+def _validate_environment_fields(data: dict) -> dict[str, str]:
+    cleaned: dict[str, str] = {}
+    for field in ("name", "url", "database", "login"):
+        raw = data.get(field)
+        if not isinstance(raw, str) or "\x00" in raw:
+            raise EnvironmentValidationError(f"Invalid environment {field}")
+        value = raw.strip()
+        if not value:
+            raise EnvironmentValidationError(f"Environment {field} must not be empty")
+        cleaned[field] = value
+    if any(ch.isspace() or ord(ch) < 32 for ch in cleaned["url"]):
+        raise EnvironmentValidationError("Invalid environment URL")
+    try:
+        cleaned["url"] = odoo_base_url(cleaned["url"])
+    except CheckError as exc:
+        raise EnvironmentValidationError("Environment URL must be a valid HTTPS or private HTTP endpoint") from exc
+    return cleaned
+
+
 def _delete_environment_dependents(db: Session, table, values: dict, deleted: set) -> None:
     """Delete rows referencing this record, recursively, before deleting it."""
     identity = (table.fullname, tuple(values[column.name] for column in table.primary_key.columns))
@@ -314,15 +333,18 @@ class EnvironmentManagement:
         bind_mcp_check: bool = False,
         physical_database: str | None = None,
     ):
-        core = {key: data[key] for key in ("id", "name", "url", "database", "login")}
+        cleaned = _validate_environment_fields(data)
+        if not isinstance(data.get("password"), str) or not data["password"] or "\x00" in data["password"]:
+            raise EnvironmentValidationError("Environment password must be valid text")
+        core = {"id": data["id"], **cleaned}
         core["password_ref"] = ""
         core["password_ciphertext"] = encrypt_environment_password(data["password"])
         norm_phys_db = (
             physical_database.strip().lower()
             if physical_database and physical_database.strip()
-            else data["database"].strip().lower()
+            else cleaned["database"].lower()
         )
-        if norm_phys_db is not None and len(norm_phys_db) > 120:
+        if "\x00" in norm_phys_db or len(norm_phys_db) > 120:
             raise EnvironmentValidationError("Physical database identifier must be at most 120 characters")
 
         with Session(self.engine) as db, db.begin():
@@ -379,14 +401,19 @@ class EnvironmentManagement:
             return self.public(environment)
 
     def update(self, identifier, data):
+        cleaned = _validate_environment_fields(data)
+        password = data.get("password")
+        if password is not None and (not isinstance(password, str) or "\x00" in password):
+            raise EnvironmentValidationError("Environment password must be valid text")
+        normalized = {**data, **cleaned}
         with Session(self.engine) as db, db.begin():
             environment = db.get(Environment, identifier, with_for_update=True)
             if environment is None:
                 raise EnvironmentNotFound
             old_login = environment.login
-            revoke_tokens = (not data["active"] or environment.url != data["url"]
-                             or environment.database != data["database"])
-            for key, value in data.items():
+            revoke_tokens = (not normalized["active"] or environment.url != normalized["url"]
+                             or environment.database != normalized["database"])
+            for key, value in normalized.items():
                 if key == "password":
                     if value:
                         environment.password_ciphertext = encrypt_environment_password(value)

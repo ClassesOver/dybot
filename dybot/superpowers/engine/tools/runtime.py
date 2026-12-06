@@ -133,10 +133,14 @@ class AuditedOdoo:
         return getattr(self.client, key)
 
     def search_read(self, model, domain, fields, limit, offset=0, *, summary=None, **kwargs):
-        metadata = dict(operation='search_read', tool=self.tool, model=model, domain=domain,
-                        field_count=len(fields), domain_term_count=len(domain), limit=limit, offset=offset,
-                        active_test=(kwargs.get('context') or {}).get('active_test', True),
-                        trace_context=self.arguments.get('trace_context', {}), span_id=self.span_id)
+        metadata = dict(
+            operation='search_read', tool=self.tool, model=model, domain=domain,
+            field_count=len(fields) if isinstance(fields, (list, tuple)) else 0,
+            domain_term_count=len(domain) if isinstance(domain, (list, tuple)) else 0,
+            limit=limit, offset=offset,
+            active_test=(kwargs.get('context') or {}).get('active_test', True),
+            trace_context=self.arguments.get('trace_context', {}), span_id=self.span_id,
+        )
         with trace_odoo_query(self.store, self.arguments['trace_id'], metadata):
             rows = self.client.search_read(model, domain, fields, limit, offset, **kwargs)
         from ..report_appendices import rows_digest

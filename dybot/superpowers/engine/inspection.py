@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from .qa_store import read_inspection_qa
 from .trace import TraceStore, TRACE_CODE_PATTERN
@@ -32,9 +32,16 @@ def _time(value):
         return None
 
 
+MAX_EVIDENCE_FILE_BYTES = 32 * 1024 * 1024
+
+
 def _file_evidence(workspace, evidence):
     reference, sha = evidence.get('reference'), evidence.get('sha256')
-    if not isinstance(reference, str) or not reference or not isinstance(sha, str):
+    if (not isinstance(reference, str) or not reference or not isinstance(sha, str)
+            or '\x00' in reference or '\\' in reference):
+        return False
+    win_ref = PureWindowsPath(reference)
+    if win_ref.is_absolute() or win_ref.drive or win_ref.anchor:
         return False
     root = Path(workspace).resolve()
     target = root / reference
@@ -45,7 +52,10 @@ def _file_evidence(workspace, evidence):
             current = current / part
             if part in {'.', '..'} or current.is_symlink():
                 return False
-        return target.is_file() and hashlib.sha256(target.read_bytes()).hexdigest() == sha
+        if not target.is_file() or target.stat().st_size > MAX_EVIDENCE_FILE_BYTES:
+            return False
+        with target.open('rb') as stream:
+            return hashlib.file_digest(stream, 'sha256').hexdigest() == sha
     except (OSError, ValueError):
         return False
 

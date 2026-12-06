@@ -15,6 +15,7 @@ MEMORY_FILES = (
 )
 
 WRITABLE_MEMORY_FILES = MEMORY_FILES
+MAX_MEMORY_CONTENT_BYTES = 256 * 1024
 MODULE_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 
 
@@ -53,7 +54,10 @@ class WorkspaceMemory:
         directory, path = self._paths(name)
         if not directory.exists() or not path.is_file():
             return ""
-        return path.read_text(encoding="utf-8")
+        try:
+            return path.read_text(encoding="utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError("memory file is not valid UTF-8 text") from exc
 
     def write(self, name: str, content: str, *, confirmed: bool = False, expected_content: str | None = None) -> Path:
         if confirmed is not True:
@@ -62,6 +66,8 @@ class WorkspaceMemory:
             raise TypeError("memory content must be text")
         if "\x00" in content:
             raise ValueError("memory content must be UTF-8 text without NUL characters")
+        if len(content.encode("utf-8")) > MAX_MEMORY_CONTENT_BYTES:
+            raise ValueError("memory content exceeds 256 KiB limit")
         directory, path = self._paths(name)
         directory.mkdir(parents=True, exist_ok=True)
         with record_lock(path):

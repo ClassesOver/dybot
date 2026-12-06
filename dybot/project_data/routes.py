@@ -3,7 +3,7 @@
 from urllib.parse import quote
 
 from fastapi import Depends, HTTPException, Request, Response, Path as PathParam, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from starlette.responses import JSONResponse
 
 from dybot.artifacts import ArtifactIntegrityError
@@ -13,14 +13,16 @@ from dybot.project_data.research_definition import FORMATS, Key, TemplateDefinit
 from dybot.project_data.research_templates import TemplateConflict, TemplateForbidden
 
 class TemplatePublication(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     project: Key
     module: Key
-    expected_revision: int = Field(ge=0, lt=2147483647)
+    expected_revision: int = Field(strict=True, ge=0, lt=2147483647)
     definition: TemplateDefinition
 
 class TemplateActivation(BaseModel):
-    revision: int = Field(ge=1, le=2147483647)
-    expected_sequence: int = Field(ge=0, lt=2147483647)
+    model_config = ConfigDict(extra="forbid")
+    revision: int = Field(strict=True, ge=1, le=2147483647)
+    expected_sequence: int = Field(strict=True, ge=0, lt=2147483647)
 
 def register(app, mcp, *, templates, answers, workbooks, memory, web_user, web_write,
              file_user, mcp_user, bound_environment, mcp_data_scope):
@@ -90,7 +92,7 @@ def register(app, mcp, *, templates, answers, workbooks, memory, web_user, web_w
         return item
 
     @app.get("/api/environments/{environment_id}/research-templates/{template_id}/{revision}/{kind}")
-    def web_research_artifact(environment_id: str, template_id: str,
+    def web_research_artifact(environment_id: str, template_id: Key,
                               revision: int = PathParam(ge=1, le=2147483647), kind: str = PathParam(),
                               credential=Depends(web_user)):
         try:
@@ -119,7 +121,13 @@ def register(app, mcp, *, templates, answers, workbooks, memory, web_user, web_w
     def research_template_resource(environment_id: str, template_id: str, revision: str, kind: str) -> bytes:
         if bound_environment() not in (None, environment_id):
             raise ValueError("Environment does not match connection binding")
-        content = templates.read(mcp_user.get(), environment_id, template_id, int(revision), kind=kind)
+        try:
+            parsed_revision = int(revision, 10)
+        except ValueError as exc:
+            raise ValueError("Invalid template revision") from exc
+        if not 1 <= parsed_revision <= 2147483647:
+            raise ValueError("Invalid template revision")
+        content = templates.read(mcp_user.get(), environment_id, template_id, parsed_revision, kind=kind)
         if content is None:
             raise ValueError("Template artifact not found")
         return content
@@ -169,6 +177,8 @@ def register(app, mcp, *, templates, answers, workbooks, memory, web_user, web_w
         credential = file_user(request, write=True)
         try:
             result = workbooks.export(credential.username, scope_id, answer_id, environment_id=credential.environment_id)
+        except ArtifactIntegrityError as exc:
+            raise HTTPException(409, "Attachment failed integrity verification") from exc
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         if result is None:

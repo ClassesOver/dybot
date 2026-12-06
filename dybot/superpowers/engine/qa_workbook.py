@@ -2,6 +2,7 @@
 
 import json
 import io
+import zipfile
 from copy import copy
 from datetime import date, datetime, time, timedelta
 from hashlib import sha256
@@ -415,7 +416,28 @@ def describe(book):
     return pages
 
 
+MAX_WORKBOOK_ZIP_ENTRIES = 200
+MAX_WORKBOOK_UNPACKED_BYTES = 32 * 1024 * 1024
+
+
+def _validate_xlsx_archive(source):
+    pos = source.tell() if hasattr(source, 'tell') and hasattr(source, 'seek') else None
+    try:
+        with zipfile.ZipFile(source) as archive:
+            entries = archive.infolist()
+            if len(entries) > MAX_WORKBOOK_ZIP_ENTRIES or sum(info.file_size for info in entries) > MAX_WORKBOOK_UNPACKED_BYTES:
+                raise ValueError('答卷压缩结构或解压体积超出安全上限')
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError('答卷无法读取或格式损坏') from exc
+    finally:
+        if pos is not None:
+            source.seek(pos)
+
+
 def _load(path):
+    _validate_xlsx_archive(path)
     try:
         return load_workbook(path, data_only=False)
     except Exception as exc:

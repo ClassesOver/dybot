@@ -68,7 +68,10 @@ def render_workbook(export_id, answer, questions):
 def read_workbook(content, export_id, questions):
     try:
         with ZipFile(BytesIO(content)) as archive:
-            if sum(part.file_size for part in archive.infolist()) > 4 * MAX_ARTIFACT_BYTES:
+            infos = archive.infolist()
+            if len(infos) > 200:
+                raise ValueError("Workbook contains too many archive entries")
+            if sum(part.file_size for part in infos) > 4 * MAX_ARTIFACT_BYTES:
                 raise ValueError("Expanded workbook exceeds 32 MiB")
         book = load_workbook(BytesIO(content), read_only=True, keep_links=False)
     except (BadZipFile, InvalidFileException, KeyError, ParseError, DefusedXmlException, OSError) as exc:
@@ -92,13 +95,30 @@ def read_workbook(content, export_id, questions):
             seen.add(key)
             if any(cell.data_type == "f" for cell in (identifier, number, question, value, attachments)):
                 raise ValueError("Formulas are not supported in answer workbooks")
-            if value.value is not None or attachments.value is not None:
-                items[key] = {
-                    "value": json.loads(value.value) if isinstance(value.value, str) else value.value,
-                    "attachments": json.loads(attachments.value) if isinstance(attachments.value, str) else [],
-                }
-                if attachments.value is not None and not isinstance(attachments.value, str):
+            def _reject_constant(token):
+                raise ValueError(f"Non-standard JSON constant: {token}")
+
+            raw_value = value.value
+            raw_attachments = attachments.value
+            if isinstance(raw_value, str) and not raw_value.strip():
+                raw_value = None
+            if isinstance(raw_attachments, str) and not raw_attachments.strip():
+                raw_attachments = None
+            if raw_value is not None or raw_attachments is not None:
+                if raw_attachments is not None and not isinstance(raw_attachments, str):
                     raise ValueError("Attachment IDs must be a JSON array")
+                parsed_value = (
+                    json.loads(raw_value, parse_constant=_reject_constant)
+                    if isinstance(raw_value, str) else raw_value
+                )
+                parsed_attachments = (
+                    json.loads(raw_attachments, parse_constant=_reject_constant)
+                    if isinstance(raw_attachments, str) else []
+                )
+                items[key] = {
+                    "value": parsed_value,
+                    "attachments": parsed_attachments,
+                }
         if seen != planned.keys():
             raise ValueError("Workbook question identifiers changed")
         return items

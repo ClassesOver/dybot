@@ -9,7 +9,7 @@ from pathlib import Path
 import secrets
 
 from fastapi import Depends, HTTPException, Query, Request
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.staticfiles import StaticFiles
 
@@ -22,12 +22,14 @@ from dybot.wkf.odoo import ApprovalReadError, PublicationUnavailable
 
 
 class CanvasEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     xml: str = Field(max_length=1024 * 1024)
     baseVersion: int = Field(ge=1, lt=2147483647)
     stateId: str
 
 
 class CanvasTrace(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     edges: list[str]
     stop: str
 

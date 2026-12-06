@@ -27,7 +27,7 @@ def _origin(url: str) -> str:
                 raise ValueError
         else:
             # 元数据、未指定、组播目标即使误加到允许列表也拒绝（含 IPv4-mapped IPv6）。
-            check_address = address.ipv4_mapped or address
+            check_address = getattr(address, 'ipv4_mapped', None) or address
             if check_address.is_link_local or check_address.is_unspecified or check_address.is_multicast:
                 raise ValueError
             host = f'[{host}]' if address.version == 6 else host

@@ -14,7 +14,7 @@ from .runtime import ToolRequestError, append_trace, invalid_arguments
 
 
 def _handle_inspection_prepare(name: str, arguments: dict, workspace: Path, store: TraceStore, span_id: str):
-    with invalid_arguments():
+    with invalid_arguments(ValueError, KeyError):
         environment = arguments.get('environment') or configured_environment_info()['environment']
         if environment is None:
             raise ValueError('配置未提供可确定的安全环境标识，请先核对 dy_odoo_environment_info 后明确 environment')

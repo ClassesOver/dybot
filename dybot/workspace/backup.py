@@ -87,13 +87,23 @@ class WorkspaceBackups:
             if scope is None or runner is None:
                 raise BackupConflict("Restore the data scope and Runner registration first")
             directory = root / runner.runner_id / scope_id
-            paths = sorted(path for path in directory.glob("*.json") if path.stem.isascii() and path.stem.isdecimal())
+            if root.is_symlink() or (root / runner.runner_id).is_symlink() or directory.is_symlink():
+                raise BackupConflict("Workspace backup directory cannot be a symlink")
+            paths = sorted(
+                path for path in directory.glob("*.json")
+                if path.stem.isascii() and path.stem.isdecimal() and not path.is_symlink()
+            )
             if not paths:
                 raise BackupConflict("No signed entries found in the registered Runner workspace")
+            blobs_dir = directory / "blobs"
+            if blobs_dir.is_symlink():
+                raise BackupConflict("Workspace backup blobs directory cannot be a symlink")
             indexed = set(db.scalars(select(BackupEvent.sequence).where(BackupEvent.scope_id == scope_id)))
             checked_blobs = set()
             added = 0
             for sequence, path in enumerate(paths, 1):
+                if path.is_symlink():
+                    raise BackupConflict("Workspace backup entry cannot be a symlink")
                 entry = SignedEntry.model_validate_json(path.read_bytes())
                 entry.verify(key)
                 manifest = entry.manifest.copy()
@@ -111,7 +121,10 @@ class WorkspaceBackups:
                         raise BackupConflict("Backup attachment differs from its restored center record")
                     digest = row[0].sha256
                     if digest not in checked_blobs:
-                        with (directory / "blobs" / digest).open("rb") as blob:
+                        blob_path = blobs_dir / digest
+                        if blob_path.is_symlink():
+                            raise BackupConflict("Workspace backup attachment cannot be a symlink")
+                        with blob_path.open("rb") as blob:
                             if blob.read(len(row[1]) + 1) != row[1]:
                                 raise BackupConflict("Workspace backup attachment failed integrity verification")
                         checked_blobs.add(digest)
@@ -257,6 +270,8 @@ class WorkspaceBackups:
 
     @staticmethod
     def _authorized(db, scope_id, token):
+        if "\x00" in scope_id:
+            return None
         runner = db.get(BackupRunner, scope_id)
         if runner is None or not runner.enabled or not compare_digest(
             runner.token_digest, sha256(token.encode()).hexdigest()
@@ -269,6 +284,8 @@ class WorkspaceBackups:
             runner = self._authorized(db, scope_id, token)
             if runner is None:
                 return None
+            if runner.acknowledged >= 2147483647:
+                return {"acknowledged": runner.acknowledged, "entry": None}
             event = db.get(BackupEvent, (scope_id, runner.acknowledged + 1))
             if event is None:
                 return {"acknowledged": runner.acknowledged, "entry": None}
@@ -280,7 +297,7 @@ class WorkspaceBackups:
             }}
 
     def blob(self, scope_id, sequence, digest, token):
-        if not 1 <= sequence <= 2147483647:
+        if "\x00" in scope_id or "\x00" in digest or not 1 <= sequence <= 2147483647:
             return None
         with Session(self.engine) as db:
             if self._authorized(db, scope_id, token) is None:
@@ -294,6 +311,8 @@ class WorkspaceBackups:
             return blob.content
 
     def acknowledge(self, scope_id, sequence, digest, token):
+        if "\x00" in scope_id:
+            return None
         with Session(self.engine) as db, db.begin():
             token_digest = sha256(token.encode()).hexdigest()
             runner = db.scalar(update(BackupRunner).where(

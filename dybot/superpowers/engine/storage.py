@@ -19,13 +19,11 @@ def record_lock(path: Path, cancel_check=None):
     if lock_path.is_symlink():
         raise ValueError("lock file cannot be a symlink")
     lock_path.touch(exist_ok=True)
-    handle = lock_path.open("r+", encoding="utf-8")
+    if lock_path.is_symlink():
+        raise ValueError("lock file cannot be a symlink")
+    handle = lock_path.open("a+b")
     try:
         if os.name == "nt":
-            handle.seek(0)
-            if handle.read(1) == "":
-                handle.write("\0")
-                handle.flush()
             while True:
                 if cancel_check is not None:
                     cancel_check()
@@ -34,10 +32,7 @@ def record_lock(path: Path, cancel_check=None):
                     msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
                     break
                 except OSError:
-                    if cancel_check is None:
-                        time.sleep(0.025)
-                    else:
-                        time.sleep(0.025)
+                    time.sleep(0.025)
             try:
                 yield
             finally:
@@ -70,7 +65,17 @@ def atomic_write(path: Path, content: str) -> None:
             handle.write(content)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, path)
+        if os.name == "nt":
+            for attempt in range(8):
+                try:
+                    os.replace(temporary, path)
+                    break
+                except PermissionError:
+                    if attempt == 7:
+                        raise
+                    time.sleep(0.015)
+        else:
+            os.replace(temporary, path)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)

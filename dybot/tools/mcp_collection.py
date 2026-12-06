@@ -52,11 +52,19 @@ class MCPCollections:
         arguments = request.model_dump(mode="json", exclude_none=True)
         fingerprint = digest(canonical(arguments))
         with Session(self.engine) as db, db.begin():
+            query = select(Run).where(Run.username == username, Run.request_id == request.request_id)
+            run = db.scalar(query)
+            if run is not None:
+                if not run.tool_collection or run.tool_collection["fingerprint"] != fingerprint:
+                    raise RequestConflict("Request ID already used for a different run")
+                if environment_id is not None and environment_id != run.environment_id:
+                    return None
+                if not db.scalar(select(Run.id).where(Run.id == run.id, run_visible_to(username))):
+                    return None
+                return run.public()
             binding = db.get(Binding, request.binding_id)
             if binding is None or (environment_id is not None and environment_id != binding.environment_id):
                 return None
-            query = select(Run).where(Run.username == username, Run.request_id == request.request_id)
-            run = db.scalar(query)
             if run is None:
                 try:
                     upstream = Catalog.collection_endpoint(db, binding, username)
@@ -164,8 +172,8 @@ class MCPCollections:
         executed = False
         try:
             async with upstream_session(*route) as (session, capabilities):
-                tools = await discover_tools(session, capabilities)
                 if snapshot["kind"] == "tool":
+                    tools = await discover_tools(session, capabilities)
                     if snapshot["tool"] not in tools or tool_schema_digest(tools) != snapshot["schema_digest"]:
                         return "not_executed", "binding_revision_conflict", None
                     resource = None
@@ -196,8 +204,10 @@ class MCPCollections:
                         if not isinstance(getattr(item, "text", None), str) or len(item.text.encode()) > MAX_ARTIFACT_BYTES:
                             return "failed", "resource_content_invalid", None
                         try:
-                            data = json.loads(item.text)
-                        except (UnicodeError, json.JSONDecodeError):
+                            def _reject_constant(token):
+                                raise ValueError(f"Non-standard JSON constant: {token}")
+                            data = json.loads(item.text, parse_constant=_reject_constant)
+                        except (UnicodeError, ValueError):
                             return "failed", "resource_content_invalid", None
                         if not isinstance(data, dict):
                             return "failed", "resource_content_invalid", None

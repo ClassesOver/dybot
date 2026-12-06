@@ -14,11 +14,16 @@ _OWNER_MODULE_NAMES = {
 }
 
 
-def _redacted_domain(value):
+MAX_DOMAIN_REDACT_DEPTH = 16
+
+
+def _redacted_domain(value, _depth: int = 0):
+    if _depth > MAX_DOMAIN_REDACT_DEPTH:
+        raise OdooConfigurationError('domain 嵌套层级超限')
     if isinstance(value, list):
         if len(value) == 3 and isinstance(value[0], str) and isinstance(value[1], str):
             return [value[0], value[1], '[REDACTED]']
-        return [_redacted_domain(item) for item in value]
+        return [_redacted_domain(item, _depth + 1) for item in value]
     if isinstance(value, dict):
         return '[REDACTED]'
     return value
@@ -33,12 +38,13 @@ def _handle_issue_platform_search_read(name: str, arguments: dict, workspace: Pa
         })
         if not fields:
             raise OdooConfigurationError('fields 必须至少包含一个字段')
+        redacted_domain = _redacted_domain(domain)
         settings = OdooSettings.from_environment('ISSUE_TRACKING')
-    except OdooConfigurationError as exc:
+    except (OdooConfigurationError, KeyError) as exc:
         raise ToolRequestError(-32602, str(exc)) from exc
 
     metadata = {'operation': 'search_read', 'tool': name, 'model': model,
-                'domain': _redacted_domain(domain), 'field_count': len(fields),
+                'domain': redacted_domain, 'field_count': len(fields),
                 'domain_term_count': len(domain), 'limit': limit, 'offset': offset,
                 'span_id': span_id}
     append_trace(store, arguments['trace_id'], dict(metadata, event='issue_tracking.query', status='running'))

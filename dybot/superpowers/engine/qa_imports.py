@@ -19,6 +19,7 @@ from .storage import atomic_write, record_lock
 
 _RESERVED = {qa_workbook.META_SHEET, qa_workbook.LINKS_SHEET, qa_workbook.MATERIALS_SHEET, '_dy_attachments'}
 _QUESTION_ID = re.compile(r'(?<![A-Za-z0-9-])(?:DY-[A-Z]+-\d+(?:-\d+)?|GL-\d+-\d+(?:-\d+)?)(?![A-Za-z0-9-])')
+MAX_IMPORT_FILE_BYTES = 16 * 1024 * 1024
 
 
 def _directory(root, import_id):
@@ -247,12 +248,20 @@ def import_upload(workspace, path, *, module=None, scope_id=None, mode='full_wor
     if mode not in ('full_workbook', 'attachment_only'):
         raise ValueError('导入模式无效')
     root = qa_store._workspace(workspace)
+    if isinstance(path, str) and '\x00' in path:
+        raise ValueError('导入路径无效')
     source = Path(path)
     if not source.is_absolute():
         source = qa_store._path(root, str(source))
+    elif source.is_symlink():
+        raise ValueError('导入文件不得为符号链接')
     suffix = source.suffix.lower()
     if suffix not in ('.xlsx', '.csv') or (suffix == '.csv' and mode != 'attachment_only'):
         raise ValueError('完整答卷须为 XLSX，独立附件支持 XLSX 或 CSV')
+    if not source.is_file():
+        raise ValueError('导入文件不存在')
+    if source.stat().st_size > MAX_IMPORT_FILE_BYTES:
+        raise ValueError('导入文件超过 16 MiB 上限')
     raw = source.read_bytes()
     filename = _source_filename or source.name
     if suffix == '.csv':

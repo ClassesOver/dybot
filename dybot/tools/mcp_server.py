@@ -61,11 +61,14 @@ class McpServerAdapter(FastMCP):
             result = await self.service.invoke(name, arguments, context, published_only=True)
             content = list(result.content)
             if not content and result.structured_content is not None:
-                content.append({"type": "text", "text": json.dumps(result.structured_content, ensure_ascii=False)})
+                content.append({
+                    "type": "text",
+                    "text": json.dumps(result.structured_content, ensure_ascii=False, allow_nan=False),
+                })
             return types.CallToolResult(
                 content=content, structuredContent=result.structured_content, _meta=meta,
             )
-        except (FunctionCallError, ValidationError) as exc:
+        except (FunctionCallError, ValidationError, TypeError, ValueError) as exc:
             code = exc.code if isinstance(exc, FunctionCallError) else "invalid_result"
             if code == "forbidden":
                 code = "function_not_found"

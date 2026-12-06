@@ -41,6 +41,13 @@ def _validate_unique_assertions(assertions: tuple[AssertionPlan, ...]):
     return assertions
 
 
+def _validate_no_nul(model, fields: tuple[str, ...]):
+    for field in fields:
+        value = getattr(model, field)
+        if isinstance(value, str) and "\x00" in value:
+            raise ValueError(f"{field} must not contain NUL characters")
+
+
 class CaseInput(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False, str_strip_whitespace=True)
     id: str = Field(min_length=1, max_length=80)
@@ -56,6 +63,7 @@ class CaseInput(BaseModel):
 
     @model_validator(mode="after")
     def unique_assertions(self):
+        _validate_no_nul(self, ("id", "module", "role", "preconditions", "steps", "expected"))
         _validate_unique_assertions(self.assertions)
         return self
 
@@ -73,6 +81,7 @@ class CaseUpdateRequest(BaseModel):
 
     @model_validator(mode="after")
     def unique_assertions(self):
+        _validate_no_nul(self, ("module", "role", "preconditions", "steps", "expected"))
         if all(
             getattr(self, field) is None
             for field in ("module", "role", "priority", "preconditions", "steps", "expected", "assertions")
@@ -283,6 +292,8 @@ class Cases:
             include_deleted=False):
         if bound_environment is not None and bound_environment != environment_id:
             return None
+        if "\x00" in environment_id or "\x00" in case_id:
+            return None
         if revision is not None and not 1 <= revision <= MAX_REVISION:
             return None
         with Session(self.engine) as db:
@@ -303,6 +314,8 @@ class Cases:
 
     def history(self, username, environment_id, case_id, bound_environment=None, *, before=None, limit=20):
         if bound_environment is not None and bound_environment != environment_id:
+            return None
+        if "\x00" in environment_id or "\x00" in case_id:
             return None
         if not 1 <= limit <= 100:
             raise ValueError("limit must be between 1 and 100")
@@ -390,6 +403,8 @@ class Cases:
     def update(self, username, environment_id, case_id, data: CaseUpdateRequest, bound_environment=None):
         if bound_environment is not None and bound_environment != environment_id:
             return None
+        if "\x00" in environment_id or "\x00" in case_id:
+            return None
         with Session(self.engine) as db, db.begin():
             grant = self._grant(db, username, environment_id)
             environment = db.get(Environment, environment_id)
@@ -429,8 +444,12 @@ class Cases:
     def restore(self, username, environment_id, case_id, source_revision, expected_revision, bound_environment=None):
         if bound_environment is not None and bound_environment != environment_id:
             return None
-        if not 1 <= source_revision <= MAX_REVISION:
+        if "\x00" in environment_id or "\x00" in case_id:
+            return None
+        if type(source_revision) is not int or not 1 <= source_revision < MAX_REVISION:
             raise CaseImportError(1, "source_revision", "Invalid source revision")
+        if type(expected_revision) is not int or not 1 <= expected_revision < MAX_REVISION:
+            raise CaseImportError(1, "expected_revision", "Invalid expected revision")
         with Session(self.engine) as db, db.begin():
             grant = self._grant(db, username, environment_id)
             environment = db.get(Environment, environment_id)
@@ -467,6 +486,8 @@ class Cases:
     def references(self, username, environment_id, case_id, bound_environment=None):
         """List scripts and workflows in an environment that reference any revision of case_id."""
         if bound_environment is not None and bound_environment != environment_id:
+            return None
+        if "\x00" in environment_id or "\x00" in case_id:
             return None
         from dybot.testbot.batches import RepositoryScript, Script, TestRepository, TestWorkflow
         with Session(self.engine) as db:
@@ -548,6 +569,10 @@ class Cases:
     def delete(self, username, environment_id, case_id, expected_revision, bound_environment=None):
         if bound_environment is not None and bound_environment != environment_id:
             return None
+        if "\x00" in environment_id or "\x00" in case_id:
+            return None
+        if type(expected_revision) is not int or not 1 <= expected_revision < MAX_REVISION:
+            raise CaseImportError(1, "expected_revision", "Invalid expected revision")
         with Session(self.engine) as db, db.begin():
             grant = self._grant(db, username, environment_id)
             environment = db.get(Environment, environment_id)

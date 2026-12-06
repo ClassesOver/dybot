@@ -56,6 +56,10 @@ def _store_upload(workspace, name, content):
 
 
 LOCAL_TOOLS = {"dy_memory_read", "dy_memory_search", "dy_memory_write"}
+LOCAL_TRACE_EVENTS = {
+    "tool.start", "tool.error", "tool.end",
+    "memory.read", "memory.write", "memory.search",
+}
 WRITE_TOOLS = {
     "dy_odoo_record_create", "dy_odoo_record_update", "dy_odoo_module_install",
     "dy_odoo_module_uninstall", "dy_odoo_import_execute", "dy_research_recovery_prepare",
@@ -242,6 +246,17 @@ def register_superpowers_routes(app, mcp, *, engine, trace, web_user, web_write=
     @app.post("/api/mcp-traces/events")
     def ingest_local_memory_trace(data: LocalTraceEvent, request: Request):
         credential = local_mcp_credential(request)
+        event_name = data.event.get("event")
+        tool_name = data.event.get("tool")
+        if (
+            not isinstance(event_name, str)
+            or event_name not in LOCAL_TRACE_EVENTS
+            or not isinstance(tool_name, str)
+            or tool_name not in LOCAL_TOOLS
+            or "business_description" in data.event
+            or "output" in data.event
+        ):
+            raise HTTPException(422, "Only local memory tool trace events are accepted")
         scope_id = answers.scope_for_environment(credential.username, credential.environment_id)
         if not trace.has_started(credential.username, credential.environment_id, scope_id, data.trace_id):
             raise HTTPException(422, "Create a Trace ID with dy_trace_start before sending trace events")
@@ -249,7 +264,10 @@ def register_superpowers_routes(app, mcp, *, engine, trace, web_user, web_write=
             workspace = workspace_for_scope(engine, credential.username, credential.environment_id, scope_id)
         except ValueError as exc:
             raise HTTPException(404, "Project data scope not found") from exc
-        Store(workspace, credential.username, credential.environment_id, scope_id).append(data.trace_id, data.event)
+        try:
+            Store(workspace, credential.username, credential.environment_id, scope_id).append(data.trace_id, data.event)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(422, str(exc)) from exc
         return {"stored": True}
 
     @app.get("/api/mcp-traces/{trace_id}")
@@ -299,7 +317,17 @@ def register_superpowers_routes(app, mcp, *, engine, trace, web_user, web_write=
                 raise ValueError("Create a Trace ID with dy_trace_start before calling this tool")
             if name == "dy_research_answers_import":
                 path = arguments.get("path", "")
-                if not isinstance(path, str) or Path(path).is_absolute() or PureWindowsPath(path).is_absolute():
+                win_path = PureWindowsPath(path) if isinstance(path, str) else None
+                if (
+                    not isinstance(path, str)
+                    or not path
+                    or "\x00" in path
+                    or "\\" in path
+                    or Path(path).is_absolute()
+                    or win_path.is_absolute()
+                    or bool(win_path.drive)
+                    or bool(win_path.anchor)
+                ):
                     raise ValueError("Import path must be relative to the project workspace")
             workspace, can_write = workspace_access_for_scope(
                 engine, mcp_user.get(), bound_environment(), mcp_data_scope.get(), write=name in WRITE_TOOLS,
@@ -329,8 +357,17 @@ def register_superpowers_routes(app, mcp, *, engine, trace, web_user, web_write=
             raw_trace_context = arguments.get("trace_context")
             if raw_trace_context is not None and not isinstance(raw_trace_context, dict):
                 raise ValueError("Invalid trace_context")
-            arguments["trace_context"] = {**(raw_trace_context or {}),
-                                           "environment": bound_environment()}
+            trace_context_dict = dict(raw_trace_context or {})
+            supplied_env = trace_context_dict.get("environment")
+            if supplied_env is not None and supplied_env != bound_environment():
+                raise ValueError("trace_context.environment does not match the bound environment")
+            qa_config_fields = {"module", "scope_id", "template_revision", "question_id", "answer_revision"}
+            if not (
+                name in ("dy_odoo_record_create", "dy_odoo_record_update")
+                and (set(trace_context_dict) & qa_config_fields)
+            ):
+                trace_context_dict.setdefault("environment", bound_environment())
+            arguments["trace_context"] = trace_context_dict
             from dybot.superpowers.engine.odoo_jsonrpc import settings_scope
             migration_token = migration_write_allowed.set(can_write)
             try:

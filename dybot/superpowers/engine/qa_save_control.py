@@ -38,18 +38,19 @@ def _owner(path):
     owner_path = path.with_suffix('.owner')
     if owner_path.is_symlink():
         raise ValueError('保存控制锁文件不能是符号链接')
-    with owner_path.open('a+') as handle:
+    owner_path.touch(exist_ok=True)
+    if owner_path.is_symlink():
+        raise ValueError('保存控制锁文件不能是符号链接')
+    with owner_path.open('a+b') as handle:
         try:
             if os.name == 'nt':
-                handle.seek(0)
-                if handle.tell() == 0 and handle.read(1) == '':
-                    handle.write('\0')
-                    handle.flush()
                 handle.seek(0)
                 msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
             else:
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+        except OSError as exc:
+            if os.name != 'nt' and not isinstance(exc, BlockingIOError):
+                raise
             yield False
         else:
             try:

@@ -23,6 +23,10 @@ MAX_ROTATION_STATE_ENTRIES = 500
 
 def trace_base_url(url):
     parsed = urlsplit(url)
+    try:
+        _ = parsed.port
+    except ValueError as exc:
+        raise CheckError("invalid_endpoint") from exc
     if (parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
             and parsed.username is None and parsed.password is None
             and not parsed.query and not parsed.fragment):
@@ -46,7 +50,11 @@ def trace_metadata(raw):
 
 
 def sync_trace(client, source_id, path):
-    with path.open("rb") as log:
+    if path.is_symlink():
+        raise ValueError("Trace file cannot be a symlink")
+    open_flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, open_flags)
+    with os.fdopen(fd, "rb") as log:
         return sync_open_trace(client, source_id, log)
 
 
@@ -82,6 +90,8 @@ def sync_open_trace(client, source_id, log):
 def sync_rotated_trace(client, source_id, path, state_path):
     """Scan a log family while keeping server cursors tied to open file identities."""
     keys.validate_python(source_id)
+    if state_path.is_symlink():
+        raise ValueError("Trace state file cannot be a symlink")
     base = f"/api/trace-sources/{source_id}"
     identity = {"source_id": source_id, "path": str(path.resolve())}
     state = json.loads(state_path.read_bytes()) if state_path.exists() else {**identity, "files": {}}
@@ -102,12 +112,14 @@ def sync_rotated_trace(client, source_id, path, state_path):
             write_atomic(state_path, json.dumps(state).encode())
         return entry["source_id"]
 
+    open_flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
     for candidate in sorted(path.parent.iterdir()):
         if not pattern.fullmatch(candidate.name) or candidate.is_symlink() or not candidate.is_file():
             continue
         try:
-            log = candidate.open("rb")
-        except (FileNotFoundError, IsADirectoryError, PermissionError):
+            fd = os.open(candidate, open_flags)
+            log = os.fdopen(fd, "rb")
+        except (OSError, ValueError):
             continue
         with log:
             stat = os.fstat(log.fileno())
@@ -122,6 +134,9 @@ def sync_rotated_trace(client, source_id, path, state_path):
                 prefix[:entry["prefix_length"]]
             ).hexdigest() == entry["prefix_digest"] and stat.st_size >= entry["size"]:
                 generation = entry["generation"]
+                if len(prefix) > entry["prefix_length"]:
+                    entry["prefix_length"] = len(prefix)
+                    entry["prefix_digest"] = sha256(prefix).hexdigest()
             else:
                 if entry:
                     files[f'{file_id}:{entry["generation"]}'] = entry

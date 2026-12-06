@@ -53,11 +53,13 @@ class MCPTrace:
     def append(self, username, environment_id, scope_id, trace_id, event):
         from dybot.superpowers.engine.trace import redact, sanitize_trace_event
         if trace_id is not None:
-            trace_id = trace_id[:128] if isinstance(trace_id, str) and trace_id else None
+            trace_id = trace_id[:128] if isinstance(trace_id, str) and trace_id and "\x00" not in trace_id else None
 
         safe = sanitize_trace_event(event)
         for field in ("memory_content", "research_content", "query"):
             safe.pop(field, None)
+        if isinstance(safe.get("business_description"), str):
+            safe["business_description"] = redact(safe["business_description"])[:200]
         if isinstance(safe.get("error_detail"), str):
             safe["error_detail"] = redact(safe["error_detail"])[:2000]
         safe.setdefault("trace_id", trace_id)
@@ -67,6 +69,8 @@ class MCPTrace:
                                  trace_id=trace_id, event=safe))
 
     def start(self, username, environment_id, scope_id, business_description):
+        if not isinstance(business_description, str) or "\x00" in business_description:
+            raise ValueError("Business description must be valid text")
         description = business_description.strip()
         if not description or len(description) > 200:
             raise ValueError("Business description must contain 1 to 200 characters")
@@ -77,6 +81,15 @@ class MCPTrace:
         return trace_id
 
     def has_started(self, username, environment_id, scope_id, trace_id):
+        if (
+            not isinstance(trace_id, str)
+            or not trace_id
+            or len(trace_id) > 128
+            or "\x00" in trace_id
+            or (environment_id is not None and "\x00" in environment_id)
+            or (scope_id is not None and "\x00" in scope_id)
+        ):
+            return False
         with Session(self.engine) as db:
             return db.scalar(select(MCPTraceEvent.id).where(
                 MCPTraceEvent.username == username,
@@ -103,6 +116,11 @@ class MCPTrace:
 
     def list(self, username, *, start_ms=None, end_ms=None, environment_id=None, trace_id=None,
              scope_id=None, limit=500):
+        if any(
+            isinstance(value, str) and "\x00" in value
+            for value in (environment_id, trace_id, scope_id)
+        ):
+            return []
         latest = func.max(MCPTraceEvent.created_at_ms)
         statement = (
             select(
@@ -173,6 +191,11 @@ class MCPTrace:
             raise ValueError("after must be between 0 and 9223372036854775807")
         if not 1 <= limit <= 1000:
             raise ValueError("limit must be between 1 and 1000")
+        if any(
+            isinstance(value, str) and "\x00" in value
+            for value in (environment_id, scope_id, trace_id)
+        ):
+            return []
         with Session(self.engine) as db:
             user = db.get(User, username)
             if user is None or not user.active:
@@ -220,55 +243,102 @@ class MCPTrace:
                 )
             rows = db.scalars(statement.order_by(MCPTraceEvent.id)
                               .offset(after).limit(limit)).all()
-            return [dict(row.event, offset=index + after) for index, row in enumerate(rows)]
+            items = []
+            for index, row in enumerate(rows):
+                entry = dict(row.event)
+                if "offset" in entry:
+                    entry.setdefault("query_offset", entry["offset"])
+                entry["offset"] = index + after
+                items.append(entry)
+            return items
+
+    @staticmethod
+    def _context_authorized(db, username, environment_id, scope_id):
+        if scope_id is None:
+            return (
+                environment_id is None
+                or db.get(EnvironmentGrant, (username, environment_id)) is not None
+            )
+        if environment_id is None:
+            return False
+        scope = db.get(DataScope, scope_id)
+        if scope is None or scope.environment_id != environment_id:
+            return False
+        return (
+            db.get(ScopeMember, (scope_id, username)) is not None
+            and db.get(EnvironmentGrant, (username, environment_id)) is not None
+        )
 
     def delete(self, username, environment_id, scope_id, trace_id):
-        if not self.list(username, environment_id=environment_id, scope_id=scope_id,
-                         trace_id=trace_id, limit=1):
+        if (
+            not isinstance(trace_id, str)
+            or not trace_id
+            or "\x00" in trace_id
+            or (environment_id is not None and "\x00" in environment_id)
+            or (scope_id is not None and "\x00" in scope_id)
+        ):
             return False
-        statement = delete(MCPTraceEvent).where(
-            MCPTraceEvent.username == username,
-            MCPTraceEvent.trace_id == trace_id,
-        )
-        if environment_id is not None:
-            statement = statement.where(MCPTraceEvent.environment_id == environment_id)
-        else:
-            statement = statement.where(MCPTraceEvent.environment_id.is_(None))
-        if scope_id is not None:
-            statement = statement.where(MCPTraceEvent.scope_id == scope_id)
-        else:
-            statement = statement.where(MCPTraceEvent.scope_id.is_(None))
         with Session(self.engine) as db, db.begin():
+            user = db.get(User, username)
+            if user is None or not user.active:
+                return False
+            if not self._context_authorized(db, username, environment_id, scope_id):
+                return False
+            statement = delete(MCPTraceEvent).where(
+                MCPTraceEvent.username == username,
+                MCPTraceEvent.trace_id == trace_id,
+                MCPTraceEvent.environment_id.is_(None) if environment_id is None
+                else MCPTraceEvent.environment_id == environment_id,
+                MCPTraceEvent.scope_id.is_(None) if scope_id is None
+                else MCPTraceEvent.scope_id == scope_id,
+            )
             result = db.execute(statement)
             return result.rowcount > 0
 
     def delete_many(self, username, traces):
-        predicates = []
+        unique_keys = []
         seen = set()
         for item in traces:
             environment_id = item["environment_id"]
             scope_id = item["scope_id"]
             trace_id = item["trace_id"]
+            if (
+                not isinstance(trace_id, str)
+                or not trace_id
+                or "\x00" in trace_id
+                or (environment_id is not None and "\x00" in environment_id)
+                or (scope_id is not None and "\x00" in scope_id)
+            ):
+                continue
             key = (environment_id, scope_id, trace_id)
             if key in seen:
                 continue
             seen.add(key)
-            if not self.list(username, environment_id=environment_id, scope_id=scope_id,
-                             trace_id=trace_id, limit=1):
-                continue
-            predicates.append(and_(
-                MCPTraceEvent.username == username,
-                MCPTraceEvent.environment_id.is_(None) if environment_id is None
-                else MCPTraceEvent.environment_id == environment_id,
-                MCPTraceEvent.scope_id.is_(None) if scope_id is None
-                else MCPTraceEvent.scope_id == scope_id,
-                MCPTraceEvent.trace_id == trace_id,
-            ))
-        if not predicates:
+            unique_keys.append(key)
+        if not unique_keys:
             return 0
         with Session(self.engine) as db, db.begin():
+            user = db.get(User, username)
+            if user is None or not user.active:
+                return 0
+            auth_cache: dict[tuple[str | None, str | None], bool] = {}
             deleted_traces = 0
-            for predicate in predicates:
+            for environment_id, scope_id, trace_id in unique_keys:
+                ctx = (environment_id, scope_id)
+                allowed = auth_cache.get(ctx)
+                if allowed is None:
+                    allowed = self._context_authorized(db, username, environment_id, scope_id)
+                    auth_cache[ctx] = allowed
+                if not allowed:
+                    continue
+                predicate = and_(
+                    MCPTraceEvent.username == username,
+                    MCPTraceEvent.environment_id.is_(None) if environment_id is None
+                    else MCPTraceEvent.environment_id == environment_id,
+                    MCPTraceEvent.scope_id.is_(None) if scope_id is None
+                    else MCPTraceEvent.scope_id == scope_id,
+                    MCPTraceEvent.trace_id == trace_id,
+                )
                 result = db.execute(delete(MCPTraceEvent).where(predicate))
                 if result.rowcount > 0:
                     deleted_traces += 1

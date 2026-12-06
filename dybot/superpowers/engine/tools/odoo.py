@@ -6,7 +6,7 @@ from pathlib import Path
 from . import runtime
 from .. import odoo_discovery, odoo_imports, odoo_operations, odoo_planning
 from ..odoo_capabilities import DESCRIPTIONS as ODOO_CAPABILITY_DESCRIPTIONS, SCHEMAS as ODOO_CAPABILITY_SCHEMAS
-from ..odoo_jsonrpc import validate_read_arguments
+from ..odoo_jsonrpc import OdooConfigurationError, validate_model_name, validate_read_arguments
 from ..odoo_capabilities import MODEL, PAGE, schema as tool_schema
 from ..qa_basis import configured_environment_info
 from ..trace import TRACE_ID_PATTERN, TraceStore
@@ -18,11 +18,19 @@ def _handle_odoo_environment_info(name, arguments, workspace, store, span_id):
 
 
 def _handle_odoo_record_search(name, arguments, workspace, store, span_id):
-    model, domain = arguments['model'], arguments.get('domain', [])
-    limit, offset = arguments.get('limit', 100), arguments.get('offset', 0)
-    metadata = dict(operation='search', tool=name, model=model, domain=domain, domain_term_count=len(domain),
-                    limit=limit, offset=offset, trace_context=arguments.get('trace_context', {}), span_id=span_id)
     with odoo_errors():
+        model = validate_model_name(arguments.get('model'))
+        domain = arguments.get('domain', [])
+        if not isinstance(domain, list):
+            raise OdooConfigurationError('domain 必须是列表')
+        limit = arguments.get('limit', 100)
+        offset = arguments.get('offset', 0)
+        if type(limit) is not int or limit < 1 or limit > 100:
+            raise OdooConfigurationError('limit 必须是 1 到 100 的整数')
+        if type(offset) is not int or offset < 0:
+            raise OdooConfigurationError('offset 必须是不小于 0 的整数')
+        metadata = dict(operation='search', tool=name, model=model, domain=domain, domain_term_count=len(domain),
+                        limit=limit, offset=offset, trace_context=arguments.get('trace_context', {}), span_id=span_id)
         with trace_odoo_query(store, arguments['trace_id'], metadata):
             ids = runtime.odoo_client(workspace).search_ids(model, domain, limit, offset)
     from ..report_appendices import rows_digest
@@ -57,7 +65,7 @@ def _handle_odoo_record_read(name: str, arguments: dict, workspace: Path, store:
             with invalid_arguments():
                 validate_comparison(arguments.get('comparison'), fields)
             operation = 'record_read'
-            model = arguments['model']
+            model = validate_model_name(arguments.get('model'))
             metadata = {'requested_count': len(ids), 'field_count': len(fields)}
             with trace_odoo_query(store, arguments['trace_id'],
                                   dict(trace_metadata, operation=operation, model=model, **metadata)):
@@ -65,7 +73,7 @@ def _handle_odoo_record_read(name: str, arguments: dict, workspace: Path, store:
             metadata.update(compare_records(arguments.get('comparison'), result))
         elif name == 'dy_odoo_model_fields':
             operation = 'model_fields'
-            model = arguments['model']
+            model = validate_model_name(arguments.get('model'))
             with trace_odoo_query(store, arguments['trace_id'], dict(trace_metadata, operation=operation, model=model)):
                 result = runtime.odoo_client(workspace).fields_get(model)
             metadata = {'field_count': len(result)}
@@ -73,6 +81,8 @@ def _handle_odoo_record_read(name: str, arguments: dict, workspace: Path, store:
             model = 'ir.module.module'
             if name == 'dy_odoo_module_info':
                 module = arguments.get('module')
+                if not isinstance(module, str) or not module.strip():
+                    raise OdooConfigurationError('module 必须是非空模块名')
                 operation = 'module_info'
                 metadata = {'module': module, 'limit': 100, 'offset': 0}
                 with trace_odoo_query(store, arguments['trace_id'],
@@ -80,6 +90,8 @@ def _handle_odoo_record_read(name: str, arguments: dict, workspace: Path, store:
                     result = runtime.odoo_client(workspace).module_records(module)
             else:
                 offset = arguments.get('offset', 0)
+                if type(offset) is not int or offset < 0:
+                    raise OdooConfigurationError('offset 必须是不小于 0 的整数')
                 operation = 'module_list_installed'
                 metadata = {'limit': 100, 'offset': offset, 'domain_term_count': 1, 'field_count': 5}
                 with trace_odoo_query(store, arguments['trace_id'],

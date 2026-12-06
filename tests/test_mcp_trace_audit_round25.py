@@ -34,7 +34,7 @@ def test_mcp_gateway_records_500_trace_when_app_raises_unhandled_exception(tmp_p
     try:
         mcp_trace = MCPTrace(store.engine)
         gw = MCPGateway(
-            identify=lambda *a: None, catalog=None, resolve_plugin=None,
+            identify=lambda *a: None, catalog=None,
             scope_for_environment=None, trace=mcp_trace,
         )
 

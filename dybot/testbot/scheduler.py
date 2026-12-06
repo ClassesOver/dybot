@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import math
 import os
 from time import time
 
@@ -13,7 +14,13 @@ logger = logging.getLogger(__name__)
 
 
 def scheduler_interval() -> float:
-    return float(os.getenv("DYBOT_TESTBOT_SCHEDULER_INTERVAL", "").strip() or 30)
+    raw = os.getenv("DYBOT_TESTBOT_SCHEDULER_INTERVAL", "").strip()
+    if not raw:
+        return 30.0
+    value = float(raw)
+    if not math.isfinite(value):
+        raise ValueError("DYBOT_TESTBOT_SCHEDULER_INTERVAL must be a finite number")
+    return value
 
 
 class TestbotScheduler:
@@ -27,8 +34,8 @@ class TestbotScheduler:
         retention_keep_min_batches: int = 20,
         retention_interval_seconds: int = 86400,
     ):
-        if poll_interval_seconds < 1:
-            raise ValueError("poll_interval_seconds must be at least 1")
+        if not math.isfinite(poll_interval_seconds) or poll_interval_seconds < 1:
+            raise ValueError("poll_interval_seconds must be a finite number at least 1")
         if retention_keep_days is not None and retention_keep_days < 1:
             raise ValueError("retention_keep_days must be positive")
         if retention_keep_min_batches < 1:
@@ -47,11 +54,12 @@ class TestbotScheduler:
         if interval <= 0:
             return None
         raw_days = os.getenv("DYBOT_TESTBOT_RETENTION_DAYS", "").strip()
-        keep_days = int(raw_days or "0") or None
+        parsed_days = int(raw_days) if raw_days else 0
+        keep_days = parsed_days if parsed_days > 0 else None
         raw_min = os.getenv("DYBOT_TESTBOT_RETENTION_MIN_BATCHES", "20").strip()
-        keep_min = int(raw_min) if raw_min else 20
+        keep_min = max(1, int(raw_min)) if raw_min else 20
         raw_ret_interval = os.getenv("DYBOT_TESTBOT_RETENTION_INTERVAL", "86400").strip()
-        ret_interval = int(raw_ret_interval) if raw_ret_interval else 86400
+        ret_interval = max(60, int(raw_ret_interval)) if raw_ret_interval else 86400
         return cls(
             batches,
             poll_interval_seconds=max(5.0, interval),

@@ -6,6 +6,7 @@ import logging
 from secrets import token_urlsafe
 from time import monotonic, time
 
+import anyio
 import httpx
 from starlette.requests import Request
 from starlette.responses import JSONResponse, StreamingResponse
@@ -99,15 +100,24 @@ class MCPProxy:
                                                 or (request.method == "DELETE" and response.is_success)):
                     self.sessions.pop(session_id, None)
 
+                recorded_status = response.status_code
+
                 async def stream_response():
+                    nonlocal recorded_status
                     try:
                         async for chunk in response.aiter_bytes():
                             yield chunk
+                    except httpx.HTTPError:
+                        recorded_status = 502
+                        logging.getLogger(__name__).warning(
+                            "MCP upstream stream interrupted for binding %s", binding.id
+                        )
                     finally:
-                        await self._record_call(binding, credential, request, rpc_method,
-                                                tool_name, response.status_code, started)
-                        await self._record_trace(binding, credential, content, tool_name,
-                                                 response.status_code, started)
+                        with anyio.CancelScope(shield=True):
+                            await self._record_call(binding, credential, request, rpc_method,
+                                                    tool_name, recorded_status, started)
+                            await self._record_trace(binding, credential, content, tool_name,
+                                                     recorded_status, started)
 
                 await StreamingResponse(stream_response(), status_code=response.status_code,
                                         headers=result_headers)(scope, receive, send)

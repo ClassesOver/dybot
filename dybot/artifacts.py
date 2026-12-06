@@ -77,6 +77,8 @@ class ArtifactService:
         return item.public()
 
     def list(self, username, run_id, environment_id=None):
+        if "\x00" in run_id or (environment_id is not None and "\x00" in environment_id):
+            return None
         with Session(self.engine) as db:
             statement = (
                 select(Run.id, Artifact)
@@ -95,6 +97,8 @@ class ArtifactService:
             return [item.public() for _, item in result if item is not None]
 
     def read(self, username, artifact_id, environment_id=None):
+        if "\x00" in artifact_id or (environment_id is not None and "\x00" in environment_id):
+            return None
         with Session(self.engine) as db:
             statement = (
                 select(Artifact, Blob.content)

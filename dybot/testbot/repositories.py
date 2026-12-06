@@ -488,10 +488,13 @@ class Repositories:
             workflow.timeout_seconds = data.timeout_seconds
             workflow.max_retries = data.max_retries
             if data.webhook is not None:
+                url_changed = workflow.webhook_url != data.webhook.url
                 workflow.webhook_url = data.webhook.url
                 workflow.webhook_kind = data.webhook.kind
-                if data.webhook.secret_ref is not None:
+                if "secret_ref" in data.webhook.model_fields_set:
                     workflow.webhook_secret_ref = data.webhook.secret_ref
+                elif url_changed:
+                    workflow.webhook_secret_ref = None
             elif "webhook" in data.model_fields_set:
                 workflow.webhook_url = None
                 workflow.webhook_kind = None

@@ -217,6 +217,8 @@ def register_testbot_routes(app, mcp, *, batches: Batches, cases: Cases,
                 result = batches.admin_reconcile_run(run_id, data)
             except BatchConflict as exc:
                 raise HTTPException(409, str(exc)) from exc
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
             if result is None:
                 raise HTTPException(404, "Test run not found")
             response.headers["Cache-Control"] = "private, no-store"

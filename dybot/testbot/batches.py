@@ -1422,7 +1422,7 @@ class Batches:
             ).with_for_update())
             if run is None:
                 continue
-            attempt = self._attempt_id(run.lease_token)
+            attempt = self._attempt_id(run.lease_token) if run.lease_token else None
             slot = db.scalar(select(WriteSlot).where(WriteSlot.run_id == run.id))
             run.lease_token = run.lease_until = None
             if slot is not None:

@@ -2,7 +2,7 @@
 
 import hashlib
 import hmac
-import ipaddress
+from dybot.net import is_non_routable_blocked_ip, unwrap_ip
 import json
 import logging
 import os
@@ -146,10 +146,8 @@ def assert_safe_webhook_destination(url: str, *, resolver=None) -> None:
         raise ValueError("Webhook target resolves to a blocked loopback host")
 
     def _check_ip(ip_str: str):
-        addr = ipaddress.ip_address(ip_str)
-        if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
-            addr = addr.ipv4_mapped
-        if addr.is_loopback or addr.is_link_local or addr.is_multicast or addr.is_unspecified or addr.is_reserved:
+        addr = unwrap_ip(ip_str)
+        if addr.is_loopback or addr.is_reserved or is_non_routable_blocked_ip(addr):
             raise ValueError("Webhook target resolves to a blocked network address")
         if addr.is_private and not allow_private:
             raise ValueError("Webhook target resolves to a private network address")

@@ -207,7 +207,7 @@ class BasicMemoryAdapter:
             for name in sorted(MEMORY_FILES):
                 try:
                     sources.append((name, memory.read(name), None))
-                except (OSError, UnicodeDecodeError):
+                except (OSError, UnicodeDecodeError, ValueError):
                     continue
         else:
             module_dir = self.memory_root / "modules" / module

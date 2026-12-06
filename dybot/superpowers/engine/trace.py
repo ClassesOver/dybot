@@ -93,10 +93,6 @@ def trace_backend(backend):
         _trace_backend.reset(token)
 
 
-def current_trace_backend():
-    return _trace_backend.get()
-
-
 def _io_path(path: Path) -> Path:
     if os.name != "nt":
         return path

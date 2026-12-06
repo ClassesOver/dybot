@@ -8,8 +8,6 @@ import math
 import os
 import re
 import sys
-import logging
-from logging.handlers import RotatingFileHandler
 
 from datetime import date, datetime, timedelta, timezone
 from contextlib import contextmanager

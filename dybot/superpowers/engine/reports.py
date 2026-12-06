@@ -42,25 +42,7 @@ def _business_refs(refs: list) -> str:
 
 
 def _write_new_file(path: Path, content: str) -> None:
-    temporary = None
-    try:
-        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as handle:
-            temporary = Path(handle.name)
-            handle.write(content)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.link(temporary, path)
-        if os.name != "nt":
-            directory_fd = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
-            try:
-                os.fsync(directory_fd)
-            finally:
-                os.close(directory_fd)
-    except FileExistsError as exc:
-        raise ValueError("报告编号已存在；历史报告不会被覆盖") from exc
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
+    _write_new_bytes(path, content.encode("utf-8"))
 
 
 def report_path(workspace: str | Path, module: str, report_id: str) -> Path:
@@ -88,6 +70,12 @@ def _write_new_bytes(path: Path, data: bytes) -> None:
             handle.flush()
             os.fsync(handle.fileno())
         os.link(temporary, path)
+        if os.name != "nt":
+            directory_fd = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
     except FileExistsError as exc:
         raise ValueError("报告编号已存在；历史报告不会被覆盖") from exc
     finally:

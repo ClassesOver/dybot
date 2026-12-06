@@ -151,13 +151,6 @@ def rrf_merge(lexical: Iterable[dict[str, Any]], semantic: Iterable[dict[str, An
     return [rows[key] for key in sorted(scores, key=lambda item: (-scores[item], item))[:limit]]
 
 
-def _decode_vector(value: bytes | memoryview) -> list[float]:
-    raw = bytes(value)
-    if len(raw) % 4:
-        raise SemanticUnavailable('向量格式无效')
-    return list(struct.unpack('<' + 'f' * (len(raw) // 4), raw))
-
-
 class SemanticIndex:
     """只读 SQLite 索引。embedder 需提供 ``embed([text])`` 或可调用接口。"""
 

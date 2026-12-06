@@ -23,6 +23,7 @@ from dybot.runtime.runner import OdooRPCError
 from dybot.runtime.store import Store
 from dybot.testbot.cases.catalog import MODULES, get_module, list_modules
 from dybot.testbot.cases.modules.dy_fin_acc.scripts import test_dy_fin_acc_01 as draft_script
+from dybot.testbot.cases.modules.dy_fin_acc.scripts import test_dy_fin_acc_02 as roles_script
 from dybot.testbot.cases.modules.dy_fin_acc.scripts import test_dy_fin_acc_05 as report_script
 from dybot.testbot.cases.modules.dy_fin_acc.scripts import test_dy_fin_acc_06 as ledger_script
 
@@ -76,6 +77,41 @@ def test_numbered_cases_are_bound_to_standalone_scripts():
     assert len(all_case_ids) == len(set(all_case_ids))
     assert priorities == {"P0": 61, "P1": 64, "P2": 1}
     assert get_module("sale") is None
+
+
+def test_single_company_role_scope_records_authorized_read_before_cross_company_skip():
+    """单公司环境没有跨公司岗位时，仍保留本公司授权读取的实测断言。"""
+    case = next(case for case in get_module("dy_fin_acc")["cases"] if case["id"] == "GL-001-O")
+    observations = {}
+
+    def execute(model, method, args, options):
+        if (model, method) == ("ir.module.module", "search_count"):
+            return 1
+        if (model, method) == ("res.users", "read"):
+            return [{"id": 7, "company_id": [3, "Company"], "company_ids": [3]}]
+        if (model, method) == ("account.move", "search"):
+            return [42]
+        if (model, method) == ("account.move", "search_count"):
+            return 1
+        raise AssertionError(f"未预期的 Odoo 调用 {(model, method)}")
+
+    def require_addon(capability_id, probe, reason):
+        assert capability_id == "dy_fin_acc"
+        assert probe(execute) is True
+
+    def require_interface(new_interface, role=None):
+        assert new_interface is False
+        assert role is None
+
+    context = SimpleNamespace(roles=("accountant",))
+    case_context = SimpleNamespace(id=case["id"], role=None, assertions=case["assertions"])
+    with pytest.raises(pytest.skip.Exception, match="没有已登记且未获源公司授权的岗位"):
+        roles_script.test_voucher_roles_respect_company_read_scope(
+            case["id"], case_context, context, SimpleNamespace(require=require_interface),
+            SimpleNamespace(require=require_addon), lambda role, *, retry: (7, execute), observations.__setitem__,
+        )
+
+    assert observations == {"authorized_company_role_can_read_posted_voucher": True}
 
 
 @pytest.mark.parametrize("new_interface,case_id", [(True, "GL-002-N"), (False, "GL-002-O")])

@@ -13,7 +13,7 @@ import pytest
 def test_voucher_roles_respect_company_read_scope(
     case_id, e2e_case, e2e_context, voucher_interface, feature_gate, odoo_rpc, record_assertion,
 ):
-    """使用公司授权范围不重叠的岗位，验证本公司可读且越权公司凭证不可见。"""
+    """先验证授权公司可读，再按环境实际岗位验证跨公司隔离。"""
     from dybot.runtime.runner import OdooRPCError
 
     assert e2e_case.id == case_id
@@ -29,8 +29,8 @@ def test_voucher_roles_respect_company_read_scope(
     else:
         voucher_interface.require(False, role=e2e_case.role)
 
-    if len(e2e_context.roles) < 2:
-        pytest.skip("环境没有两个可比较的总账岗位")
+    if not e2e_context.roles:
+        pytest.skip("环境没有登记可用于总账访问验证的岗位")
 
     role_users = []
     for role_name in e2e_context.roles:
@@ -40,32 +40,37 @@ def test_voucher_roles_respect_company_read_scope(
         })
         role_users.append((role_name, role_uid, execute, role_user))
 
-    source_target = None
-    for source in role_users:
-        source_company_id = source[3]["company_id"][0]
-        source_companies = set(source[3].get("company_ids", []))
-        for target in role_users:
-            if target[0] == source[0] or source_company_id in set(target[3].get("company_ids", [])):
-                continue
-            if source_company_id not in source_companies:
-                continue
-            source_target = source, target
+    source = None
+    move_id = None
+    for role in role_users:
+        role_company_id = role[3]["company_id"][0]
+        role_companies = set(role[3].get("company_ids", []))
+        if role_company_id not in role_companies:
+            continue
+        posted_moves = role[2]("account.move", "search", [[
+            ["company_id", "=", role_company_id], ["state", "=", "posted"],
+        ]], {"order": "id desc", "limit": 1})
+        if posted_moves:
+            source = role
+            move_id = posted_moves[0]
             break
-        if source_target:
-            break
-    if not source_target:
-        pytest.skip("当前环境没有公司授权范围互不包含的总账岗位")
+    if source is None or move_id is None:
+        pytest.skip("已登记岗位所在公司没有可用于授权读取验证的已登账凭证")
 
-    source, target = source_target
     source_company_id = source[3]["company_id"][0]
-    posted_moves = source[2]("account.move", "search", [[
-        ["company_id", "=", source_company_id], ["state", "=", "posted"],
-    ]], {"order": "id desc", "limit": 1})
-    if not posted_moves:
-        pytest.skip("授权岗位所在公司没有可用于只读隔离验证的已登账凭证")
-    move_id = posted_moves[0]
-
     authorized_count = source[2]("account.move", "search_count", [[['id', '=', move_id]]], {})
+    authorized_company_can_read = authorized_count == 1
+    record_assertion("authorized_company_role_can_read_posted_voucher", authorized_company_can_read)
+    expected = {item["id"]: item["expected"] for item in e2e_case.assertions}
+    assert authorized_company_can_read == expected["authorized_company_role_can_read_posted_voucher"]
+
+    target = next((
+        role for role in role_users
+        if role[0] != source[0] and source_company_id not in set(role[3].get("company_ids", []))
+    ), None)
+    if target is None:
+        pytest.skip("当前账套没有已登记且未获源公司授权的岗位，跨公司隔离断言不适用")
+
     try:
         out_of_scope_count = target[2]("account.move", "search_count", [[['id', '=', move_id]]], {})
     except OdooRPCError as error:
@@ -73,10 +78,8 @@ def test_voucher_roles_respect_company_read_scope(
             raise
         out_of_scope_count = 0
     actuals = {
-        "authorized_company_role_can_read_posted_voucher": authorized_count == 1,
         "out_of_scope_company_role_cannot_read_voucher": out_of_scope_count == 0,
     }
-    expected = {item["id"]: item["expected"] for item in e2e_case.assertions}
     for assertion_id, actual in actuals.items():
         record_assertion(assertion_id, actual)
         assert actual == expected[assertion_id], assertion_id

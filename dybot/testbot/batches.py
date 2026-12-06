@@ -726,16 +726,30 @@ class Batches:
                 "fields": ["id", "login", "name"], "order": "name, login", "limit": 500,
             })
         return [
-            {"id": item["id"], "login": item["login"], "name": item["name"]}
-            for item in users if type(item.get("id")) is int and item.get("login")
+            {
+                "id": item["id"],
+                "login": item["login"],
+                "name": item["name"] if isinstance(item.get("name"), str) else "",
+            }
+            for item in users
+            if type(item.get("id")) is int and isinstance(item.get("login"), str) and item["login"].strip()
         ]
 
     def resolve_odoo_user(self, username, environment_id, selector, bound_environment=None):
+        if not isinstance(selector, str) or not selector.strip():
+            raise ValueError("Odoo user selector must be non-empty")
         users = self.list_odoo_users(username, environment_id, bound_environment)
         if users is None:
             return None
-        exact_login = [user for user in users if user["login"].casefold() == selector.strip().casefold()]
-        matches = exact_login or [user for user in users if user["name"].casefold() == selector.strip().casefold()]
+        needle = selector.strip().casefold()
+        exact_login = [
+            user for user in users
+            if isinstance(user.get("login"), str) and user["login"].casefold() == needle
+        ]
+        matches = exact_login or [
+            user for user in users
+            if isinstance(user.get("name"), str) and user["name"].casefold() == needle
+        ]
         if len(matches) == 1:
             return matches[0]
         if len(matches) > 1:

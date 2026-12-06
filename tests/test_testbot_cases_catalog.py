@@ -1436,6 +1436,16 @@ def test_gl045_uses_project_thresholds_and_verifies_report_pages(monkeypatch, bu
     """模拟 GL-045 配置齐全时执行时限及分页检查，并确认临时向导清理。"""
     case = next(case for case in get_module("dy_fin_acc")["cases"] if case["id"] == "GL-045")
     observations, deleted = {}, []
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "财务科目明细账"
+    sheet.append(["期间", None, None, "凭证编号", "摘要", "借方", "贷方"])
+    sheet.append(["年", "月", "日", None, None, None, None])
+    sheet.append(["2026", "1", "1", "PV001", "借方凭证", 11, 0])
+    sheet.append(["2026", "1", "2", "PV002", "贷方凭证", 0, 11])
+    export_buffer = BytesIO()
+    workbook.save(export_buffer)
+    export_content = export_buffer.getvalue()
     for name, value in {
         "DYBOT_GL045_MIN_ROWS": "2",
         "DYBOT_GL045_MAX_SECONDS": "1.0",
@@ -1463,6 +1473,11 @@ def test_gl045_uses_project_thresholds_and_verifies_report_pages(monkeypatch, bu
                 if options.get("offset") == 1:
                     return [72]
                 return [71, 72]
+            case "account.move.line", "search_read":
+                return [
+                    {"date": "2026-01-01", "name": "借方凭证", "debit": 11, "credit": 0},
+                    {"date": "2026-01-02", "name": "贷方凭证", "debit": 0, "credit": 11},
+                ]
             case "budget.account.move.line", "read_group":
                 return [{"account_id": [30, "B1000"], "account_id_count": 2}]
             case "budget.account.move.line", "search":
@@ -1487,6 +1502,14 @@ def test_gl045_uses_project_thresholds_and_verifies_report_pages(monkeypatch, bu
                     "lines": [{"account_id": 20}],
                 }}
             case "dy.fin.account.balance.report", "unlink":
+                deleted.append(args[0][0])
+                return True
+            case "books.printed.report", "create":
+                return 301
+            case "books.printed.report", "open_report":
+                return {"type": "ir.actions.act_url", "target": "new",
+                        "url": "/web/content?model=books.printed.report&id=302&field=file&download=true"}
+            case "books.printed.report", "unlink":
                 deleted.append(args[0][0])
                 return True
             case "dy.budget.account.detail.and.summary.report", "create":
@@ -1515,14 +1538,31 @@ def test_gl045_uses_project_thresholds_and_verifies_report_pages(monkeypatch, bu
             assert capability == "dy_fin_acc.general_and_detail_ledger"
             assert probe(execute), reason
 
-    ticks = iter((10.0, 10.25, 15.0, 15.25, 20.0, 20.5, 25.0, 25.5))
+    class FakeResponse:
+        ok = True
+
+        def body(self):
+            return export_content
+
+    class FakeRequest:
+        def get(self, url):
+            assert url == "https://odoo.example/web/content?model=books.printed.report&id=302&field=file&download=true"
+            return FakeResponse()
+
+    def open_page(role):
+        assert role is None
+        return SimpleNamespace(request=FakeRequest())
+
+    ticks = iter((10.0, 10.25, 15.0, 15.25, 18.0, 18.25,
+                  20.0, 20.5, 25.0, 25.5))
     monkeypatch.setattr(ledger_script.time, "perf_counter", lambda: next(ticks))
     ledger_script.test_gl045_ledger_query_performance_and_pagination(
-        SimpleNamespace(**case), FeatureGate(), lambda role, *, retry: (7, execute), observations.__setitem__,
+        SimpleNamespace(**case), FeatureGate(), lambda role, *, retry: (7, execute), open_page,
+        SimpleNamespace(base_url="https://odoo.example"), observations.__setitem__,
     )
 
     assert observations == {item["id"]: True for item in case["assertions"]}
-    assert deleted == ([101, 102, 202, 203] if budget_enabled else [101, 102])
+    assert deleted == ([101, 102, 302, 301, 202, 203] if budget_enabled else [101, 102, 302, 301])
 
 
 def test_gl045_skips_before_connecting_when_project_thresholds_are_missing(monkeypatch):
@@ -1537,7 +1577,7 @@ def test_gl045_skips_before_connecting_when_project_thresholds_are_missing(monke
     with pytest.raises(pytest.skip.Exception, match="needs_project_threshold"):
         ledger_script.test_gl045_ledger_query_performance_and_pagination(
             SimpleNamespace(**case), unexpected_connection, unexpected_connection,
-            unexpected_connection,
+            unexpected_connection, unexpected_connection, unexpected_connection,
         )
 
 

@@ -7,7 +7,7 @@ CASE = {'id': 'GL-045',
  'priority': 'P1',
  'preconditions': '适用条件: 按项目部署规模和约定的响应阈值验证\n'
                  '前置条件/测试数据: 准备脱敏大数据量或压测副本，并配置 DYBOT_GL045_MIN_ROWS（最小分录数）、'
-                 'DYBOT_GL045_MAX_SECONDS（单次明细账查询秒数）和 DYBOT_GL045_PAGE_SIZE（分页条数）\n'
+                 'DYBOT_GL045_MAX_SECONDS（单次账簿、余额表或导出耗时）和 DYBOT_GL045_PAGE_SIZE（分页条数）\n'
                  '本项目选择: 待确认',
  'steps': '业务域: 非功能/稳定性\n'
           '流程/功能: 查询性能与大数据量\n'
@@ -23,6 +23,8 @@ CASE = {'id': 'GL-045',
  'assertions': [{'id': 'ledger_query_within_project_response_threshold', 'expected': True},
                 {'id': 'ledger_query_pages_are_complete', 'expected': True},
                 {'id': 'financial_balance_query_meets_project_response_threshold', 'expected': True},
+                {'id': 'financial_batch_export_meets_project_response_threshold', 'expected': True},
+                {'id': 'financial_batch_export_matches_selected_source_rows', 'expected': True},
                 {'id': 'budget_ledger_query_when_enabled_meets_project_threshold', 'expected': True},
                 {'id': 'budget_ledger_pages_when_enabled_are_complete', 'expected': True},
                 {'id': 'budget_balance_query_when_enabled_meets_project_threshold', 'expected': True}]}

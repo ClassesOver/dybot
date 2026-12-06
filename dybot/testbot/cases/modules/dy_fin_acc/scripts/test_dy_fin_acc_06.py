@@ -15,7 +15,7 @@ from docx import Document
 
 @pytest.mark.case("GL-045")
 def test_gl045_ledger_query_performance_and_pagination(
-    e2e_case, feature_gate, odoo_rpc, record_assertion,
+    e2e_case, feature_gate, odoo_rpc, odoo_page, e2e_context, record_assertion,
 ):
     """按项目配置的样本量和时限执行财务明细账查询及分页完整性检查。"""
     assert e2e_case.id == "GL-045"
@@ -156,6 +156,84 @@ def test_gl045_ledger_query_performance_and_pagination(
     )
     record_assertion("financial_balance_query_meets_project_response_threshold", balance_within_threshold)
     assert balance_within_threshold, f"财务科目余额表耗时 {balance_seconds:.3f}s 或结果范围不正确"
+
+    export_model = "books.printed.report"
+    export_page = odoo_page(e2e_case.role)
+    export_wizard_id = execute(export_model, "create", [{
+        "company_id": company_id,
+        "period_from_id": period_id,
+        "period_to_id": period_id,
+        "account_from_id": account_id,
+        "account_to_id": account_id,
+        "print_type": "general_journals",
+        "input_type": "excel",
+        "include_unposted": False,
+        "range_of_display": "journal_items_with_accrual_amount",
+    }], {})
+    export_file_id = None
+    try:
+        export_started = time.perf_counter()
+        export_action = execute(export_model, "open_report", [[export_wizard_id]], {})
+        export_url = export_action.get("url", "") if isinstance(export_action, dict) else ""
+        export_query = parse_qs(urlsplit(export_url).query)
+        export_file_id = int(export_query["id"][0]) if export_query.get("id") else None
+        export_response = export_page.request.get(f"{e2e_context.base_url}{export_url}") \
+            if export_file_id else None
+        export_body = export_response.body() if export_response is not None and export_response.ok else b""
+        export_seconds = time.perf_counter() - export_started
+        export_content_complete = False
+        source_lines = []
+        if export_body:
+            workbook = load_workbook(BytesIO(export_body), data_only=True, read_only=True)
+            worksheet = workbook["财务科目明细账"]
+            export_rows = list(worksheet.iter_rows(values_only=True))
+            heading_index = next((index for index, row in enumerate(export_rows)
+                                  if len(row) >= 7 and row[3] == "凭证编号"
+                                  and row[5] == "借方" and row[6] == "贷方"), None)
+            exported_entries = []
+            if heading_index is not None:
+                for row in export_rows[heading_index + 2:]:
+                    if len(row) < 7 or (row[0] is None and row[3] is None and row[4] is None):
+                        continue
+                    if row[4] in {"期初余额", "调整期初余额", "本期合计", "本月合计", "本年累计"}:
+                        continue
+                    exported_entries.append((str(row[0]), str(row[1]).zfill(2), str(row[2]).zfill(2),
+                                             str(row[4]),
+                                             Decimal(str(row[5] or 0).replace(",", "")).quantize(Decimal("0.01")),
+                                             Decimal(str(row[6] or 0).replace(",", "")).quantize(Decimal("0.01"))))
+            source_lines = execute("account.move.line", "search_read", [query_scope], {
+                "fields": ["date", "name", "debit", "credit"], "order": "date, id",
+            })
+            source_entries = Counter(
+                (line["date"][:4], line["date"][5:7], line["date"][8:10],
+                 str(line["name"]) if line["name"] else "None",
+                 Decimal(str(line["debit"] or 0)).quantize(Decimal("0.01")),
+                 Decimal(str(line["credit"] or 0)).quantize(Decimal("0.01")))
+                for line in source_lines
+            )
+            export_content_complete = Counter(exported_entries) == source_entries
+            workbook.close()
+        export_within_threshold = (
+            isinstance(export_action, dict)
+            and export_action.get("type") == "ir.actions.act_url"
+            and export_action.get("target") == "new"
+            and export_query.get("model") == [export_model]
+            and export_query.get("field") == ["file"]
+            and export_file_id is not None
+            and export_response is not None
+            and export_response.ok
+            and len(export_body) > 0
+            and len(source_lines) >= min_rows
+            and export_seconds <= max_seconds
+        )
+    finally:
+        if export_file_id is not None:
+            assert execute(export_model, "unlink", [[export_file_id]], {}), "GL-045 临时导出文件未清理"
+        assert execute(export_model, "unlink", [[export_wizard_id]], {}), "GL-045 临时导出向导未清理"
+    record_assertion("financial_batch_export_meets_project_response_threshold", export_within_threshold)
+    record_assertion("financial_batch_export_matches_selected_source_rows", export_content_complete)
+    assert export_within_threshold, f"财务账簿批量导出耗时 {export_seconds:.3f}s 或文件生成失败"
+    assert export_content_complete, "财务账簿批量导出明细与来源凭证行不一致"
 
     budget_enabled = execute("ir.module.module", "search_count", [[
         ["name", "=", "dy_fin_gaap"], ["state", "=", "installed"],

@@ -40,7 +40,11 @@ def register_session_routes(app: FastAPI, *, store, web_user, web_write):
         old = store.identify(old_secret, "web")
         if old:
             store.revoke(old_secret, "web", old.username)
-        secret, csrf = store.issue(data.username, "web")
+        try:
+            secret, csrf = store.issue(data.username, "web")
+        except PermissionError as exc:
+            raise HTTPException(401, "Invalid credentials") from exc
+        response.headers["Cache-Control"] = "no-store"
         response.set_cookie(COOKIE, secret, max_age=8 * 3600, httponly=True,
                             secure=secure_cookie, samesite="strict")
         return {
@@ -50,7 +54,8 @@ def register_session_routes(app: FastAPI, *, store, web_user, web_write):
         }
 
     @app.get("/api/session")
-    def session(credential=Depends(web_user)):
+    def session(response: Response, credential=Depends(web_user)):
+        response.headers["Cache-Control"] = "private, no-store"
         return {
             "username": credential.username,
             "csrf_token": credential.csrf_token,
@@ -72,6 +77,8 @@ def register_session_routes(app: FastAPI, *, store, web_user, web_write):
             token, _ = store.issue(credential.username, "mcp", environment_id=environment_id, lifetime=lifetime)
         except PermissionError as exc:
             raise HTTPException(404, "Environment not found") from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
         return {"token": token, "environment_id": environment_id}
 
     @app.post("/api/tokens/revoke", status_code=204)

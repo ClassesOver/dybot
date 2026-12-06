@@ -194,6 +194,8 @@ class ResearchAnswers:
         return db.scalar(statement.order_by(AnswerRevision.revision.desc()).limit(1))
 
     def read(self, username, scope_id, answer_id, revision=None, *, environment_id=None):
+        if "\x00" in scope_id or "\x00" in answer_id:
+            return None
         if revision is not None and not 1 <= revision <= 2147483647:
             return None
         with Session(self.engine) as db:
@@ -203,6 +205,8 @@ class ResearchAnswers:
             return item.public() if item else None
 
     def list(self, username, scope_id, *, environment_id=None):
+        if "\x00" in scope_id:
+            return None
         with Session(self.engine) as db:
             if self._access(db, scope_id, username, environment_id) is None:
                 return None
@@ -220,6 +224,8 @@ class ResearchAnswers:
             return latest
 
     def history(self, username, scope_id, answer_id, *, environment_id=None):
+        if "\x00" in scope_id or "\x00" in answer_id:
+            return None
         with Session(self.engine) as db:
             if self._access(db, scope_id, username, environment_id) is None:
                 return None
@@ -319,6 +325,8 @@ class ResearchAnswers:
             return {"id": item.id, "sha256": digest, "name": name}
 
     def download(self, username, scope_id, artifact_id, *, environment_id=None):
+        if "\x00" in scope_id or "\x00" in artifact_id:
+            return None
         with Session(self.engine) as db:
             if self._access(db, scope_id, username, environment_id) is None:
                 return None

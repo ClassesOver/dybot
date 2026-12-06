@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .. import basic_memory
 from ..memory import MEMORY_FILES, WRITABLE_MEMORY_FILES, WorkspaceMemory
-from ..trace import TraceStore
+from ..trace import TRACE_CODE_PATTERN, TraceStore
 from .runtime import ToolRequestError, append_trace, invalid_arguments
 
 
@@ -15,12 +15,19 @@ def _handle_trace_event(name: str, arguments: dict, workspace: Path, store: Trac
     if not isinstance(event, dict):
         raise ToolRequestError(-32602, 'event must be an object')
     event_name = event.get('event')
-    if not isinstance(event_name, str) or not event_name.strip() or len(event_name) > 128:
-        raise ToolRequestError(-32602, 'event.event 必须是 1 到 128 个字符的事件名')
+    if (
+        not isinstance(event_name, str)
+        or not event_name
+        or len(event_name) > 128
+        or TRACE_CODE_PATTERN.fullmatch(event_name) is None
+    ):
+        raise ToolRequestError(-32602, 'event.event 必须是 1 到 128 个合法字符的事件名')
     reserved_events = {
         'trace.start', 'tool.start', 'tool.result', 'tool.error', 'tool.end',
-        'http.tool_call', 'odoo.query', 'odoo.read', 'odoo.error',
-        'inspection.prepare', 'issue_tracking.query', 'issue_tracking.read', 'issue_tracking.error',
+        'http.tool_call', 'odoo.query', 'odoo.read', 'odoo.error', 'odoo.configuration',
+        'inspection.prepare', 'inspection.validate',
+        'inspection.report.save', 'inspection.report.read', 'inspection.report.export_pdf',
+        'issue_tracking.query', 'issue_tracking.read', 'issue_tracking.error',
         'memory.read', 'memory.write', 'memory.search', 'memory.module.read',
         'research.progress', 'research.write', 'research.save.stage', 'session.initialize',
     }

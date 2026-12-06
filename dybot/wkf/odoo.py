@@ -7,7 +7,7 @@ import re
 from threading import Lock
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import ForeignKey, Integer, JSON, String, Text, UniqueConstraint, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
@@ -80,11 +80,44 @@ class ReadSettings(BaseModel):
         return self
 
 
+FORBIDDEN_PUBLISHER_PASSWORD_PREFIXES = (
+    "DYBOT_", "DY_", "PYTHON", "PYTEST_", "LD_", "DYLD_",
+    "NODE_", "PLAYWRIGHT_", "UV_", "PIP_", "SSL_", "REQUESTS_", "CURL_",
+    "AWS_", "GITHUB_",
+)
+FORBIDDEN_PUBLISHER_PASSWORD_REFS = frozenset({
+    "DATABASE_URL", "SECRET_KEY", "PATH", "HOME", "USERPROFILE",
+    "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+})
+
+
+def is_allowed_publisher_password_ref(password_ref: str | None) -> bool:
+    if not isinstance(password_ref, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", password_ref):
+        return False
+    upper = password_ref.upper()
+    if upper in FORBIDDEN_PUBLISHER_PASSWORD_REFS or upper.startswith(FORBIDDEN_PUBLISHER_PASSWORD_PREFIXES):
+        return False
+    return True
+
+
+def _resolve_publisher_password(publisher: "PublishAccount") -> str | None:
+    if not is_allowed_publisher_password_ref(publisher.password_ref):
+        raise PublicationUnavailable("Invalid publisher password_ref")
+    return os.environ.get(publisher.password_ref)
+
+
 class PublishAccount(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     login: str = Field(min_length=1, max_length=254)
-    password_ref: str = Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
+    password_ref: str = Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
+
+    @field_validator("password_ref")
+    @classmethod
+    def check_password_ref(cls, value: str) -> str:
+        if not is_allowed_publisher_password_ref(value):
+            raise ValueError("password_ref cannot reference reserved or system environment variables")
+        return value
 
 
 class ApprovalReadError(ValueError):
@@ -265,7 +298,7 @@ def read_publication_status(engine, environment, publisher, workflow_id, model_n
     }
     try:
         with odoo_rpc(
-            environment, login=publisher.login, password=os.environ.get(publisher.password_ref),
+            environment, login=publisher.login, password=_resolve_publisher_password(publisher),
         ) as (_, execute):
             model_id = _resolve_model_id(execute, model_name)
             active_rows = execute(
@@ -302,7 +335,7 @@ def deactivate_definition(engine, environment, publisher, workflow_id, model_nam
         by_snapshot = {row.snapshot_id: row for row in rows}
         try:
             with odoo_rpc(
-                environment, login=publisher.login, password=os.environ.get(publisher.password_ref), retry=False,
+                environment, login=publisher.login, password=_resolve_publisher_password(publisher), retry=False,
             ) as (_, execute):
                 model_id = _resolve_model_id(execute, model_name)
                 active_rows = execute(
@@ -366,7 +399,7 @@ def publish_definition(engine, environment, publisher, payload):
 
         try:
             with odoo_rpc(
-                environment, login=publisher.login, password=os.environ.get(publisher.password_ref), retry=False,
+                environment, login=publisher.login, password=_resolve_publisher_password(publisher), retry=False,
             ) as (_, execute):
                 model_id = _resolve_model_id(execute, model_name)
                 if existing is not None and existing.status == "published":

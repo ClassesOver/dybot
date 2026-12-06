@@ -10,6 +10,7 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -29,6 +30,27 @@ from dybot.runtime.store import Environment
 from dybot.wkf.odoo import ReadSettings
 
 MODEL_NAME_RE = re.compile(r"^[a-z_][a-z0-9_.]*$")
+
+
+def _validate_public_host(value: str) -> str:
+    candidate = value.strip().rstrip("/")
+    if not candidate or any(ch.isspace() or ord(ch) < 32 for ch in candidate):
+        raise ValueError("Invalid public host")
+    parsed = urlsplit(candidate)
+    try:
+        _ = parsed.port
+    except ValueError as exc:
+        raise ValueError("Invalid public host") from exc
+    if (
+        parsed.scheme not in ("http", "https")
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError("Invalid public host")
+    return candidate
 
 
 class EnvironmentData(BaseModel):
@@ -183,7 +205,11 @@ def register_environment_routes(app: FastAPI, *, store, environment_admin, web_w
             raise HTTPException(500, "dybot plugin package is unavailable")
 
         generated_at = datetime.now(ZoneInfo("Asia/Shanghai"))
-        public_host = os.getenv("DYBOT_PUBLIC_HOST", "").strip().rstrip("/") or str(request.base_url).rstrip("/")
+        raw_public_host = os.getenv("DYBOT_PUBLIC_HOST", "").strip()
+        try:
+            public_host = _validate_public_host(raw_public_host or str(request.base_url))
+        except ValueError as exc:
+            raise HTTPException(500, "DYBOT_PUBLIC_HOST is invalid") from exc
         mcp_config = json.loads((plugin_root / ".mcp.json").read_text(encoding="utf-8"))
         servers = mcp_config["mcpServers"]
         mcp_url = f"{public_host}/dybot/mcp"
@@ -291,6 +317,8 @@ def register_environment_routes(app: FastAPI, *, store, environment_admin, web_w
             return management.update(environment_id, data.model_dump())
         except EnvironmentNotFound as exc:
             raise HTTPException(404, "Environment not found") from exc
+        except EnvironmentValidationError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
     @app.delete("/api/admin/environments/{environment_id}", status_code=204)
     def delete_environment(

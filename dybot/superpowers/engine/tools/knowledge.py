@@ -11,6 +11,9 @@ from ..trace import TraceStore
 from .runtime import ToolRequestError, invalid_arguments
 
 
+MAX_QA_SEARCH_WINDOWS = 16
+
+
 def _handle_knowledge_module_info(name: str, arguments: dict, workspace: Path, store: TraceStore, span_id: str):
     with invalid_arguments():
         return knowledge_lib.module_info(arguments.get('module', ''))
@@ -32,7 +35,9 @@ def _handle_knowledge_search(name: str, arguments: dict, workspace: Path, store:
                 raise ToolRequestError(-32602, 'QA 自动检索使用模板问题，不接受 query 覆盖',
                                        category='qa_input_conflict')
             query, context, config_path, basis = _qa_search_inputs(workspace, arguments)
-            windows = [context[index:index + 512] for index in range(0, len(context), 512)] or ['']
+            all_windows = [context[index:index + 512] for index in range(0, len(context), 512)] or ['']
+            windows_truncated = len(all_windows) > MAX_QA_SEARCH_WINDOWS
+            windows = all_windows[:MAX_QA_SEARCH_WINDOWS]
             responses = []
             filters = {key: arguments[key] for key in ('module', 'knowledge_type', 'limit', 'retrieval_mode') if key in arguments}
             filters.setdefault('retrieval_mode', 'hybrid')
@@ -76,6 +81,9 @@ def _handle_knowledge_search(name: str, arguments: dict, workspace: Path, store:
             result.pop('search_context', None)
             result['qa_basis'] = basis
             result['qa_window_count'] = len(windows)
+            if windows_truncated:
+                result['qa_windows_truncated'] = True
+                result['truncated'] = True
             while len(json.dumps(result, ensure_ascii=False).encode()) > 65536:
                 if result.get('results'):
                     result['results'].pop()
@@ -135,7 +143,7 @@ def _qa_search_inputs(workspace: Path, arguments: dict):
 
 
 def _handle_knowledge_read(name: str, arguments: dict, workspace: Path, store: TraceStore, span_id: str):
-    with invalid_arguments():
+    with invalid_arguments(ValueError, KeyError):
         return knowledge_lib.read(arguments['reference'], offset=arguments.get('offset', 0), limit=arguments.get('limit', 4000))
 
 

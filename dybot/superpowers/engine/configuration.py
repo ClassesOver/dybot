@@ -84,6 +84,18 @@ def confirmation_digest(operation: str, arguments: dict) -> str:
     return hashlib.sha256(content.encode('utf-8')).hexdigest()
 
 
+def _validate_trace_identity(arguments):
+    context = arguments.get('trace_context')
+    if not isinstance(context, dict):
+        return
+    identity = configured_environment_info()
+    supplied_env = context.get('environment')
+    if supplied_env is not None and supplied_env != identity['environment']:
+        raise OdooConfigurationError('trace_context.environment 与当前服务实际配置身份不一致')
+    if 'connection_fingerprint' in context and context.get('connection_fingerprint') != identity['connection_fingerprint']:
+        raise OdooConfigurationError('连接身份已变化，请重新准备巡检')
+
+
 def _validate_answer_context(workspace, arguments):
     context = _confirmation_payload(arguments).get('trace_context')
     if context is None:
@@ -187,6 +199,7 @@ def _preflight(client, operation, arguments):
 def write_configuration(workspace: Path, operation: str, arguments: dict, *, client_factory=None) -> dict:
     """仅由 MCP handler 使用；写开关已在工具分发层拦截，此处的开关检查是第二道防线。dry_run 仅生成确认摘要，不连接或授予写权限。"""
     summaries = _validate(operation, arguments)
+    _validate_trace_identity(arguments)
     answer_context = _validate_answer_context(workspace, arguments)
     digest = confirmation_digest(operation, arguments)
     if arguments.get('dry_run') is True:

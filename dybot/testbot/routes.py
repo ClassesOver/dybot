@@ -344,7 +344,10 @@ def register_testbot_routes(app, mcp, *, batches: Batches, cases: Cases,
 
     @app.post("/api/test-workflows/{workflow_id}/webhook/test")
     def workflow_webhook_test(workflow_id: str, response: Response, credential=Depends(web_write)):
-        webhook_test_limiter.enforce(workflow_id, detail="Too many webhook test requests; please wait a moment")
+        webhook_test_limiter.enforce(
+            f"{credential.username}:{workflow_id}",
+            detail="Too many webhook test requests; please wait a moment",
+        )
         result = web_result(send_test_webhook, batches.engine, credential.username, workflow_id)
         response.headers["Cache-Control"] = "private, no-store"
         return result
@@ -904,7 +907,8 @@ def register_testbot_routes(app, mcp, *, batches: Batches, cases: Cases,
                          environment_id: str | None = None) -> dict[str, object]:
         """Delete the current Testbot case revision using optimistic concurrency. Older revisions remain readable and restorable."""
         env_id = resolve_mcp_environment(environment_id)
-        deleted = cases.delete(mcp_user.get(), env_id, case_id, expected_revision, bound_environment())
+        request_data = CaseDeleteRequest(expected_revision=expected_revision)
+        deleted = cases.delete(mcp_user.get(), env_id, case_id, request_data.expected_revision, bound_environment())
         if deleted is None:
             raise ValueError("Test case not found")
         return deleted
@@ -916,8 +920,10 @@ def register_testbot_routes(app, mcp, *, batches: Batches, cases: Cases,
                           environment_id: str | None = None) -> dict[str, object]:
         """Restore a historical non-deleted Testbot case revision as a new active revision using expected_revision."""
         env_id = resolve_mcp_environment(environment_id)
+        request_data = CaseRestoreRequest(source_revision=source_revision, expected_revision=expected_revision)
         restored = cases.restore(
-            mcp_user.get(), env_id, case_id, source_revision, expected_revision, bound_environment(),
+            mcp_user.get(), env_id, case_id, request_data.source_revision, request_data.expected_revision,
+            bound_environment(),
         )
         if restored is None:
             raise ValueError("Test case revision not found")

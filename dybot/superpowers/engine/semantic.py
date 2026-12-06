@@ -8,7 +8,8 @@ import sqlite3
 import struct
 import threading
 from typing import Any, Iterable
-from urllib.parse import urlparse
+
+from .endpoints import _origin
 
 
 class SemanticUnavailable(ValueError):
@@ -19,9 +20,10 @@ class RemoteEmbedder:
     """OpenAI 兼容的远程 embeddings provider；不持久化输入或响应。"""
 
     def __init__(self, endpoint: str, token: str, model: str, timeout: float = 10.0):
-        parsed = urlparse(endpoint)
-        if parsed.scheme not in {'http', 'https'} or not parsed.netloc:
-            raise SemanticUnavailable('远程 embedding 地址无效')
+        try:
+            _origin(endpoint)
+        except ValueError as exc:
+            raise SemanticUnavailable('远程 embedding 地址无效') from exc
         if not model:
             raise SemanticUnavailable('远程 embedding 配置不完整')
         self.endpoint, self.token, self.model, self.timeout = endpoint, token, model, timeout
@@ -164,10 +166,13 @@ class SemanticIndex:
     def __init__(self, path: Path, embedder: Any = None, *, bundle_id: str | None = None, model_sha256: str | None = None, model_name: str | None = None):
         self.path = Path(path)
         self._request_lock = threading.Lock()
+        if self.path.is_symlink():
+            raise SemanticUnavailable('语义数据库不得为符号链接')
         if not self.path.is_file():
             raise SemanticUnavailable('语义数据库不存在')
         try:
-            self.db = sqlite3.connect(f'file:{self.path}?mode=ro', uri=True, check_same_thread=False)
+            uri = f'{self.path.resolve().as_uri()}?mode=ro'
+            self.db = sqlite3.connect(uri, uri=True, check_same_thread=False)
             metadata = dict(self.db.execute('select key, value from metadata').fetchall())
         except (OSError, sqlite3.Error, ValueError) as exc:
             raise SemanticUnavailable('语义数据库损坏') from exc
@@ -197,6 +202,8 @@ class SemanticIndex:
                 import hashlib
                 from tokenizers import Tokenizer
                 tokenizer_path = self.path.parent / 'semantic-tokenizer.json'
+                if tokenizer_path.is_symlink():
+                    raise ValueError('tokenizer 不得为符号链接')
                 if hashlib.sha256(tokenizer_path.read_bytes()).hexdigest() != metadata['tokenizer_sha256']:
                     raise ValueError('tokenizer 校验不符')
                 self.tokenizer = Tokenizer.from_file(str(tokenizer_path))

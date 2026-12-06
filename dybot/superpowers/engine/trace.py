@@ -61,7 +61,7 @@ SECRET_VALUE_PATTERN = re.compile(
 )
 TRACE_CODE_PATTERN = re.compile(r"^[A-Za-z0-9_.:/#-]{1,256}$")
 TRACE_CONTEXT_FIELDS = {"skill", "module", "scope_id", "environment", "connection_fingerprint", "question_id", "template_revision", "answer_version", "answer_revision", "requirement_id"}
-TRACE_RESULTS = {"通过", "部分通过", "不通过", "不适用", "待确认", "未检查", "未知", "ok", "error"}
+TRACE_RESULTS = {"通过", "部分通过", "不通过", "不适用", "待确认", "未检查", "未知", "ok", "error", "已生成", "已存在"}
 
 MAX_TRACE_DOMAIN_CHARS = 2048
 MAX_TRACE_CONTENT_BYTES = 65536

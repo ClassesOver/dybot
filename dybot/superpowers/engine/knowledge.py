@@ -308,6 +308,10 @@ def _public_semantic(service: ZoektService, row: dict) -> dict:
             'reference': f'zoekt:{service.bundle_id}:{payload}'}
 
 
+_LIVE_ALLOWED_SUFFIXES = {'.py', '.xml', '.js', '.json', '.csv', '.ts', '.tsx', '.jsx', '.vue', '.md'}
+_LIVE_MAX_BYTES = 2 * 1024 * 1024
+
+
 def _live_scan_sources(query: str, module: str | None, limit: int) -> list[dict[str, Any]]:
     """显式授权源码根目录的只读兜底扫描；未配置时完全禁用。"""
     configured = os.environ.get('DY_HRP_SOURCE_ROOT', '').strip()
@@ -320,10 +324,9 @@ def _live_scan_sources(query: str, module: str | None, limit: int) -> list[dict[
     terms += [term.casefold() for term in re.findall(r'[A-Za-z_][A-Za-z0-9_.-]{2,}', query)]
     terms += [phrase.casefold() for phrase in _translation_phrases(query)]
     terms = list(dict.fromkeys(terms)) or [query.casefold()]
-    allowed = {'.py', '.xml', '.js', '.json', '.csv', '.ts', '.tsx', '.jsx', '.vue', '.md'}
     candidates = []
     for path in root.rglob('*'):
-        if path.is_symlink() or not path.is_file() or path.suffix.lower() not in allowed:
+        if path.is_symlink() or not path.is_file() or path.suffix.lower() not in _LIVE_ALLOWED_SUFFIXES:
             continue
         try:
             if not path.resolve().is_relative_to(root):
@@ -335,7 +338,7 @@ def _live_scan_sources(query: str, module: str | None, limit: int) -> list[dict[
         if module and module not in parts:
             continue
         try:
-            if path.stat().st_size > 2 * 1024 * 1024:
+            if path.stat().st_size > _LIVE_MAX_BYTES:
                 continue
             content = path.read_text(encoding='utf-8')
         except (OSError, UnicodeDecodeError):
@@ -1339,11 +1342,26 @@ def read(reference: str, offset: int = 0, limit: int = 4000) -> dict:
     elif reference.startswith('live:'):
         try:
             _, digest, payload = reference.split(':', 2)
+            if not re.fullmatch(r'[0-9a-f]{64}', digest):
+                return stale
             relative = json.loads(base64.urlsafe_b64decode(payload + '=' * (-len(payload) % 4)))
+            if (not isinstance(relative, str) or not relative or '\x00' in relative or '\\' in relative
+                    or PurePosixPath(relative).is_absolute()
+                    or any(part in {'', '.', '..'} for part in relative.split('/'))):
+                return stale
             root_value = os.environ.get('DY_HRP_SOURCE_ROOT', '').strip()
             root = Path(root_value).expanduser().resolve() if root_value else None
-            path = (root / relative).resolve() if root and isinstance(relative, str) else None
-            if not root or not path or root not in path.parents or not path.is_file():
+            if not root or not root.is_dir():
+                return stale
+            current = root
+            for part in relative.split('/'):
+                current = current / part
+                if current.is_symlink():
+                    return stale
+            path = current.resolve()
+            if (root not in path.parents or not path.is_file()
+                    or path.suffix.lower() not in _LIVE_ALLOWED_SUFFIXES
+                    or path.stat().st_size > _LIVE_MAX_BYTES):
                 return stale
             content = path.read_text(encoding='utf-8')
             if hashlib.sha256(content.encode('utf-8')).hexdigest() != digest:

@@ -35,6 +35,13 @@ class CollectionRequest(BaseModel):
             raise ValueError("Specify exactly one tool or resource URI")
         return self
 
+    @field_validator("binding_id", "request_id", "tool", "resource_uri")
+    @classmethod
+    def validate_no_nul(cls, value):
+        if isinstance(value, str) and "\x00" in value:
+            raise ValueError("Collection request fields must not contain NUL characters")
+        return value
+
     @field_validator("arguments")
     @classmethod
     def validate_size(cls, arguments):

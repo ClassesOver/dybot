@@ -46,10 +46,197 @@ def test_e2e_case_fixture_value_explains_that_it_is_not_callable():
     end = CONFTEST_SOURCE.index("\n\ndef _append_rpc", start)
     namespace = {"dataclass": dataclass}
     exec(CONFTEST_SOURCE[start:end], namespace)
-    case = namespace["E2ECase"]("CASE-1", 1, "sales", "sales", "", "Create an order", "Order is confirmed", ())
+    case = namespace["E2ECase"]("CASE-1", 1, "dy_fin_acc", None, "", "Create a voucher", "Voucher is saved", ())
+    assert case.role is None
 
     with pytest.raises(TypeError, match=r"fixture object.*without parentheses"):
         case()
+
+
+def test_e2e_case_fixture_preserves_an_unconfigured_role_as_none():
+    from dataclasses import dataclass
+
+    start = CONFTEST_SOURCE.index("@dataclass(frozen=True)\nclass E2ECase:")
+    end = CONFTEST_SOURCE.index("\n\ndef _append_rpc", start)
+    class_start = CONFTEST_SOURCE.index("@pytest.fixture\ndef e2e_case(request)", end)
+    class_end = CONFTEST_SOURCE.index("\n\n@pytest.fixture", class_start + 1)
+    namespace = {
+        "dataclass": dataclass,
+        "pytest": pytest,
+        "E2ECase": None,
+        "_RUNTIME": {"case_data": {"GL-001": {
+            "revision": 1,
+            "module": "dy_fin_acc",
+            "role": None,
+            "steps": "Create a voucher",
+            "expected": "Voucher is saved",
+        }}},
+    }
+    exec(CONFTEST_SOURCE[start:end], namespace)
+    exec(CONFTEST_SOURCE[class_start:class_end], namespace)
+
+    class Marker:
+        args = ("GL-001",)
+
+    class Request:
+        node = type("Node", (), {"iter_markers": lambda _self, name: [Marker()]})()
+
+    case = namespace["e2e_case"].__wrapped__(Request())
+    assert case.role is None
+
+
+def _fixture_source(name):
+    marker = f"@pytest.fixture\ndef {name}(request):"
+    start = CONFTEST_SOURCE.index(marker)
+    end = CONFTEST_SOURCE.index("\n\n@pytest.fixture", start + 1)
+    return CONFTEST_SOURCE[start:end]
+
+
+def test_feature_gate_resolves_odoo_rpc_only_when_needed_and_caches_probes():
+    from types import SimpleNamespace
+
+    namespace = {"pytest": pytest, "SimpleNamespace": SimpleNamespace}
+    exec(_fixture_source("feature_gate"), namespace)
+    rpc_calls = []
+    probe_calls = []
+
+    def execute(*args):
+        rpc_calls.append(args)
+        return 1
+
+    class Request:
+        def getfixturevalue(self, name):
+            assert name == "odoo_rpc"
+            return lambda: (7, execute)
+
+    gate = namespace["feature_gate"].__wrapped__(Request())
+    assert rpc_calls == []
+
+    def probe(rpc):
+        probe_calls.append(rpc)
+        return rpc("res.company", "search_count", [[]], {}) > 0
+
+    gate.require("ledger", probe, "Ledger addon is unavailable")
+    gate.require("ledger", lambda _rpc: False, "The cached probe must be reused")
+
+    assert len(rpc_calls) == 1
+    assert len(probe_calls) == 1
+
+
+def test_feature_gate_skips_with_reason_when_capability_is_unavailable():
+    from types import SimpleNamespace
+
+    namespace = {"pytest": pytest, "SimpleNamespace": SimpleNamespace}
+    exec(_fixture_source("feature_gate"), namespace)
+
+    class Request:
+        def getfixturevalue(self, name):
+            assert name == "odoo_rpc"
+            return lambda: (7, lambda *_args: 0)
+
+    gate = namespace["feature_gate"].__wrapped__(Request())
+    with pytest.raises(pytest.skip.Exception, match="budget_accounting: budget addon is unavailable"):
+        gate.require("budget_accounting", lambda _execute: False, "budget addon is unavailable")
+
+
+def test_feature_gate_rejects_non_boolean_probe_results():
+    from types import SimpleNamespace
+
+    namespace = {"pytest": pytest, "SimpleNamespace": SimpleNamespace}
+    exec(_fixture_source("feature_gate"), namespace)
+
+    class Request:
+        def getfixturevalue(self, name):
+            assert name == "odoo_rpc"
+            return lambda: (7, lambda *_args: None)
+
+    gate = namespace["feature_gate"].__wrapped__(Request())
+    with pytest.raises(pytest.fail.Exception, match="must return bool"):
+        gate.require("cash_flow", lambda _execute: None, "cash flow is unavailable")
+
+
+def test_feature_gate_validates_a_probe_even_when_the_capability_is_cached():
+    from types import SimpleNamespace
+
+    namespace = {"pytest": pytest, "SimpleNamespace": SimpleNamespace}
+    exec(_fixture_source("feature_gate"), namespace)
+    fixture_calls = []
+
+    class Request:
+        def getfixturevalue(self, name):
+            assert name == "odoo_rpc"
+            fixture_calls.append(name)
+            return lambda: (7, lambda *_args: True)
+
+    gate = namespace["feature_gate"].__wrapped__(Request())
+    gate.require("ledger", lambda _execute: True, "Ledger addon is unavailable")
+    with pytest.raises(pytest.fail.Exception, match="probe must be callable"):
+        gate.require("ledger", None, "Ledger addon is unavailable")
+    assert fixture_calls == ["odoo_rpc"]
+
+
+def test_voucher_interface_uses_company_flag_and_caches_company_read():
+    from types import SimpleNamespace
+
+    namespace = {"pytest": pytest, "SimpleNamespace": SimpleNamespace}
+    exec(_fixture_source("voucher_interface"), namespace)
+    calls = []
+
+    def execute(model, method, args, kwargs):
+        calls.append((model, method, args, kwargs))
+        if model == "res.users":
+            return [{"id": 7, "company_id": [31, "Company"]}]
+        return [{"id": 31, "is_new_acc": True}]
+
+    class Request:
+        def getfixturevalue(self, name):
+            assert name == "odoo_rpc"
+            return lambda role=None: (7, execute)
+
+    interface = namespace["voucher_interface"].__wrapped__(Request())
+    assert interface.is_new() is True
+    assert interface.is_new() is True
+    assert [call[0] for call in calls] == ["res.users", "res.company"]
+
+
+def test_voucher_interface_skips_a_case_for_the_other_company_interface():
+    from types import SimpleNamespace
+
+    namespace = {"pytest": pytest, "SimpleNamespace": SimpleNamespace}
+    exec(_fixture_source("voucher_interface"), namespace)
+
+    def execute(model, method, args, kwargs):
+        if model == "res.users":
+            return [{"id": 7, "company_id": [31, "Company"]}]
+        return [{"id": 31, "is_new_acc": True}]
+
+    class Request:
+        def getfixturevalue(self, name):
+            return lambda role=None: (7, execute)
+
+    interface = namespace["voucher_interface"].__wrapped__(Request())
+    with pytest.raises(pytest.skip.Exception, match="voucher interface is new, case requires old"):
+        interface.require(False)
+
+
+def test_voucher_interface_rejects_non_boolean_company_configuration():
+    from types import SimpleNamespace
+
+    namespace = {"pytest": pytest, "SimpleNamespace": SimpleNamespace}
+    exec(_fixture_source("voucher_interface"), namespace)
+
+    def execute(model, method, args, kwargs):
+        if model == "res.users":
+            return [{"id": 7, "company_id": [31, "Company"]}]
+        return [{"id": 31, "is_new_acc": "yes"}]
+
+    class Request:
+        def getfixturevalue(self, name):
+            return lambda role=None: (7, execute)
+
+    interface = namespace["voucher_interface"].__wrapped__(Request())
+    with pytest.raises(pytest.fail.Exception, match="must return bool"):
+        interface.is_new()
 
 
 @contextmanager
@@ -704,6 +891,20 @@ def test_e2e_subprocess_does_not_inherit_host_pythonpath_or_pytest_plugin_settin
     child = _sanitized_env(environment, {}, tmp_path / "config.json")
     assert "DYBOT_E2E_ENV_PASSWORD" not in child
     assert "ODOO_PASSWORD" not in child
+
+
+def test_e2e_subprocess_passes_only_explicit_isolated_environment_allowlist(tmp_path, monkeypatch):
+    """受管 E2E 子进程仅继承显式配置的隔离环境标识。"""
+    monkeypatch.setenv("DYBOT_E2E_ISOLATED_ENVIRONMENTS", "staging-a,staging-b")
+    environment = type("Environment", (), {"password_ref": "", "password_ciphertext": None})()
+
+    child = _sanitized_env(environment, {}, tmp_path / "config.json")
+
+    assert child["DYBOT_E2E_ISOLATED_ENVIRONMENTS"] == "staging-a,staging-b"
+
+    monkeypatch.delenv("DYBOT_E2E_ISOLATED_ENVIRONMENTS")
+    child = _sanitized_env(environment, {}, tmp_path / "config.json")
+    assert "DYBOT_E2E_ISOLATED_ENVIRONMENTS" not in child
 
 
 def test_e2e_output_redacts_credentials_crossing_log_limit(monkeypatch):

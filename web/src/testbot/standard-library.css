@@ -93,6 +93,16 @@
   font-size: 12px;
 }
 
+.tb-standard-case > header .tb-standard-priority {
+  background: var(--tb-surface-inset);
+  color: var(--tb-ink);
+  font-family: var(--tb-font-mono, monospace);
+}
+
+.tb-standard-case > header .tb-standard-priority[data-priority='P0'] {
+  color: var(--tb-danger, #b42318);
+}
+
 .tb-standard-case dl {
   display: grid;
   gap: 10px;

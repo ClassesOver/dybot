@@ -38,6 +38,9 @@ dev = ["pytest>=8,<10"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "case(case_id): 绑定标准测试用例编号，供条件执行与结果回写使用",
+]
 
 [[tool.uv.index]]
 name = "huaweicloud"

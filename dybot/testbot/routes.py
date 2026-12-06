@@ -2,6 +2,7 @@
 
 from inspect import getdoc
 import os
+from typing import Literal
 
 from fastapi import Depends, HTTPException, Path, Query, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -836,6 +837,7 @@ def register_testbot_routes(app, mcp, *, batches: Batches, cases: Cases,
                          steps: str,
                          module: str = "general",
                          role: str | None = None,
+                         priority: Literal["P0", "P1", "P2"] | None = None,
                          expected: str = "",
                          preconditions: str = "",
                          assertions: list[AssertionPlan] | None = None,
@@ -847,6 +849,7 @@ def register_testbot_routes(app, mcp, *, batches: Batches, cases: Cases,
             expected_revision=0,
             module=module,
             role=role,
+            priority=priority,
             preconditions=preconditions,
             steps=steps,
             expected=expected,
@@ -862,6 +865,7 @@ def register_testbot_routes(app, mcp, *, batches: Batches, cases: Cases,
                          expected_revision: int,
                          module: str | None = None,
                          role: str | None = None,
+                         priority: Literal["P0", "P1", "P2"] | None = None,
                          preconditions: str | None = None,
                          steps: str | None = None,
                          expected: str | None = None,
@@ -873,6 +877,7 @@ def register_testbot_routes(app, mcp, *, batches: Batches, cases: Cases,
             expected_revision=expected_revision,
             module=module,
             role=role,
+            priority=priority,
             preconditions=preconditions,
             steps=steps,
             expected=expected,

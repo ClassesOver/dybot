@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 from cryptography.fernet import InvalidToken
 
-from dybot.runtime.runner import CheckError, RPC_ERRORS, odoo_base_url, odoo_rpc
+from dybot.runtime.runner import CheckError, OdooRPCError, RPC_ERRORS, odoo_base_url, odoo_rpc
 from dybot.runtime.store import ENVIRONMENT_PASSWORD_REF, decrypt_environment_password
 from dybot.testbot.batches import WRITE_LEASE_SECONDS
 
@@ -93,6 +93,10 @@ def _web_session(context, endpoint, params):
         response.dispose()
 
 
+class BrowserDatasetError(OdooRPCError, CheckError):
+    """保留浏览器 RPC 的既有错误分类，同时允许用例识别业务校验。"""
+
+
 def _web_dataset_call(context, endpoint, model, method, args, kwargs=None, *, observe=None, trace=None):
     span_id = secrets.token_hex(8)
     headers = {"traceparent": f"00-{trace[0]}-{span_id}-01"} if trace else None
@@ -124,7 +128,8 @@ def _web_dataset_call(context, endpoint, model, method, args, kwargs=None, *, ob
                 raise CheckError("browser_dataset_invalid_response") from exc
             if isinstance(payload, dict) and "error" in payload:
                 stage = "remote"
-            if not isinstance(payload, dict) or "error" in payload or "result" not in payload:
+                raise BrowserDatasetError(payload["error"], "browser_dataset_call_failed")
+            if not isinstance(payload, dict) or "result" not in payload:
                 raise CheckError("browser_dataset_call_failed")
             result = payload["result"]
         finally:

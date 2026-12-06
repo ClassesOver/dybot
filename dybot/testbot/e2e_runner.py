@@ -30,6 +30,7 @@ SAFE_ENV_KEYS = (
     "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
     "PROGRAMFILES", "PROGRAMFILES(X86)", "COMMONPROGRAMFILES",
     "PLAYWRIGHT_BROWSERS_PATH", "DYBOT_E2E_BROWSER_CHANNEL", "DYBOT_QUNIT_TEST_BROWSER_CHANNEL",
+    "DYBOT_E2E_ISOLATED_ENVIRONMENTS",
     "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS",
     "LANG", "LC_ALL",
 )
@@ -48,6 +49,7 @@ import json
 import os
 from pathlib import Path
 from types import SimpleNamespace
+from threading import Lock
 
 import pytest
 
@@ -86,7 +88,7 @@ class E2ECase:
     id: str
     revision: int
     module: str
-    role: str
+    role: str | None
     preconditions: str
     steps: str
     expected: str
@@ -213,16 +215,77 @@ def e2e_case(request) -> E2ECase:
     case = (_RUNTIME.get("case_data") or {}).get(case_id)
     if case is None:
         pytest.fail(f"Frozen case {case_id!r} is unavailable in this E2E revision")
+    role = case.get("role")
     return E2ECase(
         id=case_id,
         revision=int(case["revision"]),
         module=str(case["module"]),
-        role=str(case["role"]),
+        role=str(role) if role not in (None, "") else None,
         preconditions=str(case.get("preconditions", "")),
         steps=str(case["steps"]),
         expected=str(case.get("expected", "")),
         assertions=tuple(case.get("assertions", ())),
     )
+
+
+@pytest.fixture
+def feature_gate(request):
+    checked = {}
+
+    def require(capability_id, probe, reason):
+        if (
+            not isinstance(capability_id, str)
+            or not capability_id.strip()
+            or capability_id != capability_id.strip()
+        ):
+            pytest.fail("feature_gate capability_id must be a trimmed, non-empty string")
+        if not callable(probe):
+            pytest.fail("feature_gate probe must be callable")
+        if not isinstance(reason, str) or not reason.strip():
+            pytest.fail("feature_gate reason must be a non-empty string")
+        if capability_id not in checked:
+            connect = request.getfixturevalue("odoo_rpc")
+            _, execute = connect()
+            available = probe(execute)
+            if type(available) is not bool:
+                pytest.fail(f"feature_gate probe for {capability_id!r} must return bool")
+            checked[capability_id] = available
+        if not checked[capability_id]:
+            pytest.skip(f"{capability_id}: {reason}")
+
+    return SimpleNamespace(require=require)
+
+
+@pytest.fixture
+def voucher_interface(request):
+    checked = {}
+
+    def is_new(role=None):
+        if role not in checked:
+            uid, execute = request.getfixturevalue("odoo_rpc")(role)
+            users = execute("res.users", "read", [[uid]], {"fields": ["company_id"]})
+            company = users[0].get("company_id") if len(users) == 1 and users[0].get("id") == uid else None
+            if not isinstance(company, (list, tuple)) or not company or not isinstance(company[0], int):
+                pytest.fail("Unable to resolve the current user's company for voucher interface selection")
+            companies = execute("res.company", "read", [[company[0]]], {"fields": ["is_new_acc"]})
+            if len(companies) != 1 or companies[0].get("id") != company[0]:
+                pytest.fail("Unable to read res.company.is_new_acc for the current user's company")
+            value = companies[0].get("is_new_acc")
+            if type(value) is not bool:
+                pytest.fail("res.company.is_new_acc must return bool")
+            checked[role] = value
+        return checked[role]
+
+    def require(expected_new, role=None):
+        if type(expected_new) is not bool:
+            pytest.fail("voucher_interface.require expected_new must be bool")
+        actual_new = is_new(role)
+        if actual_new != expected_new:
+            expected = "new" if expected_new else "old"
+            actual = "new" if actual_new else "old"
+            pytest.skip(f"voucher interface is {actual}, case requires {expected}")
+
+    return SimpleNamespace(is_new=is_new, require=require)
 
 
 @pytest.fixture
@@ -300,16 +363,19 @@ def odoo_rpc(request):
     env = _env_object()
     trace = _trace_pair()
     with ExitStack() as stack:
+        stack_lock = Lock()
         def connect(role: str | None = None, *, retry: bool = True):
             if role is not None:
                 role_name, login, password_ref, company_id = _resolve_role(request.node, role, require_company=False)
                 password = os.environ.get(password_ref)
                 if not password:
                     raise CheckError("missing_role_credentials")
-                uid, execute = stack.enter_context(
-                    open_odoo_rpc(env, login=login, password=password, retry=retry,
-                                  observe=_append_rpc, trace=trace)
-                )
+                # pytest worker线程各自创建连接；锁仅保护共享 ExitStack 的登记过程。
+                with stack_lock:
+                    uid, execute = stack.enter_context(
+                        open_odoo_rpc(env, login=login, password=password, retry=retry,
+                                      observe=_append_rpc, trace=trace)
+                    )
                 if company_id is not None:
                     users = execute("res.users", "read", [[uid]], {"fields": ["company_id"]})
                     company = users[0].get("company_id") if len(users) == 1 and users[0].get("id") == uid else None
@@ -320,8 +386,9 @@ def odoo_rpc(request):
             if selected is None:
                 password = os.environ.get(env.password_ref)
                 manager = open_odoo_rpc(env, login=env.login, password=password,
-                                         observe=_append_rpc, trace=trace)
-                return stack.enter_context(manager)
+                                         retry=retry, observe=_append_rpc, trace=trace)
+                with stack_lock:
+                    return stack.enter_context(manager)
             browser = request.getfixturevalue("_playwright_browser")
             context = browser.new_context()
             stack.callback(context.close)

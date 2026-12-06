@@ -1,6 +1,6 @@
 import argparse
 import codecs
-import ipaddress
+from dybot.net import is_allowed_private_http_ip
 import logging
 import os
 import secrets
@@ -51,17 +51,7 @@ def odoo_base_url(url):
         _ = parsed.port
     except ValueError as exc:
         raise CheckError("invalid_endpoint") from exc
-    private_http = False
-    if parsed.scheme == "http" and parsed.hostname:
-        try:
-            addr = ipaddress.ip_address(parsed.hostname)
-            if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
-                addr = addr.ipv4_mapped
-            private_http = addr.is_private and not (
-                addr.is_link_local or addr.is_unspecified or addr.is_multicast
-            )
-        except ValueError:
-            private_http = False
+    private_http = parsed.scheme == "http" and bool(parsed.hostname) and is_allowed_private_http_ip(parsed.hostname)
     if (parsed.scheme != "https" and not private_http or not parsed.hostname or parsed.username is not None
             or parsed.password is not None or parsed.query or parsed.fragment):
         raise CheckError("invalid_endpoint")
